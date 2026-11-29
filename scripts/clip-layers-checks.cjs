@@ -18,7 +18,7 @@ const valid = load('src/lib/server/run-validation.ts', { '@/lib/client': { AVATA
 const VID = '0f8b2c1e-1111-4222-8333-944455556666.mp4';
 const IMG = '0f8b2c1e-1111-4222-8333-944455556667.png';
 
-finish('clip-layers-checks', 136, () => checks, async () => {
+finish('clip-layers-checks', 143, () => checks, async () => {
   // Adding one: over the whole clip, centred, its own shape.
   const land = L.newLayer({ mediaId: VID, kind: 'video', name: 'screen.mp4', ratio: 16 / 9, seconds: 20 }, 4, 'a');
   eq([land.at, land.end, land.from, land.w], [0, 4, 0, 60], 'a video over a 4 s clip: the whole clip, 60% wide');
@@ -292,7 +292,7 @@ finish('clip-layers-checks', 136, () => checks, async () => {
   const t8 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
   ok(/A click selects \(founder 2026-11-29\)[\s\S]{0,400}selectLayer\(null\);\s*setMainSel\(!seg\.place\);/.test(t8) && /aria-label="Play full screen" title="Play full screen"\s*className="absolute bottom-2 left-2/.test(t8), 'a click on the video selects the clip; full screen only from the button in the bottom-left corner');
   ok((t8.match(/open=\{settingsOpen\}\s*onOpen=\{setSettingsOpen\}/g) ?? []).length === 4 && !/key=\{`layer:\$\{layer\.id\}`\}\s*defaultOpen/.test(t8), 'the settings stay open or closed whatever is selected, in both editors (a click never opens them)');
-  ok(/ring-\[3px\] ring-inset ring-accent/.test(t8) && /outline-\[3px\] outline-accent/.test(clx) && /onClick=\{edit && hit && seg\.src \? \(\) => edit\.onSelectClip\(/.test(t8), 'a thick selection border; in the full editor a click on the video selects that clip');
+  ok(/ring-\[3px\] ring-inset ring-accent/.test(t8) && /outline-\[3px\] outline-accent/.test(clx) && /onClick=\{edit && hit && seg\.src \? \(\) => \{ if \(panned\.current\) \{ panned\.current = false; return; \} edit\.onSelectClip\(/.test(t8), 'a thick selection border; in the full editor a click on the video selects that clip');
 
   const t9 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
   const c9 = fs.readFileSync('src/components/clip-layers.tsx', 'utf8');
@@ -300,6 +300,25 @@ finish('clip-layers-checks', 136, () => checks, async () => {
 
   const t10 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
   ok((t10.match(/if \(seg\.parts\.length > 1\) setPick\(seg\.parts\[here\.i\]\.id\);/g) ?? []).length === 2 && /onSelect: \(\) => \{ if \(!edit\.cropping\) edit\.onSelectClip\(/.test(t10), 'the placed box and the keyboard pick the piece on screen too; a crop handle never switches the piece');
+
+  // Founder 2026-11-29: smooth like CapCut, and the grab for zoomed boxes.
+  const c11 = fs.readFileSync('src/components/clip-layers.tsx', 'utf8');
+  const t11 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  const r11 = fs.readFileSync('src/components/run-view.tsx', 'utf8');
+  ok(/if \(!raf\) raf = requestAnimationFrame\(apply\);/.test(c11) && /setDraft\(last\);/.test(c11) && /if \(last\) edit\.onChange\(last\);/.test(c11) && /<SnapGuides guides=\{lines\} \/>/.test(c11), 'a box drag redraws only the box, once per screen frame, and hands the change over once when let go');
+  ok(/const mode = asked === "move" && zoomed && edit\.selected \? "pan" : asked === "box" \? "move" : asked;/.test(c11) && /aria-label="Move the box"/.test(c11) && /onPan: \(p\) => edit\.onChange\(\{ \.\.\.layer, adjust: setMotion\(layer\.adjust, file, p\) \}\)/.test(c11) && /pan=\{onPlace && seg\.place && motion\.zoom > 0 \?/.test(t11) && /onPanClip: \(segId: string, file: number/.test(t11), 'zoomed and selected: a drag moves the picture (overlays, a placed clip, the full editor too); the handle on top moves the box');
+  ok(/q\.lists\.set\(clipId, layers\);\s*if \(!q\.raf\) q\.raf = requestAnimationFrame/.test(r11) && /if \(flushLayers\(\)\) await new Promise/.test(r11) && /rate \* \(1 \+ Math\.max\(-0\.1, Math\.min\(0\.1, drift \* 0\.6\)\)\)/.test(c11), 'layer changes redraw the page at most once per frame (flushed before export); overlay videos stay in step by speed, not jumps');
+
+  const c12 = fs.readFileSync('src/components/clip-layers.tsx', 'utf8');
+  const t12 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  const r12 = fs.readFileSync('src/components/run-view.tsx', 'utf8');
+  ok(/adjustPieceAt\(here\.i, setMotion\(pieceAdjust\(seg, here\.i\), fileT, p\)\)/.test(t12) && /const partAt = Math\.max\(0, seg\.parts\.findIndex\(\(x\) => x\.id === partId\)\);/.test(t12), 'a grab changes the piece on screen, never another selected piece');
+  ok(/<BoxFrame box=\{seg\.place\} label=\{`\$\{seg\.label\} \(the clip\)`\} live/.test(t12) && /if \(live && last\) edit\.onChange\(last\);/.test(c12) && /window\.addEventListener\("pointercancel", up\);/.test(t12), 'the full editor\'s placed clip follows its drag and has its grab; a cancelled touch stops listening');
+  ok(/className="absolute left-1\/2 top-1\.5 z-10 flex h-6 w-6/.test(c12) && /if \(Math\.abs\(drift\) > 0\.25\)/.test(c12) && /Layer lists still waiting for their frame go into the copy saved now/.test(r12), 'the move handle is always on screen; a big drift jumps back at once; leaving the page saves a drop not yet drawn');
+
+  const t13 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  const r13 = fs.readFileSync('src/components/run-view.tsx', 'utf8');
+  ok(/adjustPieceAt\(i, setMotion\(base, at, panBy/.test(t13) && (t13.match(/window\.addEventListener\("pointercancel", up\);/g) ?? []).length >= 2 && /setTimeout\(\(\) => \{ panned\.current = false; \}, 0\);/.test(t13) && /onRestore=\{\(x\) => \{ dropQueuedLayers\(\); save\(/.test(r13) && /if \(e\.persisted && runRef\.current\) setRun\(runRef\.current\);/.test(r13), 'every grab changes the piece on screen; a grab released elsewhere swallows no later click; Undo is never undone by a queued change; back from the cache the page shows what was saved');
 
   // The export: on its own clip's frames only, drawn by the browser under the texts, with its sound.
   const render = await import('../render/render.mjs');

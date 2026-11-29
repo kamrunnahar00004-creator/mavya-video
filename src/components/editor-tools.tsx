@@ -341,6 +341,13 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   // Cut makes one more: not past the most a clip can hold (Codex 2026-11-29: a 7th could not be saved).
   // From the saved one: its second half keeps everything after the clip's end too.
   const layerCut = layer && layers.length < MAX_LAYERS && t < layer.end - MIN_LAYER + 1e-9 ? cutLayer(seg.storedLayers.find((x) => x.id === layer.id) ?? layer, t, uid()) : null;
+  /** Piece i's own settings (the piece on screen when the grab started), Speed staying the clip's (Codex 2026-11-29). */
+  const adjustPieceAt = (i: number, a: Partial<Adjust>) => {
+    if ((seg.parts.length < 2 && !seg.parts[0]?.adjust) || !onPieceAdjust) return onAdjust(a);
+    const own: Partial<Adjust> = { ...fullAdjust(a) };
+    delete own.speed;
+    onPieceAdjust(seg.parts[i].id, own);
+  };
   const look = videoStyle(shown, fileT);
   const motion = motionAt(shown, fileT);
   const zoomed = motion.zoom > 0;
@@ -353,21 +360,27 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
     const sx = e.clientX;
     const sy = e.clientY;
     const at = fileT;
-    const from = motionAt(adj, at);
+    // The piece on screen when the grab starts (Codex 2026-11-29: it changed the selected piece).
+    const i = here.i;
+    const base = pieceAdjust(seg, i);
+    const from = motionAt(base, at);
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - sx;
       const dy = ev.clientY - sy;
       if (!panned.current && Math.hypot(dx, dy) < 4) return;
       if (!panned.current) setPlaying(false);
       panned.current = true;
-      setAdj(setMotion(adj, at, panBy(from.zoom, dx, dy, rect.width, rect.height, from)));
+      adjustPieceAt(i, setMotion(base, at, panBy(from.zoom, dx, dy, rect.width, rect.height, from)));
     };
+    // Also on a cancelled gesture (a touch the system took over), so nothing keeps listening.
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   }
 
   // This clip's texts, in clip time: not one that only grazes its edge (src/lib/clip-lane.ts).
@@ -414,10 +427,12 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                     onSelect: () => { setPlaying(false); selectLayer(null); setMainSel(true); if (seg.parts.length > 1) setPick(seg.parts[here.i].id); },
                     onChange: (p) => onPlace(p),
                     onGuides: setGuides,
-                  } : undefined}>
-                    <div className="absolute inset-0" style={seg.place ? look : undefined}>
-                      <MediaVideo ref={vref} key={`${seg.src}|${version ?? ""}`} src={seg.id === "hook" ? seg.src : previewOf(seg.src)} muted={!playing} playsInline onLoadedMetadata={() => seek(0)} className={seg.place ? "pointer-events-none absolute" : "absolute inset-0 h-full w-full object-cover"} style={seg.place ? cropPlacement(seg.place) : look} />
-                    </div>
+                  } : undefined} pan={onPlace && seg.place && motion.zoom > 0 ? { zoom: motion.zoom, at: { panX: motion.panX, panY: motion.panY }, onPan: (p) => { setPlaying(false); adjustPieceAt(here.i, setMotion(pieceAdjust(seg, here.i), fileT, p)); } } : undefined}>
+                    {(b) => (
+                      <div className="absolute inset-0" style={seg.place ? look : undefined}>
+                        <MediaVideo ref={vref} key={`${seg.src}|${version ?? ""}`} src={(seg.id === "hook" ? seg.src : previewOf(seg.src)) ?? undefined} muted={!playing} playsInline onLoadedMetadata={() => seek(0)} className={seg.place ? "pointer-events-none absolute" : "absolute inset-0 h-full w-full object-cover"} style={seg.place ? cropPlacement(b as Place) : look} />
+                      </div>
+                    )}
                   </BoxFrame>
                   {/* Photos and videos on top, under the texts (captions always stay readable). */}
                   {layers.map((l) => (
@@ -700,6 +715,8 @@ type TimelineEdit = {
   cropping?: boolean;
   /** Delete pressed on a layer's box (it has the keyboard focus). */
   onLayerDelete?: (segId: string, id: string) => void;
+  /** A zoomed clip's picture dragged on the preview: its new place at file time `file` (like the clip editor). */
+  onPanClip?: (segId: string, file: number, p: { panX: number; panY: number }, partId: string) => void;
 };
 
 type PlaybackClock = { get: () => number; set: (time: number) => void; subscribe: (listener: () => void) => () => void };
@@ -937,6 +954,8 @@ function WholeMedia({ playback, segs, texts, playing, onTextMove, onTextPick, cl
   edit?: TimelineEdit;
 }) {
   const [guides, setGuides] = useState<{ v: number | null; h: number | null }>({ v: null, h: null });
+  // A grab just happened: its release is not a click.
+  const panned = useRef(false);
   const time = Math.min(usePlaybackTime(playback), Math.max(0.001, videoLength(segs)) - 0.001);
   const hit = segAt(segs, time);
   const seg = hit ?? segs[segs.length - 1];
@@ -944,7 +963,25 @@ function WholeMedia({ playback, segs, texts, playing, onTextMove, onTextPick, cl
   return (
     <div data-layer-frame className={`relative aspect-[9/16] overflow-hidden rounded-2xl border border-line bg-[#1c2633] [container-type:size] ${cls}`} style={style}
       // A click on the video selects the clip playing there (founder 2026-11-29: every clip is selected the same way).
-      onClick={edit && hit && seg.src ? () => edit.onSelectClip(seg.id, seg.parts[piece]?.id ?? seg.parts[0].id) : undefined}
+      onClick={edit && hit && seg.src ? () => { if (panned.current) { panned.current = false; return; } edit.onSelectClip(seg.id, seg.parts[piece]?.id ?? seg.parts[0].id); } : undefined}
+      onPointerDown={edit?.onPanClip && hit && seg.src && !seg.place && edit.selClip?.startsWith(`${seg.id}:`) ? (e) => {
+        // The selected clip, zoomed: a drag moves its picture (the grab), like the clip editor.
+        const own = pieceAdjust(seg, piece);
+        const m = motionAt(own, at);
+        if (m.zoom <= 0 || e.target !== e.currentTarget && !(e.target as HTMLElement).closest("video")) return;
+        const rect = e.currentTarget.getBoundingClientRect();
+        const sx = e.clientX, sy = e.clientY, file = at;
+        let raf = 0, last: PointerEvent | null = null;
+        const partId = seg.parts[piece]?.id ?? seg.parts[0].id;
+        const apply = () => { raf = 0; if (last) edit.onPanClip?.(seg.id, file, panBy(m.zoom, last.clientX - sx, last.clientY - sy, rect.width, rect.height, m), partId); };
+        const move = (ev: PointerEvent) => { if (!panned.current && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return; panned.current = true; last = ev; if (!raf) raf = requestAnimationFrame(apply); };
+        // Also on a cancelled gesture (a touch the browser took over), so nothing keeps listening (Codex 2026-11-29).
+        // The flag only swallows this release's own click (released elsewhere, nothing waits for it; Codex 2026-11-29).
+        const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); if (raf) { cancelAnimationFrame(raf); apply(); } setTimeout(() => { panned.current = false; }, 0); };
+        window.addEventListener("pointermove", move);
+        window.addEventListener("pointerup", up);
+        window.addEventListener("pointercancel", up);
+      } : undefined}
       role={edit && hit && seg.src ? "button" : undefined}
       tabIndex={edit && hit && seg.src ? 0 : undefined}
       aria-label={edit && hit && seg.src ? `${seg.label} (the clip on screen)` : undefined}
@@ -954,7 +991,8 @@ function WholeMedia({ playback, segs, texts, playing, onTextMove, onTextPick, cl
           <SegmentVideos segs={segs} seg={seg} at={at} piece={piece} playing={playing} />
           {/* The selected placed clip: its box takes drags (drawn by SegmentVideos underneath). */}
           {edit?.onPlaceBox && seg.place && edit.selPlaced === seg.id && (
-            <BoxFrame box={seg.place} label={`${seg.label} (the clip)`} edit={{ selected: true, cropping: Boolean(edit.cropping), onSelect: () => { if (!edit.cropping) edit.onSelectClip(seg.id, seg.parts[piece]?.id ?? seg.parts[0].id); }, onChange: (p) => edit.onPlaceBox?.(seg.id, p), onGuides: setGuides }}>
+            <BoxFrame box={seg.place} label={`${seg.label} (the clip)`} live edit={{ selected: true, cropping: Boolean(edit.cropping), onSelect: () => { if (!edit.cropping) edit.onSelectClip(seg.id, seg.parts[piece]?.id ?? seg.parts[0].id); }, onChange: (p) => edit.onPlaceBox?.(seg.id, p), onGuides: setGuides }}
+              pan={(() => { const m = motionAt(pieceAdjust(seg, piece), at); return edit.onPanClip && m.zoom > 0 ? { zoom: m.zoom, at: { panX: m.panX, panY: m.panY }, onPan: (p: { panX: number; panY: number }) => edit.onPanClip?.(seg.id, at, p, seg.parts[piece]?.id ?? seg.parts[0].id) } : undefined; })()}>
               <span />
             </BoxFrame>
           )}
@@ -2544,6 +2582,18 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
                 onLayerDelete: (segId: string, id: string) => { const seg = segsRef.current.find((x) => x.id === segId); if (seg) { remember(); dropLayer(seg, id); clearSel(); } },
                 cropping: boxCrop,
               } : {}),
+              onPanClip: (segId: string, file: number, p: { panX: number; panY: number }, partId: string) => {
+                const seg = segsRef.current.find((x) => x.id === segId);
+                if (!seg || sel?.kind !== "clip" || sel.seg !== segId) return;
+                rememberGesture();
+                // The piece on screen when the grab started (Codex 2026-11-29: it changed the selected one).
+                const partAt = Math.max(0, seg.parts.findIndex((x) => x.id === partId));
+                const next = setMotion(pieceAdjust(seg, partAt), file, p);
+                if (seg.parts.length < 2 && !seg.parts[0]?.adjust) return onAdjust(seg.id, next);
+                const own: Partial<Adjust> = { ...fullAdjust(next) };
+                delete own.speed;
+                onPieceAdjust(seg.id, seg.parts[partAt].id, own);
+              },
               ...(onPlace ? {
                 selPlaced: sel?.kind === "clip" ? sel.seg : null,
                 onPlaceBox: (segId: string, p: Place) => { rememberGesture(); onPlace(segId, p); },

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Camera, Crop, FolderOpen, Loader2, Monitor, Smartphone } from "lucide-react";
 import { MediaVideo } from "@/components/media-video";
 import { WarmthFilter, useSoundUnlocked } from "@/components/run-preview";
-import { fullAdjust, videoStyle } from "@/lib/adjust";
+import { fullAdjust, motionAt, panBy, setMotion, videoStyle } from "@/lib/adjust";
 import { uid, uploadFile } from "@/lib/client";
 import { type Box, type ClipLayer, type Corner, type Preset, type Side, MAX_LAYERS, boxOf, cropLayer, cropOf, layerFileAt, layerShows, layerSpeed, moveLayer, newLayer, presetOf, resizeLayer } from "@/lib/layers";
 import { previewOf } from "@/lib/media-preview";
@@ -62,9 +62,18 @@ function LayerVideo({ src, at, playing, rate, volume, style }: { src: string; at
   useEffect(() => {
     const v = ref.current;
     if (!v || v.readyState < 1) return;
-    // Paused: on the playhead's frame. Playing: only real drift is corrected (a jump would stutter).
-    if (playing ? Math.abs(v.currentTime - at) > 0.35 : Math.abs(v.currentTime - at) > 0.04) v.currentTime = at;
-  }, [at, playing]);
+    if (!playing) {
+      // Paused: on the playhead's frame.
+      if (Math.abs(v.currentTime - at) > 0.04) v.currentTime = at;
+      return;
+    }
+    // Playing (founder 2026-11-29: smooth): a small drift is closed by running a touch faster or slower, never by a
+    // jump (a seek stutters); only a large one (a loop, a stall) jumps.
+    const drift = at - v.currentTime;
+    if (Math.abs(drift) > 0.25) { v.currentTime = at; v.playbackRate = rate; return; }
+    const want = Math.abs(drift) < 0.03 ? rate : rate * (1 + Math.max(-0.1, Math.min(0.1, drift * 0.6)));
+    if (Math.abs(v.playbackRate - want) > 0.005) v.playbackRate = want;
+  }, [at, playing, rate]);
   return (
     <MediaVideo
       ref={ref}
@@ -91,46 +100,93 @@ export type BoxEdit<T extends Box> = {
   onOpen?: () => void;
 };
 
+/** The grab inside a zoomed box (founder 2026-11-29, like CapCut): drag moves the picture, the ✥ handle the box. */
+export type BoxPan = { zoom: number; at: { panX: number; panY: number }; onPan: (p: { panX: number; panY: number }) => void };
+
 /**
- * A box on a preview, its picture inside (`children`). With `edit`: click selects it; drag moves it (snapping to the
- * frame's edges and centre); when selected, its corners resize it (never stretched) and, in Crop mode, its sides crop.
+ * A box on a preview, its picture inside (`children`, given the box as it is drawn). With `edit`: click selects it;
+ * drag moves it (snapping to the frame's edges and centre); when selected, its corners resize it (never stretched)
+ * and, in Crop mode, its sides crop. Zoomed (`pan`): a drag inside moves the picture, the ✥ handle moves the box.
+ * Smooth (founder 2026-11-29: "smooth af"): while a drag lasts only this box redraws (its own draft and guide
+ * lines); the change is handed over once, when it is let go.
  */
-export function BoxFrame<T extends Box>({ box, label, shows = true, edit, children }: { box: T; label: string; shows?: boolean; edit?: BoxEdit<T>; children: React.ReactNode }) {
-  const b = boxOf(box);
-  function drag(e: React.PointerEvent<HTMLElement>, mode: "move" | Corner | Side) {
+export function BoxFrame<T extends Box>({ box, label, shows = true, edit, pan, live = false, children }: { box: T; label: string; shows?: boolean; edit?: BoxEdit<T>; pan?: BoxPan; /** Hand each frame's change over too (its picture is drawn elsewhere, so it must follow the drag). */ live?: boolean; children: React.ReactNode | ((b: T) => React.ReactNode) }) {
+  const [draft, setDraft] = useState<T | null>(null);
+  const [lines, setLines] = useState<Guides>({ v: null, h: null });
+  const [dragging, setDragging] = useState(false);
+  // The saved box arrived after a drag: the draft gives way (never a frame of the old place in between).
+  const [seenBox, setSeenBox] = useState(box);
+  if (seenBox !== box) {
+    setSeenBox(box);
+    if (draft && !dragging) setDraft(null);
+  }
+  const cur = draft ?? box;
+  const b = boxOf(cur);
+  const zoomed = Boolean(pan && pan.zoom > 0);
+  function drag(e: React.PointerEvent<HTMLElement>, asked: "move" | "box" | Corner | Side) {
     if (!edit) return;
     e.preventDefault();
     e.stopPropagation();
     edit.onSelect();
-    const frame = (e.currentTarget.closest("[data-layer-frame]") as HTMLElement | null)?.getBoundingClientRect();
+    const holder = e.currentTarget.closest("[data-layer-frame]") as HTMLElement | null;
+    const frame = holder?.getBoundingClientRect();
     if (!frame) return;
+    // Zoomed: inside the box grabs the picture; the ✥ handle ("box") moves the box.
+    // Only a selected one: the first press on a zoomed box selects it, the next grabs its picture.
+    const mode = asked === "move" && zoomed && edit.selected ? "pan" : asked === "box" ? "move" : asked;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not every element can capture */ }
     const start = box;
+    const startPan = pan?.at ?? { panX: 0, panY: 0 };
+    const boxPx = { w: (b.w / 100) * frame.width, h: (b.h / 100) * frame.height };
     const sx = e.clientX;
     const sy = e.clientY;
     let moved = false;
-    const move = (ev: PointerEvent) => {
+    let last: T | null = null;
+    let raf = 0;
+    let queued: PointerEvent | null = null;
+    const apply = () => {
+      raf = 0;
+      const ev = queued;
+      if (!ev) return;
+      queued = null;
       const dx = ((ev.clientX - sx) / frame.width) * 100;
       const dy = ((ev.clientY - sy) / frame.height) * 100;
-      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return;
-      moved = true;
       // Alt turns snapping off for a fine placement.
       const snap = !ev.altKey;
+      if (mode === "pan") {
+        if (pan) pan.onPan(panBy(pan.zoom, ev.clientX - sx, ev.clientY - sy, boxPx.w, boxPx.h, startPan));
+        return;
+      }
       if (mode === "move") {
         const r = moveLayer(start, { x: start.x, y: start.y }, dx, dy, snap);
-        edit.onGuides(r.guides);
-        edit.onChange(r.layer);
+        last = r.layer;
+        setLines(r.guides);
       } else if (mode === "nw" || mode === "ne" || mode === "sw" || mode === "se") {
         const r = resizeLayer(start, mode, dx, dy, snap);
-        edit.onGuides(r.guides);
-        edit.onChange(r.layer);
+        last = r.layer;
+        setLines(r.guides);
       } else {
-        edit.onChange(cropLayer(start, mode, mode === "l" || mode === "r" ? dx : dy));
+        last = cropLayer(start, mode, mode === "l" || mode === "r" ? dx : dy);
       }
+      setDraft(last);
+      if (live && last) edit.onChange(last);
+    };
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 3) return;
+      if (!moved) { moved = true; setDragging(true); }
+      // At most once per screen frame.
+      queued = ev;
+      if (!raf) raf = requestAnimationFrame(apply);
     };
     const up = () => {
-      edit.onGuides({ v: null, h: null });
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
+      if (raf) { cancelAnimationFrame(raf); apply(); }
+      setLines({ v: null, h: null });
+      setDragging(false);
+      // The change, once (the draft stays drawn until the saved box comes back).
+      if (last) edit.onChange(last);
       // After a drag, the click its release makes (wherever it lands) selects nothing (Codex 2026-11-29: releasing a
       // crop edge over the clip selected the clip and left Crop).
       if (moved) {
@@ -141,38 +197,49 @@ export function BoxFrame<T extends Box>({ box, label, shows = true, edit, childr
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   }
   const sel = Boolean(edit?.selected);
-  const corner = "absolute z-10 h-3 w-3 rounded-full border-2 border-accent bg-white shadow";
+  const corner = "absolute z-10 h-3.5 w-3.5 rounded-full border-2 border-accent bg-white shadow";
   const side = "absolute z-10 rounded-full bg-white shadow ring-2 ring-accent";
   return (
-    <div
-      role={edit ? "button" : undefined}
-      tabIndex={edit ? 0 : undefined}
-      aria-label={edit ? label : undefined}
-      title={edit && !sel ? `Click to select. Drag to move.${edit.onOpen ? " Double-click to play full screen." : ""}` : undefined}
-      onPointerDown={(e) => drag(e, "move")}
-      onClick={(e) => { if (!edit) return; e.stopPropagation(); if (e.detail >= 2) edit.onOpen?.(); }}
-      onKeyDown={(e) => {
-        if (!edit) return;
-        if ((e.key === "Delete" || e.key === "Backspace") && edit.onDelete) { e.preventDefault(); e.stopPropagation(); edit.onDelete(); }
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); edit.onSelect(); }
-      }}
-      className={`absolute ${edit ? "cursor-move touch-none select-none outline-none" : "pointer-events-none"} ${shows ? "" : "invisible"}`}
-      style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` }}
-    >
-      <div className="absolute inset-0 overflow-hidden">{children}</div>
-      {/* Selected: a thick border with a dark edge, clear on bright and dark video alike (founder 2026-11-29). */}
-      {edit && <span aria-hidden className={`pointer-events-none absolute inset-0 ${sel ? "outline outline-[3px] outline-accent shadow-[0_0_0_5px_rgba(0,0,0,0.35)]" : "hover:outline-dashed hover:outline-2 hover:outline-white/80"}`} />}
-      {sel && !edit?.cropping && (["nw", "ne", "sw", "se"] as Corner[]).map((c) => (
-        <span key={c} aria-label="Resize" onPointerDown={(e) => drag(e, c)}
-          className={`${corner} ${c === "nw" ? "-left-1.5 -top-1.5 cursor-nwse-resize" : c === "ne" ? "-right-1.5 -top-1.5 cursor-nesw-resize" : c === "sw" ? "-bottom-1.5 -left-1.5 cursor-nesw-resize" : "-bottom-1.5 -right-1.5 cursor-nwse-resize"}`} />
-      ))}
-      {sel && edit?.cropping && (["l", "r", "t", "b"] as Side[]).map((sd) => (
-        <span key={sd} aria-label="Crop" onPointerDown={(e) => drag(e, sd)}
-          className={`${side} ${sd === "l" ? "-left-1 top-1/2 h-6 w-2 -translate-y-1/2 cursor-ew-resize" : sd === "r" ? "-right-1 top-1/2 h-6 w-2 -translate-y-1/2 cursor-ew-resize" : sd === "t" ? "-top-1 left-1/2 h-2 w-6 -translate-x-1/2 cursor-ns-resize" : "-bottom-1 left-1/2 h-2 w-6 -translate-x-1/2 cursor-ns-resize"}`} />
-      ))}
-    </div>
+    <>
+      <div
+        role={edit ? "button" : undefined}
+        tabIndex={edit ? 0 : undefined}
+        aria-label={edit ? label : undefined}
+        title={edit && !sel ? "Click to select. Drag to move." : edit && zoomed ? "Drag to move the picture. Drag the handle on top to move the box." : undefined}
+        onPointerDown={(e) => drag(e, "move")}
+        onClick={(e) => { if (!edit) return; e.stopPropagation(); if (e.detail >= 2) edit.onOpen?.(); }}
+        onKeyDown={(e) => {
+          if (!edit) return;
+          if ((e.key === "Delete" || e.key === "Backspace") && edit.onDelete) { e.preventDefault(); e.stopPropagation(); edit.onDelete(); }
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); edit.onSelect(); }
+        }}
+        className={`absolute ${edit ? `${sel && zoomed ? "cursor-grab active:cursor-grabbing" : "cursor-move"} touch-none select-none outline-none` : "pointer-events-none"} ${shows ? "" : "invisible"} ${dragging ? "will-change-[left,top,width,height]" : ""}`}
+        style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` }}
+      >
+        <div className="absolute inset-0 overflow-hidden">{typeof children === "function" ? children(cur) : children}</div>
+        {/* Selected: a thick border with a dark edge, clear on bright and dark video alike (founder 2026-11-29). */}
+        {edit && <span aria-hidden className={`pointer-events-none absolute inset-0 ${sel ? "outline outline-[3px] outline-accent shadow-[0_0_0_5px_rgba(0,0,0,0.35)]" : "hover:outline-dashed hover:outline-2 hover:outline-white/80"}`} />}
+        {sel && zoomed && (
+          <span role="button" aria-label="Move the box" title="Drag to move the box" onPointerDown={(e) => drag(e, "box")}
+            className="absolute left-1/2 top-1.5 z-10 flex h-6 w-6 -translate-x-1/2 cursor-move touch-none items-center justify-center rounded-full bg-accent text-[13px] text-white shadow">
+            ✥
+          </span>
+        )}
+        {sel && !edit?.cropping && (["nw", "ne", "sw", "se"] as Corner[]).map((c) => (
+          <span key={c} aria-label="Resize" onPointerDown={(e) => drag(e, c)}
+            className={`${corner} ${c === "nw" ? "-left-2 -top-2 cursor-nwse-resize" : c === "ne" ? "-right-2 -top-2 cursor-nesw-resize" : c === "sw" ? "-bottom-2 -left-2 cursor-nesw-resize" : "-bottom-2 -right-2 cursor-nwse-resize"}`} />
+        ))}
+        {sel && edit?.cropping && (["l", "r", "t", "b"] as Side[]).map((sd) => (
+          <span key={sd} aria-label="Crop" onPointerDown={(e) => drag(e, sd)}
+            className={`${side} ${sd === "l" ? "-left-1 top-1/2 h-6 w-2 -translate-y-1/2 cursor-ew-resize" : sd === "r" ? "-right-1 top-1/2 h-6 w-2 -translate-y-1/2 cursor-ew-resize" : sd === "t" ? "-top-1 left-1/2 h-2 w-6 -translate-x-1/2 cursor-ns-resize" : "-bottom-1 left-1/2 h-2 w-6 -translate-x-1/2 cursor-ns-resize"}`} />
+        ))}
+      </div>
+      {/* Snap lines while dragging (drawn here, so the editor does not redraw for them). */}
+      <SnapGuides guides={lines} />
+    </>
   );
 }
 
@@ -188,11 +255,15 @@ export function cropPlacement(b: Pick<Box, "crop">): React.CSSProperties {
  */
 export function LayerBox({ layer, rel, playing, edit }: { layer: ClipLayer; rel: number; playing: boolean; edit?: BoxEdit<ClipLayer> & { onDelete: () => void } }) {
   const shows = layerShows(layer, rel);
+  // Zoomed: a drag inside moves its picture (its pan at the playhead, keyframes kept), like a clip's.
+  const file = layerFileAt(layer, rel);
+  const m = motionAt(layer.adjust, file);
+  const pan: BoxPan | undefined = edit && m.zoom > 0 ? { zoom: m.zoom, at: { panX: m.panX, panY: m.panY }, onPan: (p) => edit.onChange({ ...layer, adjust: setMotion(layer.adjust, file, p) }) } : undefined;
   return (
     <>
       <WarmthFilter adjust={layer.adjust} />
-      <BoxFrame box={layer} label={`${layer.kind === "image" ? "Photo" : "Video"} on top: ${layer.name}`} shows={shows} edit={edit}>
-        <LayerMedia layer={layer} rel={rel} playing={playing && shows} />
+      <BoxFrame box={layer} label={`${layer.kind === "image" ? "Photo" : "Video"} on top: ${layer.name}`} shows={shows} edit={edit} pan={pan}>
+        {(b) => <LayerMedia layer={b} rel={rel} playing={playing && shows} />}
       </BoxFrame>
     </>
   );

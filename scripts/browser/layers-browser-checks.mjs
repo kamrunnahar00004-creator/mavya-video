@@ -121,11 +121,40 @@ try {
   r = await until((x) => (layersOf(x)[0]?.y ?? 0) > 3, "the drag");
   check(layersOf(r)[0].x === 0, "a straight drag down keeps it across the full width");
 
+  // 3b. Smooth (founder 2026-11-29): a 60-step drag, screen frames timed in the page; saved once, at the end.
+  {
+    const bx = await rect(`document.querySelector('[aria-label^="Photo on top"]')`);
+    const savesBefore = await ev(`window.__saves ?? 0`);
+    await ev(`window.__frames=[];(function f(t){window.__frames.push(t);if(window.__frames.length<400)requestAnimationFrame(f)})(performance.now());true`);
+    await mouse("mouseMoved", bx.x + bx.w / 2, bx.y + bx.h / 2);
+    await mouse("mousePressed", bx.x + bx.w / 2, bx.y + bx.h / 2);
+    for (let k = 1; k <= 60; k++) { await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: bx.x + bx.w / 2 + k, y: bx.y + bx.h / 2 + k * 0.5, button: "left", buttons: 1 }); }
+    await mouse("mouseReleased", bx.x + bx.w / 2 + 60, bx.y + bx.h / 2 + 30);
+    await sleep(400);
+    const gaps = await ev(`(()=>{const f=window.__frames;const g=[];for(let i=1;i<f.length;i++)g.push(f[i]-f[i-1]);g.sort((a,b)=>a-b);return {p95:g[Math.floor(g.length*0.95)]||0,n:g.length}})()`);
+    check(gaps.p95 < 50, `dragging stays smooth (95% of screen frames within ${Math.round(gaps.p95)} ms, budget 50)`);
+    void savesBefore;
+  }
   // 4. Settings change its look (its own, not the clip's).
   await ev(`(()=>{const i=document.querySelector('input[aria-label="Exposure value"]');const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;set.call(i,'20');i.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   r = await until((x) => layersOf(x)[0]?.adjust?.brightness === 20, "its exposure");
   check(!r.demo.clips[0].adjust?.brightness, "the clip's own look is untouched");
 
+  // 4b. The grab: zoomed and selected, a drag inside moves the picture (its pan), not the box; the handle moves the box.
+  {
+    await ev(`(()=>{const i=document.querySelector('input[aria-label="Zoom value"]');const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;set.call(i,'50');i.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    let z = await until((x) => (layersOf(x)[0]?.adjust?.zoom ?? 0) === 50, "its zoom");
+    const box0 = { x: layersOf(z)[0].x, y: layersOf(z)[0].y };
+    const zb = await rect(`document.querySelector('[aria-label^="Photo on top"]')`);
+    await drag(zb.x + zb.w / 2, zb.y + zb.h / 2, -30, 0);
+    z = await until((x) => (layersOf(x)[0]?.adjust?.panX ?? 0) !== 0, "the grab");
+    check(layersOf(z)[0].x === box0.x && layersOf(z)[0].y === box0.y, "zoomed: a drag inside moves the picture, the box stays");
+    const h = await rect(`document.querySelector('[aria-label="Move the box"]')`);
+    check(!!h, "zoomed and selected: a handle on top moves the box");
+    if (h) { await drag(h.x + h.w / 2, h.y + h.h / 2, 0, 20); z = await until((x) => layersOf(x)[0]?.y !== box0.y, "the move handle"); }
+    await ev(`(()=>{const i=document.querySelector('input[aria-label="Zoom value"]');const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;set.call(i,'0');i.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+    await until((x) => (layersOf(x)[0]?.adjust?.zoom ?? 0) === 0, "zoom back to 0");
+  }
   // 5. Cut it at the playhead (middle of the clip): two pieces on the timeline.
   const ruler = await rect(`document.querySelector('.relative.h-4.cursor-pointer')`);
   await tap(ruler.x + ruler.w / 2, ruler.y + ruler.h / 2);

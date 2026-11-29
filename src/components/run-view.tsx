@@ -445,7 +445,8 @@ export function RunView() {
   );
 
   /** A clip's photos and videos on top changed (src/lib/layers.ts): applied live, saved shortly after (drags are many). */
-  const liveLayers = useCallback(
+  /** Applies a clip's new layer list to the run and saves it shortly after. */
+  const applyLayers = useCallback(
     (clipId: string, layers: ClipLayer[] | ((current: ClipLayer[]) => ClipLayer[])) => {
       setRun((r) => {
         if (!r) return r;
@@ -469,6 +470,36 @@ export function RunView() {
       }, 250);
     },
     [id]
+  );
+  // A drag on a layer's bar or a pan sends a list per pointer move: the page redraws at most once per screen frame
+  // (founder 2026-11-29: "smooth af"), with the latest list of each clip.
+  const layerFrame = useRef<{ raf: number; lists: Map<string, ClipLayer[]> }>({ raf: 0, lists: new Map() });
+  /** Forgets layer lists still waiting for their frame (an Undo replaces them). */
+  const dropQueuedLayers = () => {
+    const q = layerFrame.current;
+    if (q.raf) cancelAnimationFrame(q.raf);
+    q.raf = 0;
+    q.lists.clear();
+  };
+  /** Applies what is waiting; true when something was. */
+  const flushLayers = useCallback((): boolean => {
+    const q = layerFrame.current;
+    if (q.raf) cancelAnimationFrame(q.raf);
+    q.raf = 0;
+    const lists = [...q.lists];
+    q.lists.clear();
+    for (const [clip, list] of lists) applyLayers(clip, list);
+    return lists.length > 0;
+  }, [applyLayers]);
+  const liveLayers = useCallback(
+    (clipId: string, layers: ClipLayer[] | ((current: ClipLayer[]) => ClipLayer[])) => {
+      // A function (an add from My files or the phone) goes after anything waiting, at once.
+      if (typeof layers === "function") { flushLayers(); applyLayers(clipId, layers); return; }
+      const q = layerFrame.current;
+      q.lists.set(clipId, layers);
+      if (!q.raf) q.raf = requestAnimationFrame(() => { flushLayers(); });
+    },
+    [applyLayers, flushLayers]
   );
 
   /** A clip's own place on the frame (undefined = Full): applied live, saved shortly after (drags are many). */
@@ -515,6 +546,8 @@ export function RunView() {
   }, [id, takeAI, liveTexts, commitTexts]);
 
   const beforeExport = useCallback(async () => {
+    // A layer change still waiting for its frame is applied first (and drawn, so the copy saved below has it).
+    if (flushLayers()) await new Promise((r) => setTimeout(r, 50));
     const dirty=saveTimer.current||adjustTimer.current;
     if(saveTimer.current)clearTimeout(saveTimer.current);
     if(adjustTimer.current)clearTimeout(adjustTimer.current);
@@ -524,11 +557,27 @@ export function RunView() {
       const saved=await patchRun(id,{hook:cur.hook,demo:cur.demo,texts:runTexts(cur),project:null});
       if(!saved)throw Error("Couldn't save your changes. Try again.");
     }
-  },[id]);
+  },[id, flushLayers]);
 
   useEffect(() => {
     const flush = () => {
-      const dirty = saveTimer.current || adjustTimer.current;
+      // Layer lists still waiting for their frame go into the copy saved now (Codex 2026-11-29: a drop just before
+      // leaving the page was lost).
+      const q = layerFrame.current;
+      let queued = false;
+      if (q.lists.size && runRef.current) {
+        if (q.raf) cancelAnimationFrame(q.raf);
+        q.raf = 0;
+        let r = runRef.current;
+        for (const [clipId, list] of q.lists) {
+          const own = list.length ? list : undefined;
+          r = clipId === "hook" ? { ...r, hook: { ...r.hook, layers: own } } : { ...r, demo: { ...r.demo, clips: demoClips(r).map((c) => (c.id === clipId ? { ...c, layers: own } : c)) } };
+        }
+        q.lists.clear();
+        runRef.current = r;
+        queued = true;
+      }
+      const dirty = queued || saveTimer.current || adjustTimer.current;
       if (saveTimer.current) clearTimeout(saveTimer.current);
       if (adjustTimer.current) clearTimeout(adjustTimer.current);
       saveTimer.current = adjustTimer.current = null;
@@ -536,8 +585,11 @@ export function RunView() {
       if (dirty && cur?.id === id) void patchRun(id, { hook: cur.hook, demo: cur.demo, texts: runTexts(cur), project: null });
       flushRunSaves();
     };
+    // Back from the browser's back/forward cache: the page shows what was saved when it was left (Codex 2026-11-29).
+    const back = (e: PageTransitionEvent) => { if (e.persisted && runRef.current) setRun(runRef.current); };
     window.addEventListener("pagehide", flush);
-    return () => { window.removeEventListener("pagehide", flush); flush(); };
+    window.addEventListener("pageshow", back);
+    return () => { window.removeEventListener("pagehide", flush); window.removeEventListener("pageshow", back); flush(); };
   }, [id]);
 
   if (missing === id && createFailed?.id === id) {
@@ -1516,7 +1568,8 @@ export function RunView() {
           texts={texts}
           videoLen={videoLen}
           onClose={() => setEditing(false)}
-          onRestore={(x) => save({ hook: x.hook, demo: x.demo, texts: x.texts, sounds: x.sounds, sound: null })}
+          // Undo / Redo: a layer change still waiting for its frame must not come back over it (Codex 2026-11-29).
+          onRestore={(x) => { dropQueuedLayers(); save({ hook: x.hook, demo: x.demo, texts: x.texts, sounds: x.sounds, sound: null }); }}
           onParts={setParts}
           onPieceAdjust={livePieceAdjust}
           onDeleteClip={deleteClip}
