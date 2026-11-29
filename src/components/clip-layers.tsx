@@ -5,7 +5,7 @@ import { MediaVideo } from "@/components/media-video";
 import { WarmthFilter, useSoundUnlocked } from "@/components/run-preview";
 import { fullAdjust, videoStyle } from "@/lib/adjust";
 import { uid, uploadFile } from "@/lib/client";
-import { type ClipLayer, type Corner, type Preset, type Side, MAX_LAYERS, boxOf, cropLayer, cropOf, layerFileAt, layerShows, layerSpeed, moveLayer, newLayer, presetOf, resizeLayer } from "@/lib/layers";
+import { type Box, type ClipLayer, type Corner, type Preset, type Side, MAX_LAYERS, boxOf, cropLayer, cropOf, layerFileAt, layerShows, layerSpeed, moveLayer, newLayer, presetOf, resizeLayer } from "@/lib/layers";
 import { previewOf } from "@/lib/media-preview";
 
 /**
@@ -18,8 +18,7 @@ type Guides = { v: number | null; h: number | null };
 
 /** The media inside its box: the crop shown by placing the whole picture so only the kept part is inside. */
 function LayerMedia({ layer, rel, playing }: { layer: ClipLayer; rel: number; playing: boolean }) {
-  const [cl, ct, cr, cb] = cropOf(layer);
-  const place: React.CSSProperties = { left: `${(-cl / (1 - cl - cr)) * 100}%`, top: `${(-ct / (1 - ct - cb)) * 100}%`, width: `${100 / (1 - cl - cr)}%`, height: `${100 / (1 - ct - cb)}%` };
+  const place = cropPlacement(layer);
   const file = layerFileAt(layer, rel);
   return (
     <div className="absolute inset-0" style={videoStyle(layer.adjust, file)}>
@@ -80,26 +79,24 @@ function LayerVideo({ src, at, playing, rate, volume, style }: { src: string; at
   );
 }
 
+/** Edit controls for a box on the frame (a photo or video on top, or a placed clip). */
+export type BoxEdit<T extends Box> = {
+  selected: boolean;
+  cropping: boolean;
+  onSelect: () => void;
+  onChange: (b: T) => void;
+  onGuides: (g: Guides) => void;
+  onDelete?: () => void;
+  /** A double-click (a placed clip: play it full screen). */
+  onOpen?: () => void;
+};
+
 /**
- * One photo or video on a preview. With `edit`: click selects it; drag moves it; when selected, its corners resize
- * and, in Crop mode, its sides crop. The box stays mounted while hidden, so a video is loaded when its time comes.
+ * A box on a preview, its picture inside (`children`). With `edit`: click selects it; drag moves it (snapping to the
+ * frame's edges and centre); when selected, its corners resize it (never stretched) and, in Crop mode, its sides crop.
  */
-export function LayerBox({ layer, rel, playing, edit }: {
-  layer: ClipLayer;
-  /** Clip time now (seconds from the clip's start). */
-  rel: number;
-  playing: boolean;
-  edit?: {
-    selected: boolean;
-    cropping: boolean;
-    onSelect: () => void;
-    onChange: (l: ClipLayer) => void;
-    onGuides: (g: Guides) => void;
-    onDelete: () => void;
-  };
-}) {
-  const shows = layerShows(layer, rel);
-  const b = boxOf(layer);
+export function BoxFrame<T extends Box>({ box, label, shows = true, edit, children }: { box: T; label: string; shows?: boolean; edit?: BoxEdit<T>; children: React.ReactNode }) {
+  const b = boxOf(box);
   function drag(e: React.PointerEvent<HTMLElement>, mode: "move" | Corner | Side) {
     if (!edit) return;
     e.preventDefault();
@@ -107,7 +104,7 @@ export function LayerBox({ layer, rel, playing, edit }: {
     edit.onSelect();
     const frame = (e.currentTarget.closest("[data-layer-frame]") as HTMLElement | null)?.getBoundingClientRect();
     if (!frame) return;
-    const start = layer;
+    const start = box;
     const sx = e.clientX;
     const sy = e.clientY;
     let moved = false;
@@ -142,36 +139,53 @@ export function LayerBox({ layer, rel, playing, edit }: {
   const corner = "absolute z-10 h-3 w-3 rounded-full border-2 border-accent bg-white shadow";
   const side = "absolute z-10 rounded-full bg-white shadow ring-2 ring-accent";
   return (
+    <div
+      role={edit ? "button" : undefined}
+      tabIndex={edit ? 0 : undefined}
+      aria-label={edit ? label : undefined}
+      title={edit && !sel ? `Click to select. Drag to move.${edit.onOpen ? " Double-click to play full screen." : ""}` : undefined}
+      onPointerDown={(e) => drag(e, "move")}
+      onClick={(e) => { if (!edit) return; e.stopPropagation(); if (e.detail >= 2) edit.onOpen?.(); }}
+      onKeyDown={(e) => {
+        if (!edit) return;
+        if ((e.key === "Delete" || e.key === "Backspace") && edit.onDelete) { e.preventDefault(); e.stopPropagation(); edit.onDelete(); }
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); edit.onSelect(); }
+      }}
+      className={`absolute ${edit ? "cursor-move touch-none select-none outline-none" : "pointer-events-none"} ${shows ? "" : "invisible"}`}
+      style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` }}
+    >
+      <div className="absolute inset-0 overflow-hidden">{children}</div>
+      {edit && <span aria-hidden className={`pointer-events-none absolute inset-0 ${sel ? "outline outline-2 outline-accent" : "hover:outline-dashed hover:outline-[1.5px] hover:outline-white/80"}`} />}
+      {sel && !edit?.cropping && (["nw", "ne", "sw", "se"] as Corner[]).map((c) => (
+        <span key={c} aria-label="Resize" onPointerDown={(e) => drag(e, c)}
+          className={`${corner} ${c === "nw" ? "-left-1.5 -top-1.5 cursor-nwse-resize" : c === "ne" ? "-right-1.5 -top-1.5 cursor-nesw-resize" : c === "sw" ? "-bottom-1.5 -left-1.5 cursor-nesw-resize" : "-bottom-1.5 -right-1.5 cursor-nwse-resize"}`} />
+      ))}
+      {sel && edit?.cropping && (["l", "r", "t", "b"] as Side[]).map((sd) => (
+        <span key={sd} aria-label="Crop" onPointerDown={(e) => drag(e, sd)}
+          className={`${side} ${sd === "l" ? "-left-1 top-1/2 h-6 w-2 -translate-y-1/2 cursor-ew-resize" : sd === "r" ? "-right-1 top-1/2 h-6 w-2 -translate-y-1/2 cursor-ew-resize" : sd === "t" ? "-top-1 left-1/2 h-2 w-6 -translate-x-1/2 cursor-ns-resize" : "-bottom-1 left-1/2 h-2 w-6 -translate-x-1/2 cursor-ns-resize"}`} />
+      ))}
+    </div>
+  );
+}
+
+/** Where the whole picture sits inside its box so only its kept part (the crop) shows. */
+export function cropPlacement(b: Pick<Box, "crop">): React.CSSProperties {
+  const [cl, ct, cr, cb] = cropOf(b);
+  return { left: `${(-cl / (1 - cl - cr)) * 100}%`, top: `${(-ct / (1 - ct - cb)) * 100}%`, width: `${100 / (1 - cl - cr)}%`, height: `${100 / (1 - ct - cb)}%`, maxWidth: "none" };
+}
+
+/**
+ * One photo or video on a preview. With `edit`: click selects it; drag moves it; when selected, its corners resize
+ * and, in Crop mode, its sides crop. The box stays mounted while hidden, so a video is loaded when its time comes.
+ */
+export function LayerBox({ layer, rel, playing, edit }: { layer: ClipLayer; rel: number; playing: boolean; edit?: BoxEdit<ClipLayer> & { onDelete: () => void } }) {
+  const shows = layerShows(layer, rel);
+  return (
     <>
       <WarmthFilter adjust={layer.adjust} />
-      <div
-        role={edit ? "button" : undefined}
-        tabIndex={edit ? 0 : undefined}
-        aria-label={edit ? `${layer.kind === "image" ? "Photo" : "Video"} on top: ${layer.name}` : undefined}
-        title={edit && !sel ? "Click to select. Drag to move." : undefined}
-        onPointerDown={(e) => drag(e, "move")}
-        onClick={(e) => edit && e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (!edit) return;
-          if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); edit.onDelete(); }
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); edit.onSelect(); }
-        }}
-        className={`absolute ${edit ? "cursor-move touch-none select-none outline-none" : "pointer-events-none"} ${shows ? "" : "invisible"}`}
-        style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` }}
-      >
-        <div className="absolute inset-0 overflow-hidden">
-          <LayerMedia layer={layer} rel={rel} playing={playing && shows} />
-        </div>
-        {edit && <span aria-hidden className={`pointer-events-none absolute inset-0 ${sel ? "outline outline-2 outline-accent" : "hover:outline-dashed hover:outline-[1.5px] hover:outline-white/80"}`} />}
-        {sel && !edit?.cropping && (["nw", "ne", "sw", "se"] as Corner[]).map((c) => (
-          <span key={c} aria-label="Resize" onPointerDown={(e) => drag(e, c)}
-            className={`${corner} ${c === "nw" ? "-left-1.5 -top-1.5 cursor-nwse-resize" : c === "ne" ? "-right-1.5 -top-1.5 cursor-nesw-resize" : c === "sw" ? "-bottom-1.5 -left-1.5 cursor-nesw-resize" : "-bottom-1.5 -right-1.5 cursor-nwse-resize"}`} />
-        ))}
-        {sel && edit?.cropping && (["l", "r", "t", "b"] as Side[]).map((s) => (
-          <span key={s} aria-label="Crop" onPointerDown={(e) => drag(e, s)}
-            className={`${side} ${s === "l" ? "-left-1 top-1/2 h-6 w-2 -translate-y-1/2 cursor-ew-resize" : s === "r" ? "-right-1 top-1/2 h-6 w-2 -translate-y-1/2 cursor-ew-resize" : s === "t" ? "-top-1 left-1/2 h-2 w-6 -translate-x-1/2 cursor-ns-resize" : "-bottom-1 left-1/2 h-2 w-6 -translate-x-1/2 cursor-ns-resize"}`} />
-        ))}
-      </div>
+      <BoxFrame box={layer} label={`${layer.kind === "image" ? "Photo" : "Video"} on top: ${layer.name}`} shows={shows} edit={edit}>
+        <LayerMedia layer={layer} rel={rel} playing={playing && shows} />
+      </BoxFrame>
     </>
   );
 }
@@ -311,8 +325,8 @@ const PLACES: { id: Place; label: string; tip: string }[] = [
 ];
 
 /** Where the selected photo or video sits, first in its settings: one of four places, plus Crop. */
-export function LayerPlacement({ layer, cropping, onPlace, onCrop }: { layer: ClipLayer; cropping: boolean; onPlace: (p: Place) => void; onCrop: () => void }) {
-  const on: Place = presetOf(layer) ?? "free";
+export function LayerPlacement({ box, cropping, onPlace, onCrop }: { /** None: Full (a clip covering the frame). */ box: Box | undefined; cropping: boolean; onPlace: (p: Place) => void; onCrop: () => void }) {
+  const on: Place = box ? presetOf(box) ?? "free" : "full";
   // All five on one row (founder 2026-11-29: Crop wrapped onto a line of its own).
   const btn = (active: boolean) => `min-w-0 flex-1 whitespace-nowrap rounded-lg border px-1.5 py-1.5 text-[12px] font-semibold ${active ? "border-accent bg-accent-tint text-accent" : "border-line bg-panel text-text hover:border-line-strong"}`;
   return (

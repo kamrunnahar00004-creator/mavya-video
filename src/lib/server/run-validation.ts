@@ -35,6 +35,13 @@ function parts(v: unknown): boolean {
   return Array.isArray(v) && v.length >= 1 && v.length <= 50 && uniqueIds(v) && v.every((p) => object(p) && id(p.id) && number(p.start) && number(p.end) && (p.end as number) > (p.start as number) && optional(p.adjust, adjust));
 }
 
+/** Where a clip sits on the frame (src/lib/layers.ts Place). */
+function place(p: unknown): boolean {
+  if (!object(p)) return false;
+  const crop = p.crop === undefined || (Array.isArray(p.crop) && p.crop.length === 4 && p.crop.every((c) => number(c, 0, 0.95)) && (p.crop[0] as number) + (p.crop[2] as number) <= 0.951 && (p.crop[1] as number) + (p.crop[3] as number) <= 0.951);
+  return crop && number(p.ratio, 0.05, 20) && number(p.x, -300, 300) && number(p.y, -300, 300) && number(p.w, 0.5, 300);
+}
+
 /** Photos and videos over a clip (src/lib/layers.ts). */
 function layers(v: unknown): boolean {
   return Array.isArray(v) && v.length <= MAX_LAYERS && uniqueIds(v) && v.every((l) => {
@@ -55,7 +62,7 @@ function hook(v: unknown): boolean {
   return optional(v.generated, gen) && within(v, object(v.generated) ? v.generated.seconds : undefined)
     && optional(v.source, (s) => ["library", "upload", "describe"].includes(String(s)))
     && optional(v.faceMode, (s) => ["upload", "describe"].includes(String(s)))
-    && optional(v.versions, (a) => Array.isArray(a) && a.length <= 50 && a.every(gen)) && optional(v.describeReady, (b) => typeof b === "boolean") && optional(v.removed, (b) => typeof b === "boolean") && optional(v.layers, layers);
+    && optional(v.versions, (a) => Array.isArray(a) && a.length <= 50 && a.every(gen)) && optional(v.describeReady, (b) => typeof b === "boolean") && optional(v.removed, (b) => typeof b === "boolean") && optional(v.layers, layers) && optional(v.place, place);
 }
 
 function demo(v: unknown): boolean {
@@ -65,7 +72,7 @@ function demo(v: unknown): boolean {
     for (const key of ["name", "hint", "camera", "text"]) if (!optional(c[key], string)) return false;
     for (const key of ["seconds", "start", "end", "target"]) if (!optional(c[key], number)) return false;
     if (!optional(c.gap, (g) => number(g, 0))) return false;
-    if (!optional(c.layers, layers)) return false;
+    if (!optional(c.layers, layers) || !optional(c.place, place)) return false;
     // A library reel's moment by its code, or the user's own reel's moment by its media id (code "").
     if (!optional(c.example, (x) => object(x) && typeof x.code === "string" && (/^[A-Za-z0-9_-]{5,40}$/.test(x.code) ? x.media === undefined : x.code === "" && /^[0-9a-f-]{36}\.(mp4|mov|webm)$/.test(String(x.media))) && number(x.start, 0) && number(x.end, 0) && (x.end as number) > (x.start as number))) return false;
     return within(c, c.seconds) && optional(c.steps, (s) => Array.isArray(s) && s.every(string)) && !(typeof c.start === "number" && typeof c.end === "number" && c.end <= c.start);

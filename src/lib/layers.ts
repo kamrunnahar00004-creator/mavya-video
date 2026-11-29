@@ -53,6 +53,9 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 
+/** A box on the frame: what both a layer and a placed clip are. */
+export type Box = { x: number; y: number; w: number; ratio: number; crop?: [number, number, number, number] };
+
 export const cropOf = (l: Pick<ClipLayer, "crop">): [number, number, number, number] => l.crop ?? [0, 0, 0, 0];
 
 /** The shown part's width / height (the crop applied). */
@@ -147,15 +150,15 @@ export type Preset = "full" | "top" | "bottom";
 const PRESETS: Record<Preset, { x: number; y: number; w: number; h: number }> = { full: { x: 0, y: 0, w: 100, h: 100 }, top: { x: 0, y: 0, w: 100, h: 50 }, bottom: { x: 0, y: 50, w: 100, h: 50 } };
 
 /** Fill a preset area exactly: cropped from the centre to its shape, like a clip covers the frame. */
-export function placePreset(l: ClipLayer, preset: Preset): ClipLayer {
+export function placePreset<T extends Box>(l: T, preset: Preset): T {
   const p = PRESETS[preset];
   const target = (p.w * FRAME_RATIO) / p.h; // the area's width / height in pixels
   const m = l.ratio;
-  const crop: [number, number, number, number] = m > target
-    ? [r6((1 - target / m) / 2), 0, r6((1 - target / m) / 2), 0]
-    : [0, r6((1 - m / target) / 2), 0, r6((1 - m / target) / 2)];
+  // At most what can be saved (an extreme shape, 12:1, would need more: it then shows a little less than the area).
+  const half = (k: number) => r6(Math.min(MAX_CROP / 2, (1 - k) / 2));
+  const crop: [number, number, number, number] = m > target ? [half(target / m), 0, half(target / m), 0] : [0, half(m / target), 0, half(m / target)];
   const none = crop.every((c) => c === 0);
-  const out: ClipLayer = { ...l, x: p.x, y: p.y, w: p.w };
+  const out: T = { ...l, x: p.x, y: p.y, w: p.w };
   if (none) delete out.crop;
   else out.crop = crop;
   return out;
@@ -178,15 +181,31 @@ export function speedLayer(l: ClipLayer, speed: number, len: number): ClipLayer 
 }
 
 /** "On top": back to a free box, uncropped, 60% wide and centred (as it first came in). */
-export function placeFree(l: ClipLayer): ClipLayer {
-  const fresh = newLayer({ mediaId: l.mediaId, kind: l.kind, name: l.name, ratio: l.ratio, seconds: l.seconds }, 1, l.id);
-  const out: ClipLayer = { ...l, x: fresh.x, y: fresh.y, w: fresh.w };
+export function placeFree<T extends Box>(l: T): T {
+  let w = 60;
+  if ((w * FRAME_RATIO) / l.ratio > 60) w = (60 * l.ratio) / FRAME_RATIO;
+  w = r2(clamp(w, MIN_BOX, 100));
+  const h = (w * FRAME_RATIO) / l.ratio;
+  const out: T = { ...l, x: r2((100 - w) / 2), y: r2((100 - h) / 2), w };
   delete out.crop;
   return out;
 }
 
+/**
+ * Where a clip itself sits on the frame (founder 2026-11-29: the main clip gets the same places as a photo or video
+ * on top). None = Full: it covers the frame, as always. Anywhere else the frame around it is black, like CapCut.
+ */
+export type Place = Box;
+export function placeClip(ratio: number, p: "free" | Preset): Place | undefined {
+  if (p === "full") return undefined;
+  const base: Place = { x: 0, y: 0, w: 100, ratio: r6(clamp(ratio, 0.06, 16)) };
+  return p === "free" ? placeFree(base) : placePreset(base, p);
+}
+/** Full, as an explicit box (Crop starts from what shows: the clip covering the frame). */
+export const fullPlace = (ratio: number): Place => placePreset({ x: 0, y: 0, w: 100, ratio: r6(clamp(ratio, 0.06, 16)) }, "full");
+
 /** Which preset the layer fills now, if any (the button shows as on). */
-export function presetOf(l: ClipLayer): Preset | null {
+export function presetOf(l: Box): Preset | null {
   const b = boxOf(l);
   const near = (a: number, c: number) => Math.abs(a - c) < 0.2;
   return (Object.keys(PRESETS) as Preset[]).find((k) => near(b.x, PRESETS[k].x) && near(b.y, PRESETS[k].y) && near(b.w, PRESETS[k].w) && near(b.h, PRESETS[k].h)) ?? null;
@@ -206,7 +225,7 @@ function snapAxis(start: number, size: number): { pos: number; line: number | nu
 }
 
 /** Drag the box by (dx, dy) percent from where it was: its edges and centre snap to the frame's edges and centre. */
-export function moveLayer(l: ClipLayer, from: { x: number; y: number }, dx: number, dy: number, snap = true): { layer: ClipLayer; guides: Guides } {
+export function moveLayer<T extends Box>(l: T, from: { x: number; y: number }, dx: number, dy: number, snap = true): { layer: T; guides: Guides } {
   const b = boxOf(l);
   // At least a fifth of the box stays on the frame, so it can always be grabbed again.
   const x = clamp(from.x + dx, -b.w * 0.8, 100 - b.w * 0.2);
@@ -221,7 +240,7 @@ export type Corner = "nw" | "ne" | "sw" | "se";
  * Resize from a corner, keeping its shape (never stretched): the opposite corner stays put. (dx, dy) is how far the
  * corner moved, percent of the frame; the larger of the two (in pixels) decides. The moving edges snap to the frame.
  */
-export function resizeLayer(start: ClipLayer, corner: Corner, dx: number, dy: number, snap = true): { layer: ClipLayer; guides: Guides } {
+export function resizeLayer<T extends Box>(start: T, corner: Corner, dx: number, dy: number, snap = true): { layer: T; guides: Guides } {
   const b = boxOf(start);
   const shown = shownRatio(start);
   const sx = corner === "ne" || corner === "se" ? 1 : -1;
@@ -246,6 +265,9 @@ export function resizeLayer(start: ClipLayer, corner: Corner, dx: number, dy: nu
   const h = (w * FRAME_RATIO) / shown;
   const x = sx > 0 ? b.x : b.x + b.w - w;
   const y = sy > 0 ? b.y : b.y + b.h - h;
+  // Never somewhere that cannot be saved (Codex 2026-11-29): the box as it was.
+  // Nor where a fifth of it is no longer on screen (like a move), so it can always be grabbed again.
+  if (Math.abs(x) > 300 || Math.abs(y) > 300 || x + w < w * 0.2 - 1e-6 || x > 100 - w * 0.2 + 1e-6 || y + h < h * 0.2 - 1e-6 || y > 100 - h * 0.2 + 1e-6) return { layer: start, guides: { v: null, h: null } };
   return { layer: { ...start, x: r2(x), y: r2(y), w: r2(w) }, guides };
 }
 
@@ -254,7 +276,7 @@ export type Side = "l" | "t" | "r" | "b";
  * Crop from one side (CapCut's crop): the picture stays where it is and that side of the box moves in or out over
  * it. `d` is how far the side moved, percent of the frame (rightward / downward positive).
  */
-export function cropLayer(start: ClipLayer, side: Side, d: number): ClipLayer {
+export function cropLayer<T extends Box>(start: T, side: Side, d: number): T {
   const b = boxOf(start);
   const [cl, ct, cr, cb] = cropOf(start);
   const fullW = b.w / (1 - cl - cr); // the whole picture's width on the frame, percent
@@ -275,10 +297,15 @@ export function cropLayer(start: ClipLayer, side: Side, d: number): ClipLayer {
   } else {
     next[3] = clamp(cb - d / fullH, 0, MAX_CROP - ct);
   }
-  const out: ClipLayer = { ...start, x: r2(x), y: r2(y), w: r2(Math.max(0.5, w)) };
+  const out: T = { ...start, x: r2(x), y: r2(y), w: r2(Math.max(0.5, w)) };
   const crop = next.map(r6) as [number, number, number, number];
   if (crop.every((c) => c === 0)) delete out.crop;
   else out.crop = crop;
+  // Never bigger or further out than can be saved (Codex 2026-11-29: uncropping a big box went past 300%).
+  const ob = boxOf(out);
+  if (ob.w > 300 || ob.h > 300 || ob.x < -300 || ob.y < -300 || ob.x > 300 || ob.y > 300) return start;
+  // Nor cropped to where less than a fifth of it shows on either axis (it could no longer be grabbed).
+  if (ob.x + ob.w < ob.w * 0.2 - 1e-6 || ob.x > 100 - ob.w * 0.2 + 1e-6 || ob.y + ob.h < ob.h * 0.2 - 1e-6 || ob.y > 100 - ob.h * 0.2 + 1e-6) return start;
   return out;
 }
 

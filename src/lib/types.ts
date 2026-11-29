@@ -1,6 +1,6 @@
 import type { Adjust } from "@/lib/adjust";
 import type { FontKey, TextStyle } from "@/lib/studio-data";
-import type { ClipLayer } from "@/lib/layers";
+import type { ClipLayer, Place } from "@/lib/layers";
 
 export type Platform = "tiktok" | "instagram" | "youtube" | "other";
 export type Role = "hook" | "body" | "cta";
@@ -289,6 +289,8 @@ export type Run = {
      *  The hook itself stays (My files, Undo); a new or replaced hook brings it back. */
     removed?: boolean;    /** Photos and videos over the hook (src/lib/layers.ts). */
     layers?: ClipLayer[];
+    /** Where the hook sits on the frame; none = Full (src/lib/layers.ts placeClip). */
+    place?: Place;
   };
   demo: {
     /** Older runs: a single demo clip. Newer runs use clips. */
@@ -366,6 +368,8 @@ export type DemoClip = {
   gap?: number;
   /** Photos and videos over this clip (src/lib/layers.ts). */
   layers?: ClipLayer[];
+  /** Where this clip sits on the frame; none = Full (src/lib/layers.ts placeClip). */
+  place?: Place;
 };
 
 /** One kept piece of a clip's file. Cut splits a clip into pieces that sit side by side on its bar. */

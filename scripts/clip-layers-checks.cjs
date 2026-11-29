@@ -18,7 +18,7 @@ const valid = load('src/lib/server/run-validation.ts', { '@/lib/client': { AVATA
 const VID = '0f8b2c1e-1111-4222-8333-944455556666.mp4';
 const IMG = '0f8b2c1e-1111-4222-8333-944455556667.png';
 
-finish('clip-layers-checks', 97, () => checks, async () => {
+finish('clip-layers-checks', 118, () => checks, async () => {
   // Adding one: over the whole clip, centred, its own shape.
   const land = L.newLayer({ mediaId: VID, kind: 'video', name: 'screen.mp4', ratio: 16 / 9, seconds: 20 }, 4, 'a');
   eq([land.at, land.end, land.from, land.w], [0, 4, 0, 60], 'a video over a 4 s clip: the whole clip, 60% wide');
@@ -149,7 +149,7 @@ finish('clip-layers-checks', 97, () => checks, async () => {
 
   // Codex 2026-11-29, UI rework review.
   const rv = fs.readFileSync('src/components/run-view.tsx', 'utf8');
-  ok(/if \(!rootRef\.current\?\.offsetParent \|\| \(activeLayerEditor && activeLayerEditor !== editorId\.current\)\) return;/.test(tools3) && /useEffect\(\(\) => \{ if \(layerSel\) activeLayerEditor = editorId\.current; \}, \[layerSel\]\);/.test(tools3) && /const selectLayer = \(lid: string \| null\) => \{[\s\S]{0,140}if \(lid\) activeLayerEditor = editorId\.current;/.test(tools3), 'one Delete press deletes in one editor only: the one on screen whose layer was selected last, however it got selected');
+  ok(/if \(!rootRef\.current\?\.offsetParent \|\| \(activeLayerEditor && activeLayerEditor !== editorId\.current\)\) return;/.test(tools3) && /useEffect\(\(\) => \{ if \(layerSel\) activeLayerEditor = editorId\.current; \}, \[layerSel\]\);/.test(tools3) && /const selectLayer = \(lid: string \| null\) => \{[\s\S]{0,140}if \(lid\) \{ activeLayerEditor = editorId\.current;/.test(tools3), 'one Delete press deletes in one editor only: the one on screen whose layer was selected last, however it got selected');
   const po = fs.readFileSync('src/lib/phone-owner.ts', 'utf8');
   ok(/if \(layerPhoneOwner\.current\) return placeLayerPhone\(layerPhoneOwner\.current, list\);/.test(rv) && (rv.match(/onClips=\{placePhoneClips\} onShown=\{\(on\) => layerPhoneShown\(/g) ?? []).length === 2 && /detail !== who\) close\(\)/.test(po) && /onOtherPhone\(`layer:\$\{seg\.id\}`, \(\) => setPhoneOpen\(false\)\)/.test(tools3) && /onOtherPhone\("demo", \(\) => \{ setPhoneOpen\(false\); setManyPhone\(false\); \}\)/.test(tools3) && (tools3.match(/claimPhone\("demo"\)/g) ?? []).length === 2, 'only one QR code is ever open (opening one closes the others), so a phone upload always goes where that one points');
   ok(/const saved = await patchRun\(id, \{ hook: next\.hook, demo: next\.demo/.test(rv) && /if \(!saved\) return null;/.test(rv) && !/const drop = \(r: Run\)/.test(rv) && /if \(!done\) return 0;/.test(rv) && /fresh\.filter\(\(x\) => inVideo\.has\(x\.mediaId\) \|\| done\.placed\.includes\(x\.mediaId\)\)\.forEach\(\(x\) => donePhone\.current\.add\(x\.key\)\)/.test(rv) && !/setTimeout\(r, 400\)/.test(rv), 'the phone inbox is cleared only for notes saved on top or already in the video; one that did not fit, or is still saving, stays');
@@ -185,6 +185,84 @@ finish('clip-layers-checks', 97, () => checks, async () => {
   ok(/const r = retimeLayer\(shown, patch, len\);[\s\S]{0,400}moved \? \{ \.\.\.r, end: Math\.round\(\(r\.at \+ \(saved\.end - saved\.at\)\) \* 1000\) \/ 1000 \}/.test(tools3), 'dragging an overlay that runs past the clip moves it by the drag (clamped on what shows), keeping its saved length');
   ok(/\(patch\.end \?\? 0\) >= len - 0\.0005 \? \{ \.\.\.r, end: Math\.max\(saved\.end, r\.end\) \} : r;/.test(tools3), 'an end dragged to the clip\'s edge keeps the hidden tail; a trim short of it does not');
   ok(/const saved = dragBase\.current\.get\(lid\) \?\? layersRef\.current\.find/.test(tools3) && /if \(l\) dragBase\.current\.set\(lid, l\);/.test(tools3) && /onLayerTiming, setGuide, \(\) => onLayerBegin\?\.\(l\.id\)\);/.test(tools3), 'a drag in and back out keeps the tail (each step starts from the layer as it was when the drag began)');
+
+  // The main clip's own place (founder 2026-11-29: every clip the same; Full by default, black around it otherwise).
+  eq(L.placeClip(16 / 9, 'full'), undefined, 'Full is the default: no place saved, the clip covers the frame as always');
+  const topPlace = L.placeClip(16 / 9, 'top');
+  eq([topPlace.x, topPlace.y, topPlace.w, L.presetOf(topPlace)], [0, 0, 100, 'top'], 'Top half: the clip fills the top half (black below)');
+  const freePlace = L.placeClip(9 / 16, 'free');
+  ok(freePlace.w === 60 && freePlace.y === 20 && L.presetOf(freePlace) === null && !freePlace.crop, 'On top: a free box, centred, uncropped');
+  eq(L.presetOf(L.fullPlace(16 / 9)), 'full', 'Crop starts from what shows (Full as a box)');
+  ok(valid.validRunPatch({ hook: { mode: 'avatar', text: '', clip: null, place: topPlace } }) && !valid.validRunPatch({ hook: { mode: 'avatar', text: '', clip: null, place: { ...topPlace, crop: [0.6, 0, 0.6, 0] } } }), 'a clip\'s place is saved; an impossible one is refused');
+  eq(edit.timeline({ ...run, demo: { ...run.demo, clips: [{ ...run.demo.clips[0], place: topPlace }] } }, null)[1].place, topPlace, 'the timeline carries the clip\'s place');
+  // The server export really draws it: the clip in its box, black elsewhere (real ffmpeg).
+  {
+    const { execFileSync } = require('node:child_process');
+    const os = require('node:os');
+    const FF = require('ffmpeg-static');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'place-'));
+    const src = path.join(dir, 'in.mp4');
+    execFileSync(FF, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=0x00C800:s=640x360:r=30:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', src]);
+    const spec2 = { width: 1080, height: 1920, fps: 30, total: 1, segments: [{ url: 'x', gap: 0, speed: 1, volume: 0, look: null, pieces: [{ start: 0, end: 1 }], place: { ...L.boxPixels(topPlace, 1080, 1920), crop: L.cropOf(topPlace) } }], sounds: [], overlays: [] };
+    const st = rd.plan(spec2)[0];
+    const crc = path.join(dir, 'c.txt');
+    execFileSync(FF, rd.countArgs(spec2, st, { file: src, hasAudio: false, duration: 1 }, crc));
+    const slots = rd.countFrames(fs.readFileSync(crc, 'utf8'));
+    const out = path.join(dir, 'o.mkv');
+    execFileSync(FF, rd.stepArgs(spec2, st, { file: src, hasAudio: false, duration: 1 }, out, slots));
+    const px = (x, y) => [...execFileSync(FF, ['-v', 'error', '-ss', '0.5', '-i', out, '-frames:v', '1', '-vf', `crop=1:1:${x}:${y},format=rgb24`, '-f', 'rawvideo', '-'])];
+    const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 45);
+    const top = px(540, 400), bottom = px(540, 1500);
+    fs.rmSync(dir, { recursive: true, force: true });
+    ok(near(top, [0, 200, 0]) && near(bottom, [0, 0, 0]), `server export: the clip fills the top half, black below (${top} / ${bottom})`);
+  }
+
+  // Codex 2026-11-29, placement review.
+  const tools4 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  ok(/<BoxFrame box=\{seg\.place \?\? FULL_BOX\}/.test(tools4) && /className=\{seg\.place \? "pointer-events-none absolute" : "absolute inset-0 h-full w-full object-cover"\}/.test(tools4), 'switching between Full and a place never reloads the clip\'s video (one tree)');
+  ok(/const target = boxed \? v\?\.parentElement : v;/.test(tools4) && /if \(box\) return <div className="absolute inset-0" style=\{style\}>/.test(tools4), 'fullscreen zooms and flips a placed clip\'s box picture, as the preview and exports do');
+  ok(/removed: undefined, place: undefined \},/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')), 'a new hook video starts at Full (its shape may differ)');
+  let wide = L.fullPlace(16 / 9);
+  for (let k = 0; k < 20; k++) wide = L.cropLayer(L.cropLayer(wide, 'l', -10), 'r', 10);
+  ok(L.boxOf(wide).w <= 300 && valid.validRunPatch({ hook: { mode: 'avatar', text: '', clip: null, place: wide } }), `uncropping never grows a box past what can be saved (${L.boxOf(wide).w.toFixed(0)}%)`);
+  {
+    const { execFileSync } = require('node:child_process');
+    const os = require('node:os');
+    const FF = require('ffmpeg-static');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tiny-'));
+    const src = path.join(dir, 'in.mp4');
+    execFileSync(FF, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=0x00C800:s=2x32:r=30:d=1', '-c:v', 'ffv1', src.replace('.mp4', '.mkv')]);
+    fs.renameSync(src.replace('.mp4', '.mkv'), src);
+    const spec3 = { width: 1080, height: 1920, fps: 30, total: 1, segments: [{ url: 'x', gap: 0, speed: 1, volume: 0, look: null, pieces: [{ start: 0, end: 1 }], place: { x: 100, y: 100, w: 20, h: 400, crop: [0.475, 0, 0.475, 0] } }], sounds: [], overlays: [] };
+    const st = rd.plan(spec3)[0];
+    const crc = path.join(dir, 'c.txt');
+    execFileSync(FF, rd.countArgs(spec3, st, { file: src, hasAudio: false, duration: 1 }, crc));
+    let made = true;
+    try { execFileSync(FF, rd.stepArgs(spec3, st, { file: src, hasAudio: false, duration: 1 }, path.join(dir, 'o.mkv'), rd.countFrames(fs.readFileSync(crc, 'utf8'))), { stdio: 'pipe' }); } catch { made = false; }
+    fs.rmSync(dir, { recursive: true, force: true });
+    ok(made, 'the server export never crops a tiny clip down to nothing');
+  }
+
+  // Codex 2026-11-29, placement review round 2.
+  ok(/removed: undefined, place: undefined \};/.test(fs.readFileSync('src/lib/generation-edit.ts', 'utf8')), 'an AI-generated hook starts at Full too');
+  const bigBox = { ...L.placeClip(16 / 9, 'top'), w: 300, x: 80 };
+  const shrunk = L.resizeLayer(bigBox, 'nw', 230, 0, false).layer;
+  ok(Math.abs(shrunk.x) <= 300 && Math.abs(shrunk.y) <= 300, `a resize never lands where it cannot be saved (${shrunk.x}, ${shrunk.y})`);
+  ok(/return v && v\.videoWidth && v\.videoHeight \? v\.videoWidth \/ v\.videoHeight : null;/.test(tools4) && /const ratio = mainRatio\(\); if \(!ratio\) return;/.test(tools4) && /onOpen: \(\) => setFull\(true\)/.test(tools4) && /if \(e\.detail >= 2\) edit\.onOpen\?\.\(\)/.test(clx), 'no place is picked on a guessed shape; a double-click on a placed clip plays it full screen');
+
+  // Codex 2026-11-29, placement review round 3.
+  const routeP = fs.readFileSync('src/app/api/runs/[id]/export/route.ts', 'utf8');
+  ok(/const upload = s\.editable && s\.place && s\.id !== "hook"/.test(routeP) && /fallback = await signedGet\(previewKey\(upload\), LINK_SECONDS\);[\s\S]{0,300}await mediaLink\(upload, LINK_SECONDS\);/.test(routeP) && /trackOf\(seg\.url, \(seg as \{ fallback\?: string \}\)\.fallback\)/.test(fs.readFileSync('src/lib/browser-export.ts', 'utf8')), 'a placed demo clip exports from its whole original (not the copy cut to 9:16), its light copy if this browser cannot decode it');
+  const off = { ...L.placeClip(9 / 16, 'free'), x: -40 };
+  eq(L.resizeLayer(off, 'se', -40, 0, false).layer, off, 'a resize never leaves the clip with less than a fifth on screen');
+  ok(valid.validRunPatch({ hook: { mode: 'avatar', text: '', clip: null, place: L.fullPlace(12) } }), 'Crop on an extremely wide clip starts from a place that can be saved');
+
+  // Codex 2026-11-29, placement review round 4.
+  const edgeBox = { ...L.placeClip(9 / 16, 'free'), x: -48 };
+  eq(L.cropLayer(edgeBox, 'r', -30), edgeBox, 'a crop never hides a placed clip off screen');
+  ok(/const tone = pl && src\?\.hdr \? \[TONEMAP\] : \[\];/.test(fs.readFileSync('render/render.mjs', 'utf8')) && /hdr: isHdr\(out\)/.test(fs.readFileSync('src/lib/server/fast-export.ts', 'utf8')) && /soundOf\(segUrl\.get\(st\.si!\) \?\? seg\.url\)/.test(fs.readFileSync('src/lib/browser-export.ts', 'utf8')), 'the server export tone-maps a placed HDR clip; the browser export takes its sound from the file its picture came from');
+
+  ok(/if \(from === url && fallback && !signal\?\.aborted\) return null; throw error;/.test(fs.readFileSync('src/lib/browser-export.ts', 'utf8')) && /url = !mode && size > SERVER_ORIGINAL_MAX \? fallback : await mediaLink\(upload, LINK_SECONDS\);/.test(fs.readFileSync('src/app/api/runs/[id]/export/route.ts', 'utf8')), 'an original that will not download falls back to its light copy; a large one goes to the server export as its light copy');
 
   // The export: on its own clip's frames only, drawn by the browser under the texts, with its sound.
   const render = await import('../render/render.mjs');

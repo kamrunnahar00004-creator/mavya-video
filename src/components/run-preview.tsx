@@ -14,7 +14,8 @@ import { textLook } from "@/lib/text-styles";
 import { textLines } from "@/lib/text-lines";
 import type { Reference, Run, TextLayer } from "@/lib/types";
 import { AvatarPlaceholder } from "@/components/frames";
-import { ClipLayers } from "@/components/clip-layers";
+import { ClipLayers, cropPlacement } from "@/components/clip-layers";
+import { boxOf } from "@/lib/layers";
 
 /**
  * The finished video on a phone, to watch: hook, then the demo clips, with texts and sound, on one clock.
@@ -281,10 +282,33 @@ export function SegmentVideos({ segs, seg, at, piece, playing, masterRef }: { se
     <>
       {/* Each piece's own look (its colour filters), kept apart from the players so they never move in the page. */}
       {list.map(({ s, i }) => <WarmthFilter key={`f|${s.id}|${i}`} adjust={s.editable ? pieceAdjust(s, i) : null} />)}
+      {/* A placed clip has black around it (src/lib/layers.ts placeClip). */}
+      {seg.place && <div aria-hidden className="absolute inset-0 bg-black" />}
       {list.map(({ s, i, now }) => {
         const sAt = now ? at : s.parts[i].start;
         const own = pieceAdjust(s, i);
         const look = s.editable ? videoStyle(own, sAt) : undefined;
+        if (s.place) {
+          const b = boxOf(s.place);
+          // In its box: the look on the box's picture, the crop by where the whole picture sits.
+          return (
+            <div key={`${s.id}|${s.src}|${i}`} className="pointer-events-none absolute overflow-hidden" style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, opacity: now ? 1 : 0 }}>
+              <div className="absolute inset-0" style={look}>
+                <SyncedVideo
+                  src={s.id === "hook" ? s.src! : previewOf(s.src!)}
+                  at={sAt}
+                  piece={i}
+                  playing={now && playing}
+                  masterRef={now ? masterRef : undefined}
+                  masterTime={now ? time : undefined}
+                  rate={rateOf(s)}
+                  volume={now && s.editable ? fullAdjust(own).volume / 100 : 0}
+                  style={cropPlacement(s.place)}
+                />
+              </div>
+            </div>
+          );
+        }
         return (
           <SyncedVideo
             key={`${s.id}|${s.src}|${i}`}

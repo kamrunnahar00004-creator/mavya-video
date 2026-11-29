@@ -31,7 +31,8 @@ export function generationPatch(run: Run, input: Run, generated: Generated, sugg
     ? { ...base, text: suggested && (!base.text || base.text === "How is this tool even legal?" || placeholders.includes(base.text)) ? suggested : base.text || suggested }
     : { id: "hook", text: suggested, start: 0, end: newLen, x: 50, y: TEXT_Y.top, size: 4.6, font: DEFAULT_FONT, color: "#ffffff", style: "outline" };
   if (hook.generated) versions.push(hook.generated);
-  const nextHook = { ...hook, generated, versions: versions.slice(-50), start: 0, end: generated.seconds, parts: undefined, text: item.text, removed: undefined };
+  // A new hook video may have another shape: its place starts again at Full (Codex 2026-11-29).
+  const nextHook = { ...hook, generated, versions: versions.slice(-50), start: 0, end: generated.seconds, parts: undefined, text: item.text, removed: undefined, place: undefined };
   // Each text inside its own clip on the new timeline (containTexts).
   const all = [item, ...texts.filter((t) => t.id !== "hook")];
   return { hook: nextHook, texts: containTexts(all, timeline({ ...run, hook: nextHook, texts: all }, null)) };

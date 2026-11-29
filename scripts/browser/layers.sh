@@ -84,6 +84,11 @@ is "video on top at 0.5 s" "$(px 0.5 850 1700)" 30 60 220 40
 is "video on top at 2.5 s" "$(px 2.5 850 1700)" 30 60 220 40
 is "clip beside the video" "$(px 2.5 400 1700)" 0 200 0 40
 is "photo gone at 2.5 s" "$(px 2.5 540 300)" 0 200 0 40
+# A placed clip (Top half): the clip above, black below.
+OUT="$WIN_TMP/out2.mp4"
+is "placed clip in the top half" "$(px 1.0 540 400)" 0 200 0 40
+is "black below a placed clip" "$(px 1.0 540 1500)" 0 0 0 20
+OUT="$WIN_TMP/out.mp4"
 checks=$((checks+1))
 vol=$("$FF" -hide_banner -i "$OUT" -af volumedetect -vn -f null - 2>&1 | sed -n 's/.*mean_volume: \(-\?[0-9.]*\) dB/\1/p')
 if awk "BEGIN{exit !($vol > -40)}"; then :; else echo "FAIL the video's sound is in the export (mean $vol dB)"; fails=$((fails+1)); fi

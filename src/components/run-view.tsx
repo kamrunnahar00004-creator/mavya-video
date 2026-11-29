@@ -25,7 +25,7 @@ import { AVATAR_TONES, STALE_RUN_EVENT, abandonCopy, adoptGeneratedVersion, gene
 import { STALE_MESSAGE } from "@/lib/edit-version";
 import { pageLoad, startCreate } from "@/lib/pending-runs";
 import { fmtTime, type DemoClip, type Frame, type Part, type Reference, type Run, type TextLayer, type TextPos } from "@/lib/types";
-import { type ClipLayer, MAX_LAYERS } from "@/lib/layers";
+import { type ClipLayer, type Place, MAX_LAYERS } from "@/lib/layers";
 import { layerFromMedia } from "@/components/clip-layers";
 import { AvatarPlaceholder } from "@/components/frames";
 import { ExportButton } from "@/components/export-button";
@@ -469,6 +469,25 @@ export function RunView() {
     [id]
   );
 
+  /** A clip's own place on the frame (undefined = Full): applied live, saved shortly after (drags are many). */
+  const livePlace = useCallback(
+    (clipId: string, place: Place | undefined) => {
+      setRun((r) => {
+        if (!r) return r;
+        const next = clipId === "hook" ? { ...r, hook: { ...r.hook, place } } : { ...r, demo: { ...r.demo, clips: demoClips(r).map((c) => (c.id === clipId ? { ...c, place } : c)) } };
+        runRef.current = next;
+        return next;
+      });
+      if (adjustTimer.current) clearTimeout(adjustTimer.current);
+      adjustTimer.current = setTimeout(() => {
+        adjustTimer.current = null;
+        const cur = runRef.current;
+        if (cur) void patchRun(id, { hook: cur.hook, demo: cur.demo, texts: runTexts(cur), project: null });
+      }, 250);
+    },
+    [id]
+  );
+
   /** Regenerate on the hook text: the next unused line written for this product (free), else three new ones (one AI call). */
   const seenHookText = useRef<Set<string>>(new Set());
   const regenerateHookText = useCallback(async (textId: string) => {
@@ -718,7 +737,8 @@ export function RunView() {
     const versions = hook.generated && (hook.generated.src !== generated.src || hook.generated.at !== generated.at) ? [...(hook.versions ?? []), hook.generated].slice(-50) : hook.versions;
     save({
       ...(sourceRefId !== undefined ? { sourceRefId } : {}),
-      hook: { ...hook, ...extra, generated, versions, start: 0, end: generated.seconds, parts: undefined, text: item.text, removed: undefined },
+      // A new hook video may have another shape: its place starts again at Full (Codex 2026-11-29).
+      hook: { ...hook, ...extra, generated, versions, start: 0, end: generated.seconds, parts: undefined, text: item.text, removed: undefined, place: undefined },
       ...(room ? { demo: room.demo } : {}),
       texts: [item, ...moved.filter((x) => x.id !== "hook")],
     });
@@ -800,6 +820,7 @@ export function RunView() {
       onAdjust={(a) => liveAdjust(seg.id, a)}
       onPieceAdjust={(partId, a) => livePieceAdjust(seg.id, partId, a)}
       onLayers={(layers) => liveLayers(seg.id, layers)}
+      onPlace={(p) => livePlace(seg.id, p)}
       onAddLayer={(l) => liveLayers(seg.id, (cur) => (cur.length >= MAX_LAYERS ? cur : [...cur, l]))}
       onLayerFiles={() => openLayerFiles(seg.id)}
       layerPhone={<PhonePanel runId={run.id} onClips={placePhoneClips} onShown={(on) => layerPhoneShown(seg.id, on)} />}
@@ -822,7 +843,7 @@ export function RunView() {
     if (cur.id !== id) return;
     const seconds = clipSeconds(c.length);
     const list = startClips ?? demoClips(cur);
-    const clips = list.map((x) => (x.id === clipId ? { ...x, src: undefined, mediaId: c.mediaId ?? undefined, name: c.name, seconds, start: 0, end: seconds, parts: undefined, adjust: undefined } : x));
+    const clips = list.map((x) => (x.id === clipId ? { ...x, src: undefined, mediaId: c.mediaId ?? undefined, name: c.name, seconds, start: 0, end: seconds, parts: undefined, adjust: undefined, place: undefined } : x));
     const before = timeline(cur, null);
     const old = before.find((x) => x.id === clipId);
     const nextRun: Run = { ...cur, demo: { ...cur.demo, mode: mode ?? cur.demo.mode ?? "single", clips } };
@@ -1291,6 +1312,7 @@ export function RunView() {
                 onAdjust={(a) => liveAdjust("hook", a)}
                 onPieceAdjust={(partId, a) => livePieceAdjust("hook", partId, a)}
                 onLayers={(layers) => liveLayers("hook", layers)}
+                onPlace={(p) => livePlace("hook", p)}
                 onAddLayer={(l) => liveLayers("hook", (cur) => (cur.length >= MAX_LAYERS ? cur : [...cur, l]))}
                 onLayerFiles={() => openLayerFiles("hook")}
                 layerPhone={<PhonePanel runId={run.id} onClips={placePhoneClips} onShown={(on) => layerPhoneShown("hook", on)} />}
@@ -1984,8 +2006,9 @@ function useHookGeneration(runId: string, onGenerated: (updated: Run) => void, o
 
 /** Step 4: the hook clip, in the shared clip editor. Before generating, the video box shows the inputs and a Generate button.
  * The job itself lives on the page (`gen`), so this step can close as soon as Generate is clicked. */
-function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, onCheckLibrary, onReplace, onRegenerateText, onPatch, onAdd, onRemove, onParts, onPieceAdjust, onAdjust, onApplyAll, onLayers, onAddLayer, onLayerFiles, layerPhone }: {
+function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, onCheckLibrary, onReplace, onRegenerateText, onPatch, onAdd, onRemove, onParts, onPieceAdjust, onAdjust, onApplyAll, onLayers, onAddLayer, onLayerFiles, layerPhone, onPlace }: {
   onLayers: (layers: ClipLayer[]) => void;
+  onPlace: (place: Place | undefined) => void;
   onAddLayer: (layer: ClipLayer) => void;
   onLayerFiles: () => void;
   layerPhone: React.ReactNode;
@@ -2057,6 +2080,7 @@ function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, 
       onAdjust={onAdjust}
       onPieceAdjust={onPieceAdjust}
       onLayers={onLayers}
+      onPlace={onPlace}
       onAddLayer={onAddLayer}
       onLayerFiles={onLayerFiles}
       layerPhone={layerPhone}

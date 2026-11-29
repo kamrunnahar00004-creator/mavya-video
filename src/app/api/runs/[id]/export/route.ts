@@ -20,6 +20,8 @@ export const maxDuration = 300;
 // 720p: every source is 720p (Kling, library hooks); 1080p only added render time (founder 2026-10-24: as fast as possible).
 const { width: W, height: H, fps: FPS } = RENDER_LIMITS;
 const LINK_SECONDS = 6 * 3600;
+/** A placed clip's original larger than this goes to the server export as its light copy (its 600 MB budget). */
+const SERVER_ORIGINAL_MAX = 100 * 1024 * 1024;
 const renderer = () => (process.env.RENDER_URL && process.env.RENDER_SECRET ? { url: process.env.RENDER_URL.replace(/\/+$/, ""), secret: process.env.RENDER_SECRET } : null);
 
 /** A link the render server can download a run's file from (null when it is not this user's; "wait" while a demo
@@ -105,15 +107,29 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/e
   const links = await Promise.all(segs.map((s) => inputLink(s.src!, who, origin, s.id !== "hook")));
   if (links.includes("wait")) return Response.json({ error: "Your clips are still being prepared. Try again in a minute." }, { status: 409 });
   for (const [i, s] of segs.entries()) {
-    const url = links[i] as string | null;
+    let url = links[i] as string | null;
     if (!url) return Response.json({ error: `A clip in "${s.label}" can't be found. Upload it again.` }, { status: 400 });
+    // A placed demo clip shows its whole picture, so it exports from its original, not the working copy cut to 9:16
+    // (Codex 2026-11-29); its light copy (uncut, tone-mapped) is there for a browser that can't decode the original.
+    let fallback: string | undefined;
+    const upload = s.editable && s.place && s.id !== "hook" ? /^\/api\/media\/([^/?#]+)$/.exec(s.src ?? "")?.[1] : undefined;
+    if (upload) {
+      if (!(await previewReady(upload).catch(() => false))) return Response.json({ error: "Your clips are still being prepared. Try again in a minute." }, { status: 409 });
+      fallback = await signedGet(previewKey(upload), LINK_SECONDS);
+      // The server export has a download budget (render/server.mjs): a large original goes there as its light copy.
+      const size = Number((await mediaAccess(upload, who))?.size ?? 0);
+      url = !mode && size > SERVER_ORIGINAL_MAX ? fallback : await mediaLink(upload, LINK_SECONDS);
+    }
     const a = fullAdjust(s.adjust);
     segments.push({
       url,
+      ...(fallback ? { fallback } : {}),
       gap: s.gap,
       speed: segSpeed(s),
       volume: s.editable ? a.volume / 100 : 0,
       look: s.editable ? { brightness: a.brightness, contrast: a.contrast, saturation: a.saturation, warmth: a.warmth, zoom: a.zoom, panX: a.panX, panY: a.panY, flip: a.flip, keys: a.keys } : null,
+      // Placed on the frame (src/lib/layers.ts placeClip): its box in output pixels and its crop.
+      ...(s.editable && s.place ? { place: { ...boxPixels(s.place, W, H), crop: cropOf(s.place) } } : {}),
       // A piece of a Cut clip with its own settings carries its own look and sound (Speed is the clip's).
       pieces: s.parts.map((p) => {
         if (!s.editable || !p.adjust) return { start: p.start, end: p.end };

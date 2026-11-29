@@ -10,7 +10,7 @@ import { pipeline } from "node:stream/promises";
 import { ffmpegPath } from "@/lib/server/ffmpeg";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { deleteObject, putObject, signedGet } from "@/lib/server/r2";
-import { countArgs, countFrames, demoArgs, demoAt, finalArgs, pieceHasSound, pieceSoundArgs, plan, stepArgs, type Probe, type Spec } from "../../../render/render.mjs";
+import { isHdr, countArgs, countFrames, demoArgs, demoAt, finalArgs, pieceHasSound, pieceSoundArgs, plan, stepArgs, type Probe, type Spec } from "../../../render/render.mjs";
 import { fillSoundFile } from "../../../render/sound-file.mjs";
 import { MAX_FILE_BYTES, MAX_JOB_BYTES, countOverlayPixels, validProbe } from "../../../render/limits.mjs";
 
@@ -100,7 +100,7 @@ async function probe(file: string): Promise<Probe> {
   const duration = d ? +d[1] * 3600 + +d[2] * 60 + +d[3] : null;
   // The worker's limits on what it will decode (render/limits.mjs validProbe).
   if (!validProbe(size ? +size[1] : 0, size ? +size[2] : 0, duration ?? 0)) throw new Error("input outside the render limits");
-  return { file, hasAudio: /Stream #.*Audio:/.test(out), duration };
+  return { file, hasAudio: /Stream #.*Audio:/.test(out), duration, hdr: isHdr(out) };
 }
 
 /** One piece (or black gap) of the job, uploaded for the join. */

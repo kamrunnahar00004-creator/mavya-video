@@ -8,7 +8,7 @@ const roundTime = (n: number) => Math.round(n * 1000) / 1000;
  */
 export const showsAt = (x: { start: number; end: number }, t: number) => t >= x.start - 0.001 && t < x.end - 0.001;
 import type { DemoClip, Part, Reference, Run, TextLayer } from "@/lib/types";
-import { type ClipLayer, MAX_LAYERS, fitLayers, layerSpeed, splitLayers } from "@/lib/layers";
+import { type ClipLayer, type Place, MAX_LAYERS, fitLayers, layerSpeed, splitLayers } from "@/lib/layers";
 
 /**
  * The finished video is one timeline: the hook, then the demo clips that have a video, in order.
@@ -39,6 +39,8 @@ export type Seg = {
   layers: ClipLayer[];
   /** The same as saved (an end may run past the clip): what edits start from, so nothing is lost by showing it cut. */
   storedLayers: ClipLayer[];
+  /** Where it sits on the frame; none = Full (covers the frame). */
+  place?: Place;
 };
 
 /** Length of the whole video (the end of the last clip, gaps included). */
@@ -122,13 +124,13 @@ export function timeline(run: Run, source: Reference | null): Seg[] {
   const hookSrc = h.generated?.src ?? (h.clip?.mediaId ? `/api/media/${h.clip.mediaId}` : source?.mediaId ? `/api/media/${source.mediaId}` : null);
   const segs: (Omit<Seg, "offset" | "len" | "parts" | "layers" | "storedLayers"> & { parts?: Part[]; own?: ClipLayer[] })[] = h.removed ? [] : [
     h.generated
-      ? { id: "hook", label: "Hook", src: hookSrc, seconds: h.generated.seconds, start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: partsOf({ start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: h.parts }), adjust: h.adjust, editable: true, gap: 0, own: h.layers }
+      ? { id: "hook", label: "Hook", src: hookSrc, seconds: h.generated.seconds, start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: partsOf({ start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: h.parts }), adjust: h.adjust, editable: true, gap: 0, own: h.layers, ...(h.place ? { place: h.place } : {}) }
       : { id: "hook", label: "Hook", src: hookSrc, seconds: h.end ?? 3, start: h.clip ? 0 : (h.start ?? 0), end: h.clip ? Math.max(0.5, (h.end ?? 3) - (h.start ?? 0)) : (h.end ?? 3), editable: false, gap: 0 },
   ];
   const clips = demoClips(run).filter((c) => clipSrc(c));
   clips.forEach((c, i) => {
     const seconds = c.seconds ?? 3;
-    segs.push({ id: c.id, label: clips.length > 1 ? `${i + 1}. ${c.label}` : c.label, src: clipSrc(c), seconds, start: c.start ?? 0, end: c.end ?? seconds, parts: partsOf({ start: c.start ?? 0, end: c.end ?? seconds, parts: c.parts }), adjust: c.adjust, editable: true, gap: Math.max(0, c.gap ?? 0), own: c.layers });
+    segs.push({ id: c.id, label: clips.length > 1 ? `${i + 1}. ${c.label}` : c.label, src: clipSrc(c), seconds, start: c.start ?? 0, end: c.end ?? seconds, parts: partsOf({ start: c.start ?? 0, end: c.end ?? seconds, parts: c.parts }), adjust: c.adjust, editable: true, gap: Math.max(0, c.gap ?? 0), own: c.layers, ...(c.place ? { place: c.place } : {}) });
   });
   let at = 0;
   return segs.map(({ own, ...s }) => {
@@ -476,7 +478,7 @@ export function moveClipPiece(run: Run, texts: TextLayer[], segId: string, partI
     if (!split) return null;
     moved = own
       ? { ...own, id: newId, label: `${own.label} (part)`, start: part.start, end: part.end, parts: undefined, gap: undefined, adjust: pieceAdjust(seg, partIndex), layers: split.moved }
-      : { id: newId, label: "Hook (part)", src: seg.src ?? undefined, name: "Hook", seconds: seg.seconds, start: part.start, end: part.end, adjust: pieceAdjust(seg, partIndex), layers: split.moved };
+      : { id: newId, label: "Hook (part)", src: seg.src ?? undefined, name: "Hook", seconds: seg.seconds, start: part.start, end: part.end, adjust: pieceAdjust(seg, partIndex), layers: split.moved, ...(seg.place ? { place: seg.place } : {}) };
     const rest = storeParts(seg.parts.filter((p) => p.id !== partId));
     if (segId === "hook") hook = { ...hook, ...rest, layers: split.kept };
     else kept = kept.map((c) => c.id === segId ? { ...c, ...rest, layers: split.kept } : c);

@@ -142,6 +142,16 @@ try {
   r = await until((x) => layersOf(x)[1]?.adjust?.speed === 2, "its speed");
   check(Math.abs(layersOf(r)[1].end - 1.5) < 0.01, `at 2x it covers half as long (${layersOf(r)[1]?.end})`);
   check(await ev(`[...document.querySelectorAll('video')].some(v=>v.src.includes(${JSON.stringify(up.mediaId)}))`), "it plays on the preview");
+  // 8. The clip itself: the same places, Full by default; Top half leaves black below.
+  await ev(`document.querySelector('[data-layer-frame] [aria-label="Play full screen"]').click()`);
+  await sleep(500);
+  if (!(await ev(`!!document.querySelector('[role=group][aria-label="Place"]')`))) await ev(`document.querySelector('[aria-label="More settings"]').click()`);
+  check(await waitFor(`document.querySelector('[role=group][aria-label="Place"] button[aria-pressed=true]')?.textContent.trim()==='Full'`, 5000), "the clip's own settings start with Full chosen");
+  await clickText("Top half");
+  r = await until((x) => x.demo.clips[0].place?.w === 100, "the clip's Top half");
+  check(r.demo.clips[0].place.y === 0 && !!(await ev(`!!document.querySelector('[data-layer-frame] .bg-black')`)), "the clip fills the top half, black below");
+  await clickText("Full");
+  r = await until((x) => !x.demo.clips[0].place, "back to Full");
   check(errors.length === 0, `no page errors (${errors.join(" | ")})`);
 
   // 8. The browser export draws them (measured by layers.sh with ffmpeg).
@@ -158,6 +168,11 @@ try {
   const out = await ev(`window.__lab(${JSON.stringify(spec)}).catch(e => ({ error: String(e) }))`);
   check(!out?.error, `the export finishes (${out?.error ?? out?.encoder})`);
   if (out?.b64) fs.writeFileSync("out.mp4", Buffer.from(out.b64, "base64"));
+  // A placed clip: the top half, black below.
+  const spec2 = { ...spec, pips: [], segments: [{ ...spec.segments[0], place: { x: 0, y: 0, w: 1080, h: 960, crop: [0, 0.2187, 0, 0.2187] } }] };
+  const out2 = await ev(`window.__lab(${JSON.stringify(spec2)}).catch(e => ({ error: String(e) }))`);
+  check(!out2?.error, `the placed export finishes (${out2?.error ?? out2?.encoder})`);
+  if (out2?.b64) fs.writeFileSync("out2.mp4", Buffer.from(out2.b64, "base64"));
 } catch (error) {
   check(false, `stopped: ${error}`);
 } finally {

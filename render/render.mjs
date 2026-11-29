@@ -9,7 +9,7 @@
 
 /**
  * @typedef {{ brightness?: number, contrast?: number, saturation?: number, warmth?: number, zoom?: number, panX?: number, panY?: number, flip?: boolean, keys?: { t: number, zoom: number, panX: number, panY: number }[] }} Look
- * @typedef {{ url: string, gap: number, speed: number, volume: number, look: Look | null, pieces: { start: number, end: number }[] }} SpecSegment
+ * @typedef {{ url: string, gap: number, speed: number, volume: number, look: Look | null, pieces: { start: number, end: number }[], place?: { x: number, y: number, w: number, h: number, crop: [number, number, number, number] } }} SpecSegment
  * @typedef {{ url: string, at: number, dur: number, start: number, volume: number }} SpecSound
  * @typedef {{ url: string, start: number, end: number, x: number, y: number }} SpecOverlay
  * @typedef {{ seg: number, kind: "video" | "image", url: string, fallback?: string, at: number, end: number, from: number, x: number, y: number, w: number, h: number, crop: [number, number, number, number], volume: number, speed?: number, look: Look | null }} SpecPip
@@ -347,6 +347,18 @@ export function stepArgs(spec, step, src, out, slots, sound) {
   const own = seg0.pieces[step.pi ?? 0] ?? {};
   const seg = { ...seg0, look: own.look ?? seg0.look, volume: own.volume ?? seg0.volume };
   const len = step.len;
+  // Placed (src/lib/layers.ts placeClip): its kept part scaled to its box, then laid on black at its place. Else it
+  // covers the frame, as always. `bw` x `bh` is what the look's zoom works on.
+  const pl = seg0.place;
+  const bw = pl ? pl.w : W, bh = pl ? pl.h : H;
+  // A placed clip exports from its original (not the tone-mapped working copy): an HDR one is tone-mapped here, as its
+  // preview shows it (Codex 2026-11-29).
+  const tone = pl && src?.hdr ? [TONEMAP] : [];
+  const fit = pl
+    // At least 2 pixels kept, even (4:2:0 halves an odd width), inside the picture (a 95% crop of a tiny clip rounded
+    // to nothing; Codex 2026-11-29).
+    ? [`crop='max(min(2,iw),min(iw,trunc(iw*${r(1 - pl.crop[0] - pl.crop[2])}/2)*2))':'max(min(2,ih),min(ih,trunc(ih*${r(1 - pl.crop[1] - pl.crop[3])}/2)*2))':'max(0,min(iw*${r(pl.crop[0])},iw-max(min(2,iw),min(iw,trunc(iw*${r(1 - pl.crop[0] - pl.crop[2])}/2)*2))))':'max(0,min(ih*${r(pl.crop[1])},ih-max(min(2,ih),min(ih,trunc(ih*${r(1 - pl.crop[1] - pl.crop[3])}/2)*2))))'`, `scale=${bw}:${bh}`]
+    : [`crop='trunc(min(iw,ih*${W}/${H})/2)*2':'trunc(min(ih,iw*${H}/${W})/2)*2'`, `scale=${W}:${H}`];
   // No source frame starts inside the piece (a cut shorter than the gap between two frames, Codex 2026-11-07: these
   // showed black, a flash at the join): one frame, picked by its number in the file (countFrames: the first inside
   // the piece, else the one on screen at its start), no buffering, held for the piece's length. render/frames.mjs
@@ -359,12 +371,12 @@ export function stepArgs(spec, step, src, out, slots, sound) {
     // Cover the frame from the centre: crop the source to the frame's shape first, then scale. The same picture as
     // scaling up and cropping, without scaling the parts that are thrown away (a 4K landscape clip was scaled to
     // 3413x1920 per frame before; 2026-11-03).
-    `crop='trunc(min(iw,ih*${W}/${H})/2)*2':'trunc(min(ih,iw*${H}/${W})/2)*2'`,
-    `scale=${W}:${H}`,
+    ...fit,
     "setsar=1",
+    ...tone,
     // One frame rate first (the slots). A held frame is one frame already (fps could drop it: at 120 fps it lasts
     // under half an output frame, Codex 2026-11-07); its look goes here, before it is repeated.
-    ...(held ? ["format=yuv420p", ...look(seg.look, step.start, W, H, fps)] : [`fps=${fps}`]),
+    ...(held ? ["format=yuv420p", ...look(seg.look, step.start, bw, bh, fps)] : [`fps=${fps}`]),
     // Spread the piece's own frames evenly over its planned frames: output n shows frame floor(n * slots / frames).
     // setpts gives frame j the time ceil(j * frames / slots) in whole frames and fps keeps the last frame per time.
     // The speed is the clip's, adjusted by under a frame for the timeline's rounding; the old setpts=PTS/speed
@@ -376,7 +388,7 @@ export function stepArgs(spec, step, src, out, slots, sound) {
     // The look after the retime: output frame n (perspective's in - 1) is at n * slots / frames / fps into the piece,
     // its own place, not its source frame's slot. Read from the slot, a zoom on a clip at 1.35x stepped 1, 1, 2 frames
     // with the picked frames (founder 2026-11-14: "the zoom is shaking"). render/frames.mjs time mirrors this.
-    ...(held ? [] : look(seg.look, step.start, W, H, fps, `(in-1)*${slots}/${step.frames}/${fps}`)),
+    ...(held ? [] : look(seg.look, step.start, bw, bh, fps, `(in-1)*${slots}/${step.frames}/${fps}`)),
     "format=yuv420p",
     // Exactly the planned length (texts are timed to it), even if the file ends early.
     `tpad=stop_mode=clone:stop_duration=${len}`,
@@ -387,7 +399,11 @@ export function stepArgs(spec, step, src, out, slots, sound) {
   const a = hasSound
     ? `[1:a]${[`volume=${r(seg.volume)}`, AF, "apad", `atrim=duration=${len}`, "asetpts=PTS-STARTPTS"].join(",")}[a]`
     : `anullsrc=r=48000:cl=stereo,atrim=duration=${len},${AF}[a]`;
-  return [...BASE, "-threads", "1", "-i", src.file, ...(hasSound ? ["-f", "f32le", "-ar", "48000", "-ch_layout", "stereo", "-i", sound] : []), "-filter_complex", `[0:v]${v.join(",")}[v];${a}`, "-map", "[v]", "-map", "[a]", "-t", String(len), ...PIECE_OUT, ...frameOut, out];
+  // Placed: the box laid on a black frame at its place (a box past the frame's edge is cut there).
+  const pic = pl
+    ? `[0:v]${v.join(",")}[pv];color=c=black:s=${W}x${H}:r=${fps}:d=${len},format=yuv420p[bg];[bg][pv]overlay=${Math.round(pl.x)}:${Math.round(pl.y)}:eof_action=repeat,trim=duration=${len},setpts=PTS-STARTPTS,format=yuv420p[v]`
+    : `[0:v]${v.join(",")}[v]`;
+  return [...BASE, "-threads", "1", "-i", src.file, ...(hasSound ? ["-f", "f32le", "-ar", "48000", "-ch_layout", "stereo", "-i", sound] : []), "-filter_complex", `${pic};${a}`, "-map", "[v]", "-map", "[a]", "-t", String(len), ...PIECE_OUT, ...frameOut, out];
 }
 
 /**

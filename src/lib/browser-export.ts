@@ -372,6 +372,8 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
   const where = layout(spec);
   // Which file each video on top is read from (its original, or its light copy when the original can't be decoded).
   const pipUrl = new Map<number, string>();
+  // Which file each clip's picture was read from (its original, or a placed clip's light copy).
+  const segUrl = new Map<number, string>();
   const mixSound = async () => {
     let frame = 0;
     for (const st of steps) {
@@ -381,7 +383,8 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
       const seg = spec.segments[st.si!], own = seg.pieces[st.pi ?? 0] as { volume?: number };
       const volume = own.volume ?? seg.volume;
       if (volume <= 0) continue;
-      const src = await soundOf(seg.url);
+      // The same file its picture came from (a placed clip's light copy when the original couldn't be read).
+      const src = await soundOf(segUrl.get(st.si!) ?? seg.url);
       if (!src) continue;
       const a = Math.max(0, Math.round(st.start! * RATE)), b = Math.min(src[0].length, Math.round(st.end! * RATE));
       if (b <= a) continue;
@@ -523,17 +526,28 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
     await finish();
   };
 
-  const inputs = new Map<string, { track: InputVideoTrack; first: number }>();
-  const trackOf = async (url: string) => {
+  const inputs = new Map<string, { track: InputVideoTrack; first: number; from: string }>();
+  const trackOf = async (url: string, fallback?: string) => {
     const k = keyOf(url);
     let t = inputs.get(k);
     if (!t) {
-      const input = new Input({ source: new BlobSource(await blobOf(url)), formats: ALL_FORMATS });
-      held.inputs.push(input);
-      const track = await input.getPrimaryVideoTrack();
-      if (!track || !(await track.canDecode())) throw new SourceError("decode");
-      // File time as ffmpeg counts it (render/frames.mjs mediaOrigin).
-      t = { track, first: await mediaOrigin(input) };
+      // A placed clip's original first; its light copy when this browser can't decode the original, or when the
+      // original is HDR (the copy is tone-mapped, as the preview shows it).
+      for (const from of [url, fallback]) {
+        if (!from) continue;
+        // An original that will not download: its light copy instead (Codex 2026-11-29).
+        const blob = await blobOf(from).catch((error) => { if (from === url && fallback && !signal?.aborted) return null; throw error; });
+        if (!blob) continue;
+        const input = new Input({ source: new BlobSource(blob), formats: ALL_FORMATS });
+        held.inputs.push(input);
+        const track = await input.getPrimaryVideoTrack().catch(() => null);
+        if (!track || !(await track.canDecode().catch(() => false))) continue;
+        if (from === url && fallback && (await track.hasHighDynamicRange().catch(() => false))) continue;
+        // File time as ffmpeg counts it (render/frames.mjs mediaOrigin).
+        t = { track, first: await mediaOrigin(input), from };
+        break;
+      }
+      if (!t) throw new SourceError("decode");
       inputs.set(k, t);
     }
     return t;
@@ -549,10 +563,15 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
     const look = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, zoom: 0, panX: 0, panY: 0, flip: false, keys: [] as NonNullable<Look["keys"]>, ...(own.look ?? seg.look ?? {}) };
     const keys = [...(look.keys ?? [])].sort((a, b) => a.t - b.t);
     const placed = keys.map((k) => ({ ...k, dx: (k.panX * k.zoom) / 1e4, dy: (k.panY * k.zoom) / 1e4 }));
-    const { track, first } = await trackOf(seg.url);
+    const { track, first, from: picked } = await trackOf(seg.url, (seg as { fallback?: string }).fallback);
+    segUrl.set(st.si!, picked);
     const dw = track.displayWidth, dh = track.displayHeight;
     const cw = Math.min(dw, (dh * W) / H), ch = Math.min(dh, (dw * H) / W);
-    const crop: [number, number, number, number] = [(dw - cw) / 2 / dw, (dh - ch) / 2 / dh, cw / dw, ch / dh];
+    // Placed (src/lib/layers.ts placeClip): its kept part fills its box, black around it. Else it covers the frame.
+    const boxed = (seg as { place?: { x: number; y: number; w: number; h: number; crop: [number, number, number, number] } }).place;
+    const crop: [number, number, number, number] = boxed
+      ? [boxed.crop[0], boxed.crop[1], 1 - boxed.crop[0] - boxed.crop[2], 1 - boxed.crop[1] - boxed.crop[3]]
+      : [(dw - cw) / 2 / dw, (dh - ch) / 2 / dh, cw / dw, ch / dh];
     const rot = ((track.rotation % 360) + 360) % 360;
     // Kept, so a photo or video drawn on top (finish) can put this clip's look back for its next frame.
     mainLook = () => setLook(look, crop, rot);
@@ -582,7 +601,13 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, last);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        if (boxed) {
+          gl.clearColor(0, 0, 0, 1);
+          gl.clear(gl.COLOR_BUFFER_BIT);
+          gl.viewport(boxed.x, H - boxed.y - boxed.h, boxed.w, boxed.h);
+        }
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+        if (boxed) gl.viewport(0, 0, W, H);
         await finish();
       } else await black();
       k++;

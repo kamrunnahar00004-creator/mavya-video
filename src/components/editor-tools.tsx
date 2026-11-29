@@ -26,15 +26,18 @@ import { fmtTime, type DemoClip, type Part, type Reference, type SoundPiece, typ
 
 
 import { SegmentVideos, SyncedAudio, TextOverlay, WarmthFilter, claimPlayback, soundAt, usePlaybackClaims } from "@/components/run-preview";
-import { AddLayerButton, ClipLayers, LayerBox, LayerPlacement, SnapGuides } from "@/components/clip-layers";
+import { AddLayerButton, BoxFrame, ClipLayers, LayerBox, LayerPlacement, SnapGuides, cropPlacement } from "@/components/clip-layers";
 import { claimPhone, onOtherPhone } from "@/lib/phone-owner";
-import { type ClipLayer, MAX_LAYERS, MIN_LAYER, cutLayer, layerFileAt, layerSpeed, placeFree, placePreset, retimeLayer, speedLayer } from "@/lib/layers";
+import { type ClipLayer, type Place, MAX_LAYERS, MIN_LAYER, boxOf, cutLayer, fullPlace, placeClip, layerFileAt, layerSpeed, placeFree, placePreset, retimeLayer, speedLayer } from "@/lib/layers";
 
 
 
 
 /** The clip editor whose photo or video was selected last: the Delete key acts there only (one press, one delete). */
 let activeLayerEditor: object | null = null;
+
+/** The whole frame, as a box (a clip at Full). */
+const FULL_BOX = { x: 0, y: 0, w: 100, ratio: 9 / 16 };
 
 function magnet(points: number[], tol: number) {
   let stuck: number | null = null;
@@ -48,13 +51,15 @@ function magnet(points: number[], tol: number) {
 const optionBtn = (on: boolean) =>
   `flex items-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-[14px] font-semibold ${on ? "border-accent bg-accent-tint text-accent" : "border-line-strong bg-panel text-text hover:border-accent hover:text-accent"}`;
 
-export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTextPlaceholder = "Text", onRegenerateFirst, onParts, onSplit, onAdjust, onPieceAdjust, onPatch, onAdd, onRemove, onApplyAll, onLayers, onAddLayer, onLayerFiles, layerPhone }: {
+export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTextPlaceholder = "Text", onRegenerateFirst, onParts, onSplit, onAdjust, onPieceAdjust, onPatch, onAdd, onRemove, onApplyAll, onLayers, onAddLayer, onLayerFiles, layerPhone, onPlace }: {
   /** The clip's photos and videos on top changed ("Add photos/videos", src/lib/layers.ts). Absent: no button. */
   onLayers?: (layers: ClipLayer[]) => void;
   /** A new one added (Upload or My files): appended to the run's latest list, even if this editor closed meanwhile. */
   onAddLayer?: (layer: ClipLayer) => void;
   /** "My files" in the camera menu: opens My files to put one on top of this clip. */
   onLayerFiles?: () => void;
+  /** The clip's own place on the frame changed (undefined = Full). */
+  onPlace?: (place: Place | undefined) => void;
   /** "Phone" in the camera menu: the phone's QR code, for a video on top of this clip. */
   layerPhone?: React.ReactNode;
   /** Cut makes a new clip from the rest (unused since 2026-11-03: Cut splits this clip into pieces again). */
@@ -98,6 +103,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   // The selected photo or video on top: its box gets handles, the settings and Cut are its own.
   const [layerSel, setLayerSel] = useState<string | null>(null);
   const [cropping, setCropping] = useState(false);
+  // The clip itself selected (a placed clip's box shows its handles).
+  const [mainSel, setMainSel] = useState(false);
   const [guides, setGuides] = useState<{ v: number | null; h: number | null }>({ v: null, h: null });
   // One that just arrived (My files, the phone, an upload finishing) is selected, its settings open.
   const layerIds = seg.layers.map((l) => l.id).join(",");
@@ -281,7 +288,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   useEffect(() => { if (layerSel) activeLayerEditor = editorId.current; }, [layerSel]);
   const selectLayer = (lid: string | null) => {
     // A click on one already selected also makes this the editor Delete acts in (Codex 2026-11-29).
-    if (lid) activeLayerEditor = editorId.current;
+    if (lid) { activeLayerEditor = editorId.current; setMainSel(false); }
     if (lid !== layerSel) setCropping(false);
     setLayerSel(lid);
     if (lid) setPick(null);
@@ -294,6 +301,12 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
     if (onAddLayer) onAddLayer(own);
     else if (layersRef.current.length < MAX_LAYERS) setLayers([...layersRef.current, own]);
     selectLayer(l.id);
+  };
+  // The clip's own shape (width / height), read from its video; 9:16 until it has loaded.
+  // null until its video has loaded: no place is chosen on a guessed shape (Codex 2026-11-29).
+  const mainRatio = () => {
+    const v = vref.current;
+    return v && v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : null;
   };
   // The phone's QR code, open under the buttons after "Phone".
   const [phoneOpen, setPhoneOpen] = useState(false);
@@ -327,7 +340,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   const allKeys = fullAdjust(adj).keys.slice().sort((x, y) => x.t - y.t);
   function panStart(e: React.PointerEvent<HTMLDivElement>) {
     panned.current = false;
-    if (!zoomed) return;
+    // A placed clip is moved by its box (BoxFrame), not panned.
+    if (!zoomed || seg.place) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const sx = e.clientX;
     const sy = e.clientY;
@@ -368,8 +382,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                   onPointerDown={panStart}
                   onClick={() => {
                     if (panned.current) return;
-                    // A click beside the selected photo or video lets go of it; otherwise it plays full screen.
-                    if (layerSel) return selectLayer(null);
+                    // A click beside the selected photo, video or placed clip lets go of it; otherwise it plays full screen.
+                    if (layerSel || mainSel) { setMainSel(false); setCropping(false); return selectLayer(null); }
                     setFull(true);
                   }}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setFull(true); } }}
@@ -378,7 +392,23 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                   className={`absolute inset-0 overflow-hidden ${zoomed ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-zoom-in"}`}
                 >
                   <WarmthFilter adjust={shown} />
-                  <MediaVideo ref={vref} key={`${seg.src}|${version ?? ""}`} src={seg.id === "hook" ? seg.src : previewOf(seg.src)} muted={!playing} playsInline onLoadedMetadata={() => seek(0)} className="absolute inset-0 h-full w-full object-cover" style={look} />
+                  {/* Placed (founder 2026-11-29: the clip gets the same places as a photo or video on top): in its box,
+                      black around it, like CapCut. One tree either way, so switching place never reloads the video
+                      (Codex 2026-11-29: it reset the playhead and lost playback). */}
+                  <div aria-hidden className={seg.place ? "absolute inset-0 bg-black" : "hidden"} />
+                  <BoxFrame box={seg.place ?? FULL_BOX} label={`${seg.label} (the clip)`} edit={onPlace && seg.place ? {
+                    selected: mainSel && !layerSel,
+                    cropping: cropping && mainSel && !layerSel,
+                    onSelect: () => { setPlaying(false); selectLayer(null); setMainSel(true); },
+                    onChange: (p) => onPlace(p),
+                    // A placed clip can cover the whole preview: a double-click still plays it full screen.
+                    onOpen: () => setFull(true),
+                    onGuides: setGuides,
+                  } : undefined}>
+                    <div className="absolute inset-0" style={seg.place ? look : undefined}>
+                      <MediaVideo ref={vref} key={`${seg.src}|${version ?? ""}`} src={seg.id === "hook" ? seg.src : previewOf(seg.src)} muted={!playing} playsInline onLoadedMetadata={() => seek(0)} className={seg.place ? "pointer-events-none absolute" : "absolute inset-0 h-full w-full object-cover"} style={seg.place ? cropPlacement(seg.place) : look} />
+                    </div>
+                  </BoxFrame>
                   {/* Photos and videos on top, under the texts (captions always stay readable). */}
                   {layers.map((l) => (
                     <LayerBox key={l.id} layer={l} rel={t} playing={playing} edit={onLayers ? {
@@ -531,7 +561,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
               onMotion={(patch) => { setPlaying(false); const a: Partial<Adjust> = setMotion(layer.adjust, layerT, patch); if (layer.kind !== "video") delete a.speed; patchLayer({ ...layer, adjust: a }); }}
               onKey={() => { setPlaying(false); const a: Partial<Adjust> = toggleKey(layer.adjust, layerT); if (layer.kind !== "video") delete a.speed; patchLayer({ ...layer, adjust: a }); }}
               // Where it sits comes first in its settings (founder 2026-11-29: one panel, not a separate card).
-              top={<LayerPlacement layer={layer} cropping={cropping} onPlace={(p) => { setCropping(false); patchLayer(p === "free" ? placeFree(layer) : placePreset(layer, p)); }} onCrop={() => setCropping((c) => !c)} />}
+              top={<LayerPlacement box={layer} cropping={cropping} onPlace={(p) => { setCropping(false); patchLayer(p === "free" ? placeFree(layer) : placePreset(layer, p)); }} onCrop={() => setCropping((c) => !c)} />}
               onDelete={() => deleteLayer(layer.id)}
               beside={addButton}
             />
@@ -551,6 +581,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                 setPlaying(false);
                 setAdj(toggleKey(adj, fileT));
               }}
+              // The clip's own place first, like a photo or video on top (Full by default).
+              top={onPlace && live ? <LayerPlacement box={seg.place} cropping={cropping && !layerSel} onPlace={(p) => { const ratio = mainRatio(); if (!ratio) return; setCropping(false); setMainSel(p !== "full"); onPlace(placeClip(ratio, p)); }} onCrop={() => { const ratio = mainRatio(); if (!seg.place) { if (!ratio) return; onPlace(fullPlace(ratio)); } setMainSel(true); setCropping((c) => !c); }} /> : undefined}
               beside={addButton}
             />
           )}
@@ -584,7 +616,13 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/80 p-6" onClick={() => setFull(false)}>
           <div className="fade-in relative aspect-[9/16] h-[min(86vh,900px)] overflow-hidden rounded-2xl bg-black shadow-[0_24px_64px_rgba(0,0,0,0.35)] [container-type:size]" onClick={(e) => e.stopPropagation()}>
             <WarmthFilter adjust={fullShown} />
-            <TrimmedVideo src={seg.id === "hook" ? seg.src : previewOf(seg.src)} parts={seg.parts} rate={speed} adjust={fullShown} onTime={setFullT} />
+            {seg.place ? (
+              <div className="absolute overflow-hidden" style={{ left: `${boxOf(seg.place).x}%`, top: `${boxOf(seg.place).y}%`, width: `${boxOf(seg.place).w}%`, height: `${boxOf(seg.place).h}%` }}>
+                <TrimmedVideo src={seg.id === "hook" ? seg.src : previewOf(seg.src)} parts={seg.parts} rate={speed} adjust={fullShown} onTime={setFullT} box={cropPlacement(seg.place)} />
+              </div>
+            ) : (
+              <TrimmedVideo src={seg.id === "hook" ? seg.src : previewOf(seg.src)} parts={seg.parts} rate={speed} adjust={fullShown} onTime={setFullT} />
+            )}
             <ClipLayers layers={layers} rel={fullT} playing />
             {local.filter((x) => x.text.trim() && showsAt(x, fullT)).map((x) => <TextOverlay key={x.id} x={x} onPatch={onPatch} />)}
           </div>
@@ -3026,7 +3064,7 @@ function ClockedMotionRow({ row, value, playback }: {
 
 
 /** A clip that plays only its pieces (file times), back to back, looping. onTime gets on-screen seconds from its start. */
-function TrimmedVideo({ src, parts, muted = false, adjust, rate = 1, onTime }: { src: string; parts: Part[]; muted?: boolean; adjust?: Partial<Adjust>; rate?: number; onTime?: (rel: number) => void }) {
+function TrimmedVideo({ src, parts, muted = false, adjust, rate = 1, onTime, box }: { src: string; parts: Part[]; muted?: boolean; adjust?: Partial<Adjust>; rate?: number; onTime?: (rel: number) => void; /** A placed clip: where the whole picture sits in its box (its crop). */ box?: React.CSSProperties }) {
   const ref = useRef<HTMLVideoElement>(null);
   const who = useId();
   const [playing, setPlaying] = useState(true);
@@ -3035,6 +3073,7 @@ function TrimmedVideo({ src, parts, muted = false, adjust, rate = 1, onTime }: {
   useEffect(() => { if (!playing) ref.current?.pause(); }, [playing]);
   useEffect(() => { if (ref.current) ref.current.volume = fullAdjust(adjust).volume / 100; }, [adjust]);
   const style = videoStyle(adjust, parts[0]?.start ?? 0);
+  const boxed = Boolean(box);
   const timeRef = useRef(onTime);
   useEffect(() => {
     timeRef.current = onTime;
@@ -3045,12 +3084,14 @@ function TrimmedVideo({ src, parts, muted = false, adjust, rate = 1, onTime }: {
     let raf = 0;
     const frame = () => {
       const v = ref.current;
-      if (v) v.style.transform = videoStyle(adjust, v.currentTime)?.transform ?? "";
+      // Placed: zoom and flip act on its box's picture (the wrapper), as in the preview and both exports.
+      const target = boxed ? v?.parentElement : v;
+      if (v && target) target.style.transform = videoStyle(adjust, v.currentTime)?.transform ?? "";
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [adjust, playing]);
+  }, [adjust, playing, boxed]);
   const key = JSON.stringify(parts.map((p) => [p.start, p.end]));
   useEffect(() => {
     const v = ref.current;
@@ -3078,6 +3119,7 @@ function TrimmedVideo({ src, parts, muted = false, adjust, rate = 1, onTime }: {
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); v.pause(); };
   }, [key, rate, playing]);
+  if (box) return <div className="absolute inset-0" style={style}><MediaVideo ref={ref} src={src} autoPlay={playing} muted={muted} loop playsInline className="absolute" style={box} /></div>;
   return <MediaVideo ref={ref} src={src} autoPlay={playing} muted={muted} loop playsInline className="absolute inset-0 h-full w-full object-cover" style={style} />;
 }
 

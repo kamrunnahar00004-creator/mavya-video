@@ -1,6 +1,6 @@
 // Types for the render plan the Next app also runs (src/lib/server/fast-export.ts). render.mjs is the source.
 export type Step = { kind: "gap" | "piece"; si?: number; pi?: number; start?: number; end?: number; frames: number; len: number };
-export type Probe = { file: string; hasAudio: boolean; duration: number | null };
+export type Probe = { file: string; hasAudio: boolean; duration: number | null; hdr?: boolean };
 /** A photo or video on top of one clip (src/lib/layers.ts): times are the clip's own, the box in output pixels. */
 export type SpecPip = { seg: number; kind: "video" | "image"; url: string; fallback?: string; at: number; end: number; from: number; x: number; y: number; w: number; h: number; crop: [number, number, number, number]; volume: number; speed?: number; look: Look | null };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
