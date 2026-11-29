@@ -12,7 +12,8 @@
  * @typedef {{ url: string, gap: number, speed: number, volume: number, look: Look | null, pieces: { start: number, end: number }[] }} SpecSegment
  * @typedef {{ url: string, at: number, dur: number, start: number, volume: number }} SpecSound
  * @typedef {{ url: string, start: number, end: number, x: number, y: number }} SpecOverlay
- * @typedef {{ width: number, height: number, fps: number, total: number, segments: SpecSegment[], sounds: SpecSound[], overlays: SpecOverlay[] }} Spec
+ * @typedef {{ seg: number, kind: "video" | "image", url: string, fallback?: string, at: number, end: number, from: number, x: number, y: number, w: number, h: number, crop: [number, number, number, number], volume: number, look: Look | null }} SpecPip
+ * @typedef {{ width: number, height: number, fps: number, total: number, segments: SpecSegment[], sounds: SpecSound[], overlays: SpecOverlay[], pips?: SpecPip[] }} Spec
  * @typedef {{ file: string, hasAudio: boolean, duration: number | null }} Probe
  */
 
@@ -234,6 +235,21 @@ export function textFrames(spec, layoutOrNull, text) {
   to = Math.min(Math.max(to, from), own.to);
   return { from, to };
 }
+
+/**
+ * The output frames [from, to) a photo or video on top shows on (src/lib/layers.ts, founder 2026-11-29). Its times are
+ * its clip's own, so it is placed on that clip's frames as plan() made them and never shows on a neighbour.
+ */
+export function pipFrames(spec, layoutOrNull, pip) {
+  const clip = (layoutOrNull ?? layout(spec)).segs[pip.seg]?.clip;
+  if (!clip) return { from: 0, to: 0 };
+  const from = Math.min(clip.to, clip.from + Math.round(pip.at * spec.fps));
+  const to = Math.max(from, Math.min(clip.to, clip.from + Math.round(pip.end * spec.fps)));
+  return { from, to };
+}
+
+/** A video on top: its file time at output frame n (it plays at normal speed from `from`). */
+export const pipTime = (spec, frames, pip, n) => pip.from + (n - frames.from) / spec.fps;
 
 /**
  * Where the demo starts in the finished video (seconds, on a frame): after the hook's pieces, the first segment. Every

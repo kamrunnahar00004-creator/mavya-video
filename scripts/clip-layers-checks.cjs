@@ -1,0 +1,150 @@
+// Photos and videos on top of a clip ("Add photos/videos", founder 2026-11-29): the box math (shape kept, crop, presets,
+// snapping), timing on the clip's own clock, the saved shape, the timeline, and both export paths' wiring. Offline.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { load, finish } = require('./check-module.cjs');
+process.chdir(path.join(__dirname, '..'));
+let checks = 0;
+const ok = (c, m) => { checks++; assert.ok(c, m); };
+const eq = (a, b, m) => { checks++; assert.equal(JSON.stringify(a), JSON.stringify(b), m); };
+const near = (a, b, m, tol = 0.02) => { checks++; assert.ok(Math.abs(a - b) <= tol, `${m} (${a} vs ${b})`); };
+
+const L = load('src/lib/layers.ts');
+const adjust = load('src/lib/adjust.ts');
+const edit = load('src/lib/edit.ts', { '@/lib/adjust': adjust, '@/lib/layers': L });
+const valid = load('src/lib/server/run-validation.ts', { '@/lib/client': { AVATAR_TONES: [['#000', '#fff']] }, '@/lib/layers': L });
+
+const VID = '0f8b2c1e-1111-4222-8333-944455556666.mp4';
+const IMG = '0f8b2c1e-1111-4222-8333-944455556667.png';
+
+finish('clip-layers-checks', 66, () => checks, async () => {
+  // Adding one: over the whole clip, centred, its own shape.
+  const land = L.newLayer({ mediaId: VID, kind: 'video', name: 'screen.mp4', ratio: 16 / 9, seconds: 20 }, 4, 'a');
+  eq([land.at, land.end, land.from, land.w], [0, 4, 0, 60], 'a video over a 4 s clip: the whole clip, 60% wide');
+  near(L.boxOf(land).h, (60 * 9 / 16) / (16 / 9), 'its height follows its shape (never stretched)');
+  near(land.x + land.w / 2, 50, 'centred across');
+  near(land.y + L.boxOf(land).h / 2, 50, 'centred down');
+  const tall = L.newLayer({ mediaId: IMG, kind: 'image', name: 'p.png', ratio: 9 / 16 }, 3, 'b');
+  near(L.boxOf(tall).h, 60, 'a tall photo is no taller than 60% of the frame', 0.1);
+  eq(L.newLayer({ mediaId: VID, kind: 'video', name: 'v', ratio: 1, seconds: 2 }, 5, 'c').end, 2, 'a video shorter than the clip shows for its own length');
+
+  // Presets: split screen and full, cropped from the centre to fill exactly.
+  const top = L.placePreset(land, 'top');
+  const tb = L.boxOf(top);
+  eq([tb.x, tb.y, tb.w], [0, 0, 100], 'Top half: the top of the frame, full width');
+  near(tb.h, 50, 'Top half: exactly half the height');
+  ok(top.crop[0] > 0 && top.crop[0] === top.crop[2] && top.crop[1] === 0, 'a wide video is cut evenly from both sides to fit');
+  eq(L.presetOf(top), 'top', 'the Top half button shows as on');
+  near(L.boxOf(L.placePreset(land, 'bottom')).y, 50, 'Bottom half starts at the middle');
+  const portrait = L.placePreset(L.newLayer({ mediaId: VID, kind: 'video', name: 'v', ratio: 9 / 16 }, 3, 'd'), 'full');
+  ok(portrait.crop === undefined && L.presetOf(portrait) === 'full', 'Full: a 9:16 video fills the frame with nothing cut');
+
+  // Moving snaps to the frame's centre and edges; Alt does not.
+  const moved = L.moveLayer(land, { x: land.x, y: land.y }, 0.8, 0);
+  near(moved.layer.x + moved.layer.w / 2, 50, 'its centre snaps onto the frame centre');
+  eq(moved.guides.v, 50, 'with a guide line there');
+  const free = L.moveLayer(land, { x: land.x, y: land.y }, 0.8, 0, false);
+  near(free.layer.x, land.x + 0.8, 'Alt: no snapping');
+  const edge = L.moveLayer(land, { x: land.x, y: land.y }, -19.2, 0);
+  eq([edge.layer.x, edge.guides.v], [0, 0], 'its left edge snaps to the frame edge');
+  const far = L.moveLayer(land, { x: land.x, y: land.y }, -500, 0);
+  ok(far.layer.x + far.layer.w >= far.layer.w * 0.2 - 0.01, 'a fifth of it always stays on screen');
+
+  // Resizing from a corner keeps its shape; the opposite corner stays.
+  const big = L.resizeLayer(land, 'se', 10, 0, false).layer;
+  near(big.w, 70, 'dragging the corner right makes it wider');
+  near(L.boxOf(big).h / big.w, L.boxOf(land).h / land.w, 'same shape');
+  eq([big.x, big.y], [land.x, land.y], 'the top left corner stays put');
+  const nw = L.resizeLayer(land, 'nw', -10, 0, false).layer;
+  near(nw.x + nw.w, land.x + land.w, 'from the top left: the right edge stays');
+  ok(L.resizeLayer(land, 'se', -500, 0, false).layer.w >= L.MIN_BOX, 'never smaller than the minimum');
+
+  // Crop: the picture stays where it is, the side moves over it.
+  const cl = L.cropLayer(land, 'l', 6);
+  near(cl.x, land.x + 6, 'crop left: the left edge moves in');
+  near(L.boxOf(cl).h, L.boxOf(land).h, 'crop left: the height stays');
+  near(cl.x - cl.crop[0] * (cl.w / (1 - cl.crop[0])), land.x, 'crop left: the picture under it does not move');
+  const ct = L.cropLayer(land, 't', 4);
+  ok(ct.w === land.w && Math.abs(ct.y - (land.y + 4)) < 0.02 && Math.abs(L.boxOf(ct).h - (L.boxOf(land).h - 4)) < 0.05, 'crop top: the width stays, the top comes down');
+  ok(L.cropLayer(land, 'r', -500).crop[2] <= 0.95, 'never cropped away entirely');
+
+  // Timing on the clip's own clock.
+  const v = { ...land, at: 1, end: 3, from: 2, seconds: 5 };
+  eq(L.retimeLayer(v, { start: 1.5, end: 3.5 }, 4), { ...v, at: 1.5, end: 3.5 }, 'moving it keeps the same frames');
+  eq([L.retimeLayer(v, { start: 1.5 }, 4).at, L.retimeLayer(v, { start: 1.5 }, 4).from], [1.5, 2.5], 'trimming its start starts later in its file (frames stay in place)');
+  eq(L.retimeLayer(v, { start: -5 }, 4).at, 0, 'its start never goes before the clip');
+  eq(L.retimeLayer({ ...v, from: 0.5 }, { start: 0 }, 4).at, 0.5, 'nor before its file\'s first frame');
+  eq(L.retimeLayer(v, { end: 9 }, 4).end, 4, 'its end never goes past the clip');
+  eq(L.retimeLayer({ ...v, seconds: 3 }, { end: 4 }, 4).end, 2, 'nor past its file\'s end');
+  eq(L.cutLayer(v, 2, 'n').map((x) => [x.id, x.at, x.end, x.from]), [['a', 1, 2, 2], ['n', 2, 3, 3]], 'Cut: two halves, the second keeps playing the same frames');
+  eq(L.fitLayers([v, { ...v, id: 'z', at: 5, end: 6 }], 2.5).map((x) => [x.id, x.end]), [['a', 2.5]], 'a clip trimmed shorter cuts what is over it; what no longer fits goes');
+  near(L.layerFileAt(v, 2.5), 3.5, 'the file time follows the clip time');
+
+  // The timeline carries each clip's layers; a split clip shares them out.
+  const run = { hook: { mode: 'avatar', text: '', clip: null, avatarIndex: null, variationIndex: null, generated: { src: '/api/media/x.mp4', seconds: 3, at: 'a' }, layers: [{ ...tall, end: 9 }] }, demo: { clip: null, frame: 'none', clips: [{ id: 'd1', label: 'Demo', mediaId: VID, seconds: 4, start: 0, end: 4, layers: [v] }] } };
+  const segs = edit.timeline(run, null);
+  eq([segs[0].layers.length, segs[0].layers[0].end, segs[1].layers[0].id], [1, 3, 'a'], 'the hook and each demo clip carry their own, cut to their length');
+  eq(edit.timeline({ ...run, hook: { ...run.hook, generated: undefined } }, null)[0].layers, [], 'a hook not made yet has none');
+  const split = edit.splitDemoClip(run, 'd1', 2, 'd2', 'p9').demo.clips;
+  eq([split[0].layers.map((x) => [x.at, x.end]), split[1].layers.map((x) => [x.at, x.end, x.from])], [[[1, 2]], [[0, 1, 3]]], 'Split: each half keeps its own part, the second on its own clock');
+
+  // What may be saved.
+  ok(valid.validRunPatch({ demo: { clip: null, frame: 'none', clips: [{ id: 'd1', label: 'Demo', mediaId: VID, layers: [v, { ...tall, id: 'p' }] }] } }), 'a valid photo and video are saved');
+  ok(!valid.validRunPatch({ demo: { clip: null, frame: 'none', clips: [{ id: 'd1', label: 'Demo', layers: [{ ...v, kind: 'image' }] }] } }), 'a video file saved as a photo is refused');
+  ok(!valid.validRunPatch({ hook: { mode: 'avatar', text: '', clip: null, layers: [{ ...v, crop: [0.6, 0, 0.6, 0] }] } }) && !valid.validRunPatch({ hook: { mode: 'avatar', text: '', clip: null, layers: Array.from({ length: L.MAX_LAYERS + 1 }, (_, i) => ({ ...v, id: `l${i}` })) } }), 'an impossible crop, or too many, is refused');
+
+  // The button sits right beside the clip's settings button, and a selected layer gets its own settings there.
+  const tools = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  ok(/\{busy \? "Adding\.\.\." : "Add photos\/videos"\}/.test(fs.readFileSync('src/components/clip-layers.tsx', 'utf8')) && (tools.match(/beside=\{onLayers && live \? <AddLayerButton/g) ?? []).length === 2 && /key=\{`layer:\$\{layer\.id\}`\}[\s\S]{0,80}hide=\{layer\.kind === "image" \? \["speed", "volume"\] : \["speed"\]\}/.test(tools) && /onLayers=\{\(layers\) => liveLayers\("hook", layers\)\}/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')), '"Add photos/videos" beside the settings button on every clip; a selected one has its own settings (no Speed)');
+
+  // Codex 2026-11-29 findings.
+  const thin = L.newLayer({ mediaId: IMG, kind: 'image', name: 'thin.png', ratio: 0.1 }, 3, 't');
+  const grown = L.resizeLayer(thin, 'nw', -70, 0, false).layer;
+  ok(valid.validRunPatch({ hook: { mode: 'avatar', text: '', clip: null, layers: [grown] } }) && grown.y >= -300, `a thin photo grown from a top corner can still be saved (top at ${grown.y})`);
+  const cutRun = { hook: { mode: 'avatar', text: '', clip: null, avatarIndex: null, variationIndex: null, generated: { src: '/api/media/x.mp4', seconds: 3, at: 'a' } }, demo: { clip: null, frame: 'none', clips: [{ id: 'd1', label: 'Demo', mediaId: VID, seconds: 4, start: 0, end: 4, parts: [{ id: 'p0', start: 0, end: 2 }, { id: 'p1', start: 2, end: 4 }], layers: [{ ...tall, at: 2.5, end: 4 }] }] } };
+  const out = edit.moveClipPiece(cutRun, [], 'd1', 'p1', null, 'd9');
+  eq([out.demo.clips[0].layers, out.demo.clips[1].layers.map((x) => [x.at, x.end])], [undefined, [[0.5, 2]]], 'a piece moved out as its own clip takes its photo along');
+  eq(edit.remapLayers([{ ...tall, at: 2.5, end: 4 }], { parts: cutRun.demo.clips[0].parts, speed: 1 }, { parts: [cutRun.demo.clips[0].parts[1]], speed: 1 }).map((x) => [x.at, x.end]), [[0.5, 2]], 'deleting the piece before it moves it up with its frames');
+  eq(edit.remapLayers([{ ...tall, at: 0, end: 1.5 }], { parts: cutRun.demo.clips[0].parts, speed: 1 }, { parts: [cutRun.demo.clips[0].parts[1]], speed: 1 }), undefined, 'one only over deleted frames goes');
+  const tools2 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  ok(/layer && layers\.length < MAX_LAYERS \? cutLayer\(/.test(tools2) && /setLayers\(\[\.\.\.layersRef\.current, own\]\)/.test(tools2) && !/setLayers\(\[\.\.\.layers, l\]\)/.test(tools2), 'Cut never makes more than a clip can save; an upload finishing late adds to the latest list');
+  const be = fs.readFileSync('src/lib/browser-export.ts', 'utf8');
+  ok(/frameAt: async \(n\) => pipTime\(spec, frames, pip, n\)/.test(be) && /url === pip\.url && pip\.fallback && \(await t\.hasHighDynamicRange\(\)/.test(be) && /s\.layers\.filter\(l=>l\.kind==="video"\)/.test(fs.readFileSync('src/components/export-button.tsx', 'utf8')), 'a photo\'s zoom moves in the export; an HDR video exports from its tone-mapped copy, which Export waits for');
+
+  // Codex 2026-11-29, second round.
+  const six = { parts: [{ id: 'p0', start: 0, end: 6 }], speed: 1 };
+  eq(edit.remapLayers([{ ...v, at: 0, end: 6, from: 0, seconds: 10 }], six, { parts: [{ id: 'p0', start: 2, end: 6 }], speed: 1 }).map((x) => [x.at, x.end, x.from]), [[0, 4, 2]], 'trimming the clip\'s front through a video on top: it starts 2 s later in its own footage, in step with the clip');
+  const three = { id: 'd1', label: 'Demo', mediaId: VID, seconds: 6, start: 0, end: 6, parts: [{ id: 'p0', start: 0, end: 2 }, { id: 'p1', start: 2, end: 4 }, { id: 'p2', start: 4, end: 6 }] };
+  const photos = Array.from({ length: 3 }, (_, i) => ({ ...tall, id: `ph${i}`, at: 0, end: 6, adjust: { keys: [{ t: 0, zoom: 0, panX: 0, panY: 0 }, { t: 6, zoom: 60, panX: 0, panY: 0 }] } }));
+  const mv = edit.moveClipPiece({ ...cutRun, demo: { ...cutRun.demo, clips: [{ ...three, layers: photos }] } }, [], 'd1', 'p1', null, 'd9');
+  eq([mv.demo.clips[0].layers.length, mv.demo.clips[1].layers.length], [6, 3], 'moving a middle piece out keeps every photo, on both sides of the join and on the moved piece');
+  eq([mv.demo.clips[1].layers[0].from, mv.demo.clips[0].layers.map((x) => [x.at, x.from])[1]], [2, [2, 4]], 'each part keeps its own zoom clock: the moved photo from second 2, the part after the join from second 4');
+  const vids = Array.from({ length: 6 }, (_, i) => ({ ...v, id: `vv${i}`, at: 0, end: 6, from: 0, seconds: 10 }));
+  eq(edit.moveClipPiece({ ...cutRun, demo: { ...cutRun.demo, clips: [{ ...three, layers: vids }] } }, [], 'd1', 'p1', null, 'd9'), null, 'a move that would need more pieces than a clip can hold is refused, not lossy');
+  ok(/ids\.length>300/.test(fs.readFileSync('src/app/api/runs/[id]/export/route.ts', 'utf8')) && /if \(l\.kind === "video" && !\(await previewReady\(l\.mediaId\)/.test(fs.readFileSync('src/app/api/runs/[id]/export/route.ts', 'utf8')), 'Export never sticks on Preparing with many overlays; a video on top always waits for its light copy');
+  ok(/if \(onAddLayer\) onAddLayer\(own\);/.test(tools2) && (fs.readFileSync('src/components/run-view.tsx', 'utf8').match(/onAddLayer=\{\(l\) => liveLayers\(/g) ?? []).length === 2, 'a late upload is added to the run\'s latest list, even after its editor closed');
+
+  const tools3 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  // Codex 2026-11-29, third round.
+  eq(edit.remapLayers([{ ...v, at: 0.04, end: 3, from: 0 }], six, { parts: [{ id: 'p0', start: 0.01, end: 6 }], speed: 1 }).map((x) => x.at), [0.03], 'a tiny front trim moves it by exactly that (never snapped a frame early)');
+  ok(/setUndoLayers\(\(u\) => \[\.\.\.u\.slice\(-49\), seg\.layers\]\)/.test(tools3) && /if \(lastLayers && onLayers\) \{/.test(tools3), 'Undo of a clip change puts its photos and videos back exactly as they were');
+  ok(/const own = whole \? \{ \.\.\.l, end: l\.kind === "video" && l\.seconds \? l\.seconds : 600 \} : l;/.test(tools3) && (tools3.match(/onAdd=\{addLayer\}/g) ?? []).length === 2, 'a late upload covers the whole clip as it is when it lands');
+  eq(L.fitLayers([{ ...tall, end: 600 }], 6)[0].end, 6, 'stored longer, shown to the clip\'s end');
+
+  // Codex 2026-11-29, fourth round.
+  const edgeRun = { ...cutRun, demo: { ...cutRun.demo, clips: [{ ...three, layers: [{ ...tall, id: 'e', at: 1, end: 4.04 }] }] } };
+  eq(edit.moveClipPiece(edgeRun, [], 'd1', 'p1', null, 'd9').demo.clips[0].layers.map((x) => [x.at, x.end]), [[1, 2], [2, 2.04]], 'moving a piece out keeps even a 40 ms sliver after the join (a visible frame)');
+  ok(/const since = now\.filter\(\(x\) => !lastLayers\.some\(\(y\) => y\.id === x\.id\)\);/.test(tools3) && /setLayers\(\[\.\.\.back, \.\.\.since\]\)/.test(tools3), 'Undo of a trim never takes away a photo or video added after it, wherever its upload finished, even at the limit');
+  eq([L.fitLayers([{ ...tall, at: 0, end: 0.04 }], 3).length, L.fitLayers([{ ...tall, at: 1, end: 1.001 }], 3).length], [1, 1], 'a 40 ms piece still shows; so does one of exactly 1 ms');
+  eq(L.fitLayers([{ ...v, at: 1.0005, end: 1.1, from: 0.101, seconds: 0.102 }], 3), [], 'one that rounds to nothing is not kept');
+  eq(L.fitLayers([{ ...tall, at: 0.0005000002, end: 0.0014999997 }], 3), [], 'nor an unchanged one under 1 ms');
+
+  // The export: on its own clip's frames only, drawn by the browser under the texts, with its sound.
+  const render = await import('../render/render.mjs');
+  const spec = { width: 1080, height: 1920, fps: 30, total: 7, segments: [{ gap: 0, speed: 1, pieces: [{ start: 0, end: 3 }] }, { gap: 0, speed: 1, pieces: [{ start: 0, end: 4 }] }], sounds: [], overlays: [] };
+  eq([render.pipFrames(spec, null, { seg: 1, at: 1, end: 3 }), render.pipFrames(spec, null, { seg: 0, at: 0, end: 9 })], [{ from: 120, to: 180 }, { from: 0, to: 90 }], 'a layer shows on its own clip\'s frames, never past its clip');
+  const browser = fs.readFileSync('src/lib/browser-export.ts', 'utf8');
+  const route = fs.readFileSync('src/app/api/runs/[id]/export/route.ts', 'utf8');
+  ok(/Photos and videos on top first \(under the texts\)[\s\S]*Texts on top, then one encoded frame/.test(browser) && /Videos on top play with their own sound/.test(browser) && /segments, sounds, overlays: \[\], pips \}/.test(route) && /if \(pips\.length && !mode\) return Response\.json/.test(route) && /segments\.some\(s=>s\.layers\.length\)\)throw Error/.test(fs.readFileSync('src/components/export-button.tsx', 'utf8')), 'the browser export draws them under the texts with their sound; the server export (Safari) says to use Chrome, Edge or Firefox');
+});

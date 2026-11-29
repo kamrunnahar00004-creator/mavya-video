@@ -14,6 +14,7 @@ import { textLook } from "@/lib/text-styles";
 import { textLines } from "@/lib/text-lines";
 import type { Reference, Run, TextLayer } from "@/lib/types";
 import { AvatarPlaceholder } from "@/components/frames";
+import { ClipLayers } from "@/components/clip-layers";
 
 /**
  * The finished video on a phone, to watch: hook, then the demo clips, with texts and sound, on one clock.
@@ -141,6 +142,7 @@ export function RunPreview({ run, source, texts, hookCover }: { run: Run; source
             {!hit ? null : seg.src ? (
               <>
                 <SegmentVideos segs={segs} seg={seg} at={at} piece={piece} playing={playing} masterRef={masterRef} />
+                <ClipLayers layers={seg.layers} rel={time - seg.offset} playing={playing} />
                 {seg.id === "hook" && hook.face && hook.face.kind !== "described" && !hook.clip && !hook.generated && (
                   <span className="pointer-events-none absolute left-2 top-8 flex items-center gap-1.5 rounded-lg bg-black/55 px-2 py-1 text-[10.5px] font-bold text-white">
                     <span className="relative h-4 w-4 overflow-hidden rounded-full">

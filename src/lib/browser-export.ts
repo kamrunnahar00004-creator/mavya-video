@@ -1,6 +1,6 @@
 "use client";
 import { ALL_FORMATS, AudioBufferSource, BlobSource, BufferSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, Mp4OutputFormat, Output, Quality, VideoSample, VideoSampleSink, VideoSampleSource, canEncodeAudio, canEncodeVideo, type InputVideoTrack } from "mediabunny";
-import { demoAt, exposurePower, contrastGamma, layout, plan, textFrames, type Look, type Spec } from "../../render/render.mjs";
+import { demoAt, exposurePower, contrastGamma, layout, pipFrames, pipTime, plan, textFrames, type Look, type Spec, type SpecPip } from "../../render/render.mjs";
 import { frameSchedule, frameTimes, mediaOrigin } from "../../render/frames.mjs";
 import { fillSound } from "../../render/sound.mjs";
 import { levelMix } from "../../render/loudness.mjs";
@@ -109,7 +109,7 @@ const FS = `#version 300 es
 precision highp float;
 in vec2 uv; out vec4 o;
 uniform sampler2D tex;
-uniform int mode;          // 0 video, 1 text image
+uniform int mode;          // 0 video, 1 text image, 2 photo or video on top (keeps a photo's transparency)
 uniform vec4 crop;         // cover crop in display space: left, top, width, height (0..1)
 uniform vec3 zoom;         // window left, window top, 1/zoom
 uniform int flip, rot;
@@ -125,12 +125,14 @@ void main() {
   if (flip == 1) w.x = 1.0 - w.x;
   vec2 d = crop.xy + w * crop.zw;
   vec2 t = rot == 90 ? vec2(d.y, 1.0 - d.x) : rot == 180 ? 1.0 - d : rot == 270 ? vec2(1.0 - d.y, d.x) : d;
-  vec3 c = texture(tex, t).rgb;
+  vec4 px = texture(tex, t);
+  vec3 c = px.rgb;
   if (useExpo == 1) c = vec3(ex(c.r), ex(c.g), ex(c.b));
   if (useContr == 1) c = vec3(co(c.r), co(c.g), co(c.b));
   float y = dot(c, vec3(0.213, 0.715, 0.072)); // CSS saturate(), as the preview draws it
   c = clamp(vec3(y) + (c - vec3(y)) * sat, 0.0, 1.0);
-  o = vec4(clamp(c * gains, 0.0, 1.0), 1.0);
+  float a = mode == 2 ? px.a : 1.0;
+  o = vec4(clamp(c * gains, 0.0, 1.0) * a, a);
 }`;
 
 type GL = WebGL2RenderingContext;
@@ -310,7 +312,7 @@ export async function browserExport(spec: Spec, textsReady: BrowserText[] | Prom
   await ensureAac();
   // Download every file once, all at once; the picture starts as soon as the first clip is in.
   const blobs = new Map<string, Promise<Blob>>();
-  for (const s of [...spec.segments, ...spec.sounds]) {
+  for (const s of [...spec.segments, ...spec.sounds, ...(spec.pips ?? [])]) {
     const k = keyOf(s.url);
     if (blobs.has(k)) continue;
     const blob = fetch(s.url, { signal, cache: "no-store" }).then((res) => {
@@ -320,7 +322,18 @@ export async function browserExport(spec: Spec, textsReady: BrowserText[] | Prom
     blob.catch(() => undefined);
     blobs.set(k, blob);
   }
-  const blobOf = (url: string) => blobs.get(keyOf(url))!;
+  const blobOf = (url: string) => {
+    // A video on top's light copy is only downloaded when its original can't be decoded here.
+    if (!blobs.has(keyOf(url))) {
+      const blob = fetch(url, { signal, cache: "no-store" }).then((res) => {
+        if (!res.ok) throw new SourceError(`fetch ${res.status}`);
+        return res.blob();
+      }, (error) => { throw signal?.aborted ? error : new SourceError(String(error)); });
+      blob.catch(() => undefined);
+      blobs.set(keyOf(url), blob);
+    }
+    return blobs.get(keyOf(url))!;
+  };
   let last: unknown = null;
   for (const setting of settings) {
     const held: Held = { inputs: [], bitmaps: [] };
@@ -356,6 +369,9 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
   };
   const total = Math.round(spec.total * RATE);
   const mix = [new Float32Array(total), new Float32Array(total)];
+  const where = layout(spec);
+  // Which file each video on top is read from (its original, or its light copy when the original can't be decoded).
+  const pipUrl = new Map<number, string>();
   const mixSound = async () => {
     let frame = 0;
     for (const st of steps) {
@@ -391,6 +407,16 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
         }
       }
     }
+    // Videos on top play with their own sound (founder 2026-11-29: like any video), from their start for as long as
+    // they show; silent past their file's end.
+    for (const [k, pip] of (spec.pips ?? []).entries()) {
+      if (pip.kind !== "video" || pip.volume <= 0) continue;
+      const src = await soundOf(pipUrl.get(k) ?? pip.url);
+      if (!src) continue;
+      const f = pipFrames(spec, where, pip);
+      const at = Math.round((f.from / fps) * RATE), n = Math.round(((f.to - f.from) / fps) * RATE), a = Math.max(0, Math.round(pip.from * RATE));
+      for (let c = 0; c < 2; c++) for (let i = 0; i < n && at + i < total && a + i < src[c].length; i++) mix[c][at + i] += src[c][a + i] * pip.volume;
+    }
   };
 
   // Picture.
@@ -403,7 +429,6 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.uniform1i(u("tex"), 0);
   const texts = await textsReady;
-  const where = layout(spec);
   const overlays = await Promise.all(texts.map(async (t) => {
     const img = await createImageBitmap(await (await fetch(t.png)).blob(), { premultiplyAlpha: "premultiply" });
     held.bitmaps.push(img);
@@ -413,6 +438,31 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
     const f = textFrames(spec, where, t);
     return { tex, x: Math.round(t.x), y: Math.round(t.y), w: img.width, h: img.height, from: f.from, to: f.to - 1 };
   }));
+
+  /** One picture's look on the shader: its crop (display space: left, top, width, height), flip, rotation and colour. */
+  const setLook = (look: Required<Omit<Look, "keys">> & { keys?: Look["keys"] }, crop: [number, number, number, number], rot: number) => {
+    gl.uniform4f(u("crop"), ...crop);
+    gl.uniform1i(u("flip"), look.flip ? 1 : 0);
+    gl.uniform1i(u("rot"), rot);
+    gl.uniform1i(u("useExpo"), look.brightness ? 1 : 0);
+    gl.uniform1f(u("expo"), exposurePower(look.brightness));
+    gl.uniform1i(u("useContr"), look.contrast ? 1 : 0);
+    gl.uniform1f(u("contr"), look.contrast < 0 ? Math.max(-50, look.contrast) : contrastGamma(look.contrast));
+    gl.uniform1f(u("sat"), 1 + look.saturation / 50);
+    const wa = Math.abs(look.warmth) / 50;
+    const g = (look.warmth < 0 ? [0.81, 1.01, 1.52] : [1.7, 0.82, 0.21]).map((x) => 1 + (x - 1) * wa);
+    gl.uniform3f(u("gains"), ...((look.warmth ? g : [1, 1, 1]) as [number, number, number]));
+  };
+  /** Zoom window at file time F (keyframes eased like the clips'). */
+  const setZoom = (look: { zoom: number; panX: number; panY: number; keys?: Look["keys"] }, F: number) => {
+    const keys = [...(look.keys ?? [])].sort((a, b) => a.t - b.t);
+    const placed = keys.map((k) => ({ ...k, dx: (k.panX * k.zoom) / 1e4, dy: (k.panY * k.zoom) / 1e4 }));
+    const z = 1 + (keys.length ? curveAt(keys, "zoom", F) : look.zoom) / 100;
+    const dx = keys.length ? curveAt(placed, "dx", F) : (look.panX / 100) * (z - 1), dy = keys.length ? curveAt(placed, "dy", F) : (look.panY / 100) * (z - 1);
+    gl.uniform3f(u("zoom"), (z - 1 - dx) / (2 * z), (z - 1 - dy) / (2 * z), 1 / z);
+  };
+  let mainLook: (() => void) | null = null;
+  const pips = await preparePips(spec, where, held, blobOf, texture, gl, pipUrl);
 
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
   // QP mode: mediabunny puts the quantizer on every frame (the demo key frame below keeps it).
@@ -428,6 +478,20 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
 
   let n = 0;
   const finish = async () => {
+    // Photos and videos on top first (under the texts), each in its box with its own crop and look.
+    let drew = false;
+    for (const p of pips) {
+      if (n < p.frames.from || n >= p.frames.to) continue;
+      const F = await p.frameAt(n);
+      if (F === null) continue;
+      if (!drew) { gl.enable(gl.BLEND); gl.uniform1i(u("mode"), 2); drew = true; }
+      setLook(p.look, p.crop, p.rot);
+      setZoom(p.look, F);
+      gl.viewport(p.pip.x, H - p.pip.y - p.pip.h, p.pip.w, p.pip.h);
+      gl.bindTexture(gl.TEXTURE_2D, p.tex);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    if (drew) { gl.disable(gl.BLEND); gl.viewport(0, 0, W, H); mainLook?.(); }
     // Texts on top, then one encoded frame.
     gl.uniform1i(u("mode"), 1);
     gl.enable(gl.BLEND);
@@ -484,17 +548,11 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
     const { track, first } = await trackOf(seg.url);
     const dw = track.displayWidth, dh = track.displayHeight;
     const cw = Math.min(dw, (dh * W) / H), ch = Math.min(dh, (dw * H) / W);
-    gl.uniform4f(u("crop"), (dw - cw) / 2 / dw, (dh - ch) / 2 / dh, cw / dw, ch / dh);
-    gl.uniform1i(u("flip"), look.flip ? 1 : 0);
-    gl.uniform1i(u("rot"), ((track.rotation % 360) + 360) % 360);
-    gl.uniform1i(u("useExpo"), look.brightness ? 1 : 0);
-    gl.uniform1f(u("expo"), exposurePower(look.brightness));
-    gl.uniform1i(u("useContr"), look.contrast ? 1 : 0);
-    gl.uniform1f(u("contr"), look.contrast < 0 ? Math.max(-50, look.contrast) : contrastGamma(look.contrast));
-    gl.uniform1f(u("sat"), 1 + look.saturation / 50);
-    const wa = Math.abs(look.warmth) / 50;
-    const g = (look.warmth < 0 ? [0.81, 1.01, 1.52] : [1.7, 0.82, 0.21]).map((x) => 1 + (x - 1) * wa);
-    gl.uniform3f(u("gains"), ...((look.warmth ? g : [1, 1, 1]) as [number, number, number]));
+    const crop: [number, number, number, number] = [(dw - cw) / 2 / dw, (dh - ch) / 2 / dh, cw / dw, ch / dh];
+    const rot = ((track.rotation % 360) + 360) % 360;
+    // Kept, so a photo or video drawn on top (finish) can put this clip's look back for its next frame.
+    mainLook = () => setLook(look, crop, rot);
+    mainLook();
 
     // The very frames stepArgs' ffmpeg chain picks (render/frames.mjs, checked against ffmpeg).
     const pts = await frameTimes(new EncodedPacketSink(track), first, st.start!, st.end!);
@@ -529,6 +587,7 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
   }
   // The server pads the video to its full length with the last frame.
   while (n < frameCount) await finish();
+  await Promise.all(pips.map((p) => p.close()));
   picture.close();
   // The sound, once every file is in (the picture is already encoded).
   await mixSound();
@@ -552,6 +611,77 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
   // Whole-file rate (picture, sound and container).
   const encoder = `${setting.label} ${mbps.toFixed(1)}mbps-file ${BUILD}`;
   return { video: new Blob([file], { type: "video/mp4" }), demo, encoder };
+}
+
+/** A photo or video on top, ready to draw: its frames, texture, crop and look; frameAt(n) puts output frame n's
+ *  picture in its texture and returns the file time for its zoom keyframes (null: nothing to show yet). */
+type ReadyPip = { pip: SpecPip; frames: { from: number; to: number }; tex: WebGLTexture; crop: [number, number, number, number]; rot: number; look: Required<Omit<Look, "keys">> & { keys?: Look["keys"] }; frameAt: (n: number) => Promise<number | null>; close: () => Promise<void> };
+
+async function preparePips(spec: Spec, where: ReturnType<typeof layout>, held: Held, blobOf: (url: string) => Promise<Blob>, texture: () => WebGLTexture, gl: WebGL2RenderingContext, pipUrl: Map<number, string>): Promise<ReadyPip[]> {
+  const out: ReadyPip[] = [];
+  for (const [k, pip] of (spec.pips ?? []).entries()) {
+    const frames = pipFrames(spec, where, pip);
+    if (frames.to <= frames.from) continue;
+    const look = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, zoom: 0, panX: 0, panY: 0, flip: false, ...(pip.look ?? {}) };
+    const [cl, ct, cr, cb] = pip.crop;
+    const crop: [number, number, number, number] = [cl, ct, 1 - cl - cr, 1 - ct - cb];
+    const tex = texture();
+    if (pip.kind === "image") {
+      const img = await createImageBitmap(await blobOf(pip.url), { premultiplyAlpha: "none" }).catch(() => { throw new SourceError("image"); });
+      held.bitmaps.push(img);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      // Its zoom keyframes run on its own clock, as in the preview (Codex 2026-11-29: they were frozen at 0).
+      out.push({ pip, frames, tex, crop, rot: 0, look, frameAt: async (n) => pipTime(spec, frames, pip, n), close: async () => undefined });
+      continue;
+    }
+    // The original when this browser can decode it (sharpest), else its light copy (an iPhone HEVC file in Chrome).
+    // An HDR original also uses the light copy when there is one: that copy is tone-mapped to standard range, as the
+    // preview shows it; the original would come out washed out (Codex 2026-11-29).
+    let track: InputVideoTrack | null = null;
+    let first = 0;
+    for (const url of [pip.url, pip.fallback]) {
+      if (!url) continue;
+      const input = new Input({ source: new BlobSource(await blobOf(url)), formats: ALL_FORMATS });
+      held.inputs.push(input);
+      const t = await input.getPrimaryVideoTrack().catch(() => null);
+      if (!t || !(await t.canDecode().catch(() => false))) continue;
+      if (url === pip.url && pip.fallback && (await t.hasHighDynamicRange().catch(() => false))) continue;
+      track = t; first = await mediaOrigin(input); pipUrl.set(k, url); break;
+    }
+    if (!track) throw new SourceError("decode");
+    const times = Array.from({ length: frames.to - frames.from }, (_, i) => first + Math.max(0, pipTime(spec, frames, pip, frames.from + i)));
+    const samples = new VideoSampleSink(track).samplesAtTimestamps(times)[Symbol.asyncIterator]();
+    let next = frames.from, shown = false;
+    out.push({
+      pip, frames, tex, crop, rot: ((track.rotation % 360) + 360) % 360, look,
+      frameAt: async (n) => {
+        // One sample per output frame, in order; a missing one keeps the last picture.
+        while (next <= n) {
+          const r = await samples.next();
+          next++;
+          if (r.done) break;
+          const sample = r.value;
+          if (!sample) continue;
+          if (next - 1 === n) {
+            const frame = sample.toVideoFrame();
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+            frame.close();
+            shown = true;
+          }
+          sample.close();
+        }
+        return shown ? pipTime(spec, frames, pip, n) : null;
+      },
+      close: async () => { await samples.return?.(); },
+    });
+  }
+  return out;
 }
 
 /** The demo part of the finished video (from its key frame at `at`), picture only, packets copied as they are. */

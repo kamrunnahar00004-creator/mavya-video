@@ -1,6 +1,6 @@
 import { speedOf } from "@/lib/adjust";
 import { runTexts } from "@/lib/client";
-import { demoClips, pieceSpans, remapTexts, removeDemoClip, storeParts, timeline } from "@/lib/edit";
+import { demoClips, pieceSpans, remapLayers, remapTexts, removeDemoClip, storeParts, timeline } from "@/lib/edit";
 import { shiftSounds } from "@/lib/sound";
 import type { DemoClip, Part, Reference, Run } from "@/lib/types";
 
@@ -36,8 +36,10 @@ export function partsChange(r: Run, source: Reference | null, clipId: string, pa
     nextTexts = nextTexts.map((t) => (later.has(t.id) ? { ...t, start: Math.round((t.start + overflow) * 1000) / 1000, end: Math.round((t.end + overflow) * 1000) / 1000 } : t));
   }
   const stored = storeParts(parts);
-  if (clipId === "hook") return { hook: { ...r.hook, ...stored }, demo: keep ? { ...r.demo, clips: demoClips(r).map(fix) } : r.demo, texts: nextTexts };
-  return { hook: r.hook, demo: { ...r.demo, clips: demoClips(r).map((c) => (c.id === clipId ? { ...c, ...stored } : fix(c))) }, texts: nextTexts };
+  // Its photos and videos on top follow the same frames, like its texts.
+  const layers = remapLayers(clipId === "hook" ? r.hook.layers : demoClips(r).find((c) => c.id === clipId)?.layers, { parts: seg.parts, speed }, { parts, speed });
+  if (clipId === "hook") return { hook: { ...r.hook, ...stored, layers }, demo: keep ? { ...r.demo, clips: demoClips(r).map(fix) } : r.demo, texts: nextTexts };
+  return { hook: r.hook, demo: { ...r.demo, clips: demoClips(r).map((c) => (c.id === clipId ? { ...c, ...stored, layers } : fix(c))) }, texts: nextTexts };
 }
 
 /**

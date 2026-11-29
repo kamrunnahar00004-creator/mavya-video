@@ -69,7 +69,8 @@ export function ExportButton({ run, beforeExport, ready, onToast, onDone }: { ru
   // Clips still being prepared (their working copies, previews.ts): Export waits, spinning with an estimate, and can
   // be clicked only once every clip of the video is ready (founder 2026-11-11). `clear` is the clip list last found
   // ready. A failed check never lets Export through: it keeps checking, more slowly (Codex 2026-11-11).
-  const uploads=exportUploads(timeline(run,null).filter(s=>s.src)).join(",");
+  // Videos on top too: their light copy is what an HDR one exports from (browser-export.ts preparePips).
+  const uploads=exportUploads(timeline(run,null).filter(s=>s.src).flatMap(s=>[s,...s.layers.filter(l=>l.kind==="video").map(l=>({id:l.id,src:`/api/media/${l.mediaId}`}))])).join(",");
   const [clear,setClear]=useState<string|null>(null);
   const [prep,setPrep]=useState<{key:string;seconds:number;at:number}|null>(null);
   const [recheck,setRecheck]=useState(0);
@@ -164,6 +165,8 @@ export function ExportButton({ run, beforeExport, ready, onToast, onDone }: { ru
         if(alive.current&&!lifetime.current?.signal.aborted){setProgress(null);onToast(said??"Couldn't export in this browser. Check your connection and try again.");}
         return;
       }
+      // Photos and videos on top are drawn by the browser export only (founder 2026-11-29): say so before any upload.
+      if(segments.some(s=>s.layers.length))throw Error("Videos with photos or videos on top export in Chrome, Edge or Firefox for now. Open this video there to export it.");
       const manifest:{id:string;mediaId:string;x:number;y:number}[]=new Array(layers.length);
       // Draw one at a time (no 200 simultaneous full-resolution canvases); upload up to 4 at once meanwhile.
       const uploading=new Set<Promise<void>>();

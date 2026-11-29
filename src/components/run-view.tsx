@@ -18,13 +18,14 @@ import { reconcileGeneration } from "@/lib/generation-edit";
 import { soundPieces } from "@/lib/sound";
 import { deleteSelection, insertClipsChange, partsChange } from "@/lib/edit-ops";
 
-import { type Seg, clipGroup, clipSrc, exampleShots, containTexts, demoClips, moveClipPiece, removeDemoClip, roomForHook, videoLength, remapTexts, retimeTexts, runSteps, shotList, snapTexts, timeline } from "@/lib/edit";
+import { type Seg, clipGroup, clipSrc, exampleShots, containTexts, demoClips, moveClipPiece, removeDemoClip, roomForHook, videoLength, remapLayers, remapTexts, retimeTexts, runSteps, shotList, snapTexts, timeline } from "@/lib/edit";
 
 import { loadFiles } from "@/lib/files-client";
 import { AVATAR_TONES, STALE_RUN_EVENT, abandonCopy, adoptGeneratedVersion, generationFollows, refusedByGeneration, setEditVersion, takeRefusedSections, unsavedSections, TEXT_Y, clipFromAsset, clipFromFile, saveStateOf, saveErrorOf, subscribeSaves, flushRunSaves, waitRunSaves, patchRun, remixHook, round1, runTexts, uid, uploadFile } from "@/lib/client";
 import { STALE_MESSAGE } from "@/lib/edit-version";
 import { pageLoad, startCreate } from "@/lib/pending-runs";
 import { fmtTime, type DemoClip, type Frame, type Part, type Reference, type Run, type TextLayer, type TextPos } from "@/lib/types";
+import { type ClipLayer, MAX_LAYERS } from "@/lib/layers";
 import { AvatarPlaceholder } from "@/components/frames";
 import { ExportButton } from "@/components/export-button";
 import { pollDelay, waitForPoll } from "@/lib/polling";
@@ -390,7 +391,9 @@ export function RunView() {
         const before = speedOf(seg.adjust);
         const after = speedOf(adjust);
         const texts = before === after ? runTexts(r) : remapTexts(runTexts(r), seg.offset, { parts: seg.parts, speed: before }, { parts: seg.parts, speed: after });
-        const next = clipId === "hook" ? { ...r, hook: { ...r.hook, adjust } } : { ...r, demo: { ...r.demo, clips: demoClips(r).map((c) => (c.id === clipId ? { ...c, adjust } : c)) } };
+        // Photos and videos on top follow the same frames at the new speed, like the texts.
+        const moveLayers = (own?: ClipLayer[]) => (before === after ? own : remapLayers(own, { parts: seg.parts, speed: before }, { parts: seg.parts, speed: after }));
+        const next = clipId === "hook" ? { ...r, hook: { ...r.hook, adjust, layers: moveLayers(r.hook.layers) } } : { ...r, demo: { ...r.demo, clips: demoClips(r).map((c) => (c.id === clipId ? { ...c, adjust, layers: moveLayers(c.layers) } : c)) } };
         return { ...next, texts: containTexts(texts, timeline(next, null)) };
       });
       if (adjustTimer.current) clearTimeout(adjustTimer.current);
@@ -412,6 +415,33 @@ export function RunView() {
         const next = clipId === "hook"
           ? { ...r, hook: { ...r.hook, parts: set(r.hook.parts) } }
           : { ...r, demo: { ...r.demo, clips: demoClips(r).map((c) => (c.id === clipId ? { ...c, parts: set(c.parts) } : c)) } };
+        runRef.current = next;
+        return next;
+      });
+      if (adjustTimer.current) clearTimeout(adjustTimer.current);
+      adjustTimer.current = setTimeout(() => {
+        adjustTimer.current = null;
+        const cur = runRef.current;
+        if (cur) void patchRun(id, { hook: cur.hook, demo: cur.demo, texts: runTexts(cur), project: null });
+      }, 250);
+    },
+    [id]
+  );
+
+  /** A clip's photos and videos on top changed (src/lib/layers.ts): applied live, saved shortly after (drags are many). */
+  const liveLayers = useCallback(
+    (clipId: string, layers: ClipLayer[] | ((current: ClipLayer[]) => ClipLayer[])) => {
+      setRun((r) => {
+        if (!r) return r;
+        // A function: applied to the run's latest list (an upload that finishes later, maybe after the clip's editor
+        // was closed and opened again; Codex 2026-11-29).
+        const current = (clipId === "hook" ? r.hook.layers : demoClips(r).find((c) => c.id === clipId)?.layers) ?? [];
+        const list = typeof layers === "function" ? layers(current) : layers;
+        if (list === current) return r;
+        const own = list.length ? list : undefined;
+        const next = clipId === "hook"
+          ? { ...r, hook: { ...r.hook, layers: own } }
+          : { ...r, demo: { ...r.demo, clips: demoClips(r).map((c) => (c.id === clipId ? { ...c, layers: own } : c)) } };
         runRef.current = next;
         return next;
       });
@@ -687,6 +717,8 @@ export function RunView() {
       onParts={(parts) => setParts(seg.id, parts)}
       onAdjust={(a) => liveAdjust(seg.id, a)}
       onPieceAdjust={(partId, a) => livePieceAdjust(seg.id, partId, a)}
+      onLayers={(layers) => liveLayers(seg.id, layers)}
+      onAddLayer={(l) => liveLayers(seg.id, (cur) => (cur.length >= MAX_LAYERS ? cur : [...cur, l]))}
       onPatch={patchText}
       onAdd={addText}
       onRemove={removeText}
@@ -1167,6 +1199,8 @@ export function RunView() {
                 onAdd={addText}
                 onAdjust={(a) => liveAdjust("hook", a)}
                 onPieceAdjust={(partId, a) => livePieceAdjust("hook", partId, a)}
+                onLayers={(layers) => liveLayers("hook", layers)}
+                onAddLayer={(l) => liveLayers("hook", (cur) => (cur.length >= MAX_LAYERS ? cur : [...cur, l]))}
                 onParts={(parts) => setParts("hook", parts)}
                 onApplyAll={applyTextToAll}
                 onRemove={removeText}
@@ -1850,7 +1884,9 @@ function useHookGeneration(runId: string, onGenerated: (updated: Run) => void, o
 
 /** Step 4: the hook clip, in the shared clip editor. Before generating, the video box shows the inputs and a Generate button.
  * The job itself lives on the page (`gen`), so this step can close as soon as Generate is clicked. */
-function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, onCheckLibrary, onReplace, onRegenerateText, onPatch, onAdd, onRemove, onParts, onPieceAdjust, onAdjust, onApplyAll }: {
+function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, onCheckLibrary, onReplace, onRegenerateText, onPatch, onAdd, onRemove, onParts, onPieceAdjust, onAdjust, onApplyAll, onLayers, onAddLayer }: {
+  onLayers: (layers: ClipLayer[]) => void;
+  onAddLayer: (layer: ClipLayer) => void;
   /** A hook video of their own goes in as the hook (no generation). */
   onUploadHook: (f: File) => Promise<void>;
   /** My files, on its Generated tab: reuse a hook made before. */
@@ -1918,6 +1954,8 @@ function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, 
       onParts={onParts}
       onAdjust={onAdjust}
       onPieceAdjust={onPieceAdjust}
+      onLayers={onLayers}
+      onAddLayer={onAddLayer}
       onPatch={onPatch}
       onAdd={onAdd}
       onRemove={onRemove}

@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { memo, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 
-import { ArrowLeftRight, Check, ClipboardPaste, Copy, Diamond, Film, FolderOpen, ListOrdered, Loader2, Magnet, Monitor, Music, Pause, Play, Plus, Redo2, Scissors, SlidersHorizontal, Smartphone, Undo2, Volume1, Volume2, VolumeX, Trash2, Type, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, Check, ClipboardPaste, Copy, Diamond, Film, FolderOpen, ImagePlus, ListOrdered, Loader2, Magnet, Monitor, Music, Pause, Play, Plus, Redo2, Scissors, SlidersHorizontal, Smartphone, Undo2, Volume1, Volume2, VolumeX, Trash2, Type, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
 import { frameAt } from "@/lib/filmstrip";
 import { waveform } from "@/lib/waveform";
 
@@ -26,6 +26,8 @@ import { fmtTime, type DemoClip, type Part, type Reference, type SoundPiece, typ
 
 
 import { SegmentVideos, SyncedAudio, TextOverlay, WarmthFilter, claimPlayback, soundAt, usePlaybackClaims } from "@/components/run-preview";
+import { AddLayerButton, ClipLayers, LayerBox, LayerTools, SnapGuides } from "@/components/clip-layers";
+import { type ClipLayer, MAX_LAYERS, cutLayer, layerFileAt, placePreset, retimeLayer } from "@/lib/layers";
 
 
 
@@ -42,7 +44,11 @@ function magnet(points: number[], tol: number) {
 const optionBtn = (on: boolean) =>
   `flex items-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-[14px] font-semibold ${on ? "border-accent bg-accent-tint text-accent" : "border-line-strong bg-panel text-text hover:border-accent hover:text-accent"}`;
 
-export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTextPlaceholder = "Text", onRegenerateFirst, onParts, onSplit, onAdjust, onPieceAdjust, onPatch, onAdd, onRemove, onApplyAll }: {
+export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTextPlaceholder = "Text", onRegenerateFirst, onParts, onSplit, onAdjust, onPieceAdjust, onPatch, onAdd, onRemove, onApplyAll, onLayers, onAddLayer }: {
+  /** The clip's photos and videos on top changed ("Add photos/videos", src/lib/layers.ts). Absent: no button. */
+  onLayers?: (layers: ClipLayer[]) => void;
+  /** A new one added (Upload or My files): appended to the run's latest list, even if this editor closed meanwhile. */
+  onAddLayer?: (layer: ClipLayer) => void;
   /** Cut makes a new clip from the rest (unused since 2026-11-03: Cut splits this clip into pieces again). */
   onSplit?: (file: number) => void;
   /** One piece's own settings (a Cut clip): everything but Speed. */
@@ -81,7 +87,14 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   const spans = pieceSpans(seg);
   const [draft, setDraft] = useState<{ i: number; a: number; b: number } | null>(null); // a piece being trimmed, until the handle is let go
   const [pick, setPick] = useState<string | null>(null); // the selected piece
+  // The selected photo or video on top: its box gets handles, the settings and Cut are its own.
+  const [layerSel, setLayerSel] = useState<string | null>(null);
+  const [cropping, setCropping] = useState(false);
+  const [guides, setGuides] = useState<{ v: number | null; h: number | null }>({ v: null, h: null });
   const [undo, setUndo] = useState<Part[][]>([]); // earlier pieces, newest last
+  // The photos and videos on top as they were before each of those changes (Undo puts them back exactly; Codex
+  // 2026-11-29: remapping them back after a front trim left a video's footage out of step).
+  const [undoLayers, setUndoLayers] = useState<ClipLayer[][]>([]);
   const [prevSpeed, setPrevSpeed] = useState(speed);
   if (prevSpeed !== speed) {
     setPrevSpeed(speed);
@@ -118,6 +131,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
     // Another editor or a replacement file invalidates this editor's local Cut history.
     setHistoryKey(partsKey);
     setUndo([]);
+    setUndoLayers([]);
     setPick(null);
     setDraft(null);
     setPlaying(false);
@@ -193,6 +207,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   const change = (next: Part[]) => {
     setHistoryKey(historyKeyFor(next));
     setUndo((u) => [...u.slice(-49), seg.parts]);
+    setUndoLayers((u) => [...u.slice(-49), seg.layers]);
     onParts(next);
   };
   const removePiece = () => {
@@ -218,6 +233,37 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
     delete own.speed;
     onPieceAdjust(seg.parts[target].id, own);
   };
+  // Photos and videos on top: their times are this clip's own (0 = its start).
+  const layers = seg.layers;
+  const layer = layers.find((l) => l.id === layerSel) ?? null;
+  // Every change starts from the latest list (Codex 2026-11-29: an upload finishing after a drag put the dragged one
+  // back where it was, from the list of when the upload started).
+  const layersRef = useRef(layers);
+  useEffect(() => { layersRef.current = layers; });
+  const setLayers = (next: ClipLayer[]) => { layersRef.current = next; onLayers?.(next); };
+  const patchLayer = (l: ClipLayer) => setLayers(layersRef.current.map((x) => (x.id === l.id ? l : x)));
+  const deleteLayer = (lid: string) => {
+    setLayers(layersRef.current.filter((x) => x.id !== lid));
+    if (layerSel === lid) { setLayerSel(null); setCropping(false); }
+  };
+  const selectLayer = (lid: string | null) => {
+    if (lid !== layerSel) setCropping(false);
+    setLayerSel(lid);
+    if (lid) setPick(null);
+  };
+  // A new one over the whole clip covers it as it is when the upload lands (stored longer; fitLayers cuts it to the
+  // clip), so a clip made longer meanwhile is still covered (Codex 2026-11-29).
+  const addLayer = (l: ClipLayer) => {
+    const whole = l.at <= 0.001 && l.end >= len - 0.001;
+    const own = whole ? { ...l, end: l.kind === "video" && l.seconds ? l.seconds : 600 } : l;
+    if (onAddLayer) onAddLayer(own);
+    else if (layersRef.current.length < MAX_LAYERS) setLayers([...layersRef.current, own]);
+    selectLayer(l.id);
+  };
+  // The selected layer's own file time at the playhead (its zoom keyframes live there).
+  const layerT = layer ? layerFileAt(layer, Math.max(layer.at, Math.min(layer.end, t))) : 0;
+  // Cut makes one more: not past the most a clip can hold (Codex 2026-11-29: a 7th could not be saved).
+  const layerCut = layer && layers.length < MAX_LAYERS ? cutLayer(layer, t, uid()) : null;
   const look = videoStyle(shown, fileT);
   const motion = motionAt(shown, fileT);
   const zoomed = motion.zoom > 0;
@@ -256,7 +302,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
     <div className="@container space-y-3">
       <div className="grid grid-cols-1 items-start gap-4 @min-[600px]:grid-cols-[300px_minmax(0,1fr)]">
         <div className="w-full max-w-[300px] space-y-2">
-          <div className="relative aspect-[9/16] w-full overflow-hidden rounded-2xl border border-line bg-raised [container-type:size]">
+          <div data-layer-frame className="relative aspect-[9/16] w-full overflow-hidden rounded-2xl border border-line bg-raised [container-type:size]">
             {cover ??
               (live && seg.src ? (
                 <div
@@ -264,7 +310,10 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                   tabIndex={0}
                   onPointerDown={panStart}
                   onClick={() => {
-                    if (!panned.current) setFull(true);
+                    if (panned.current) return;
+                    // A click beside the selected photo or video lets go of it; otherwise it plays full screen.
+                    if (layerSel) return selectLayer(null);
+                    setFull(true);
                   }}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setFull(true); } }}
                   aria-label="Play full screen"
@@ -273,6 +322,18 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                 >
                   <WarmthFilter adjust={shown} />
                   <MediaVideo ref={vref} key={`${seg.src}|${version ?? ""}`} src={seg.id === "hook" ? seg.src : previewOf(seg.src)} muted={!playing} playsInline onLoadedMetadata={() => seek(0)} className="absolute inset-0 h-full w-full object-cover" style={look} />
+                  {/* Photos and videos on top, under the texts (captions always stay readable). */}
+                  {layers.map((l) => (
+                    <LayerBox key={l.id} layer={l} rel={t} playing={playing} edit={onLayers ? {
+                      selected: l.id === layerSel,
+                      cropping: cropping && l.id === layerSel,
+                      onSelect: () => { setPlaying(false); selectLayer(l.id); },
+                      onChange: patchLayer,
+                      onGuides: setGuides,
+                      onDelete: () => deleteLayer(l.id),
+                    } : undefined} />
+                  ))}
+                  <SnapGuides guides={guides} />
                   {/* One caption at a time at a boundary (end is exclusive), except the clip's very end shows its last caption. */}
                   {local.filter((x) => x.text.trim() && (showsAt(x, t) || (x.end >= len - 0.001 && t >= len - 0.001 && t >= x.start - 0.001))).map((x) => <TextOverlay key={x.id} x={x} onPatch={onPatch} />)}
                 </div>
@@ -291,7 +352,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
               speed={speed}
               pieces={seg.parts.map((x, i) => ({ id: x.id, at: spans[i].at, len: spans[i].len, start: x.start, end: x.end }))}
               selected={picked}
-              onSelect={setPick}
+              onSelect={(pid) => { setPick(pid); selectLayer(null); }}
               draft={draft}
               onTrim={(i, v, edge) => {
                 setDraft({ i, a: v[0], b: v[1] });
@@ -314,9 +375,15 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                 setPlaying(false);
                 seek(rel);
               }}
-              canCut={canCut}
+              canCut={layer ? Boolean(layerCut) : canCut}
+              cutTitle={layer ? "Cut the photo or video in two here" : undefined}
               onCut={() => {
                 setPlaying(false);
+                // The selected photo or video is cut, not the clip (like CapCut: Cut works on what is selected).
+                if (layer) {
+                  if (layerCut) setLayers(layersRef.current.flatMap((x) => (x.id === layer.id ? layerCut : [x])));
+                  return;
+                }
                 const f = Math.round(fileT * 1000) / 1000;
                 if (onSplit) return onSplit(f);
                 // Two pieces side by side in this clip; nothing is removed or moved. The new piece starts with the
@@ -326,6 +393,14 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                 change([...seg.parts.slice(0, here.i), { ...herePart, end: f }, second, ...seg.parts.slice(here.i + 1)]);
                 setPick(null);
               }}
+              layers={layers}
+              selectedLayer={layerSel}
+              onSelectLayer={(lid) => { setPlaying(false); selectLayer(lid); }}
+              onLayerTiming={(lid, patch) => {
+                const l = layersRef.current.find((x) => x.id === lid);
+                if (l) patchLayer(retimeLayer(l, patch, len));
+              }}
+              onDeleteLayer={deleteLayer}
               texts={local}
               onTiming={(tid, patch) =>
                 // No 0.1s rounding here: a snapped edge must land exactly on the clip's start / end.
@@ -343,9 +418,21 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
               onUndo={() => {
                 const last = undo[undo.length - 1];
                 if (!last) return;
+                const lastLayers = undoLayers[undoLayers.length - 1];
                 setHistoryKey(historyKeyFor(last));
                 setUndo((u) => u.slice(0, -1));
+                setUndoLayers((u) => u.slice(0, -1));
                 onParts(last);
+                // Ones added since (a change keeps the ids it had) stay, wherever their upload finished (Codex 2026-11-29).
+                if (lastLayers && onLayers) {
+                  const now = layersRef.current;
+                  const since = now.filter((x) => !lastLayers.some((y) => y.id === x.id));
+                  // Over the most a clip holds: the ones the change had removed come back only as far as there is room,
+                  // never at the cost of one added since (Codex 2026-11-29).
+                  let back = lastLayers;
+                  for (let k = back.length - 1; k >= 0 && back.length + since.length > MAX_LAYERS; k--) if (!now.some((x) => x.id === back[k].id)) back = back.filter((_, j) => j !== k);
+                  setLayers([...back, ...since]);
+                }
                 setDraft(null);
                 setPick(null);
                 setPlaying(false);
@@ -356,22 +443,50 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
         </div>
 
         <div className="flex min-w-0 flex-col gap-3">
-          <AdvancedSettings
-            key={seg.parts[target]?.id}
-            value={adj}
-            disabled={!live}
-            onChange={setAdj}
-            motion={motionAt(adj, fileT)}
-            keyOn={keyAt(adj, fileT) >= 0}
-            onMotion={(patch) => {
-              setPlaying(false);
-              setAdj(setMotion(adj, fileT, patch));
-            }}
-            onKey={() => {
-              setPlaying(false);
-              setAdj(toggleKey(adj, fileT));
-            }}
-          />
+          {layer && (
+            <LayerTools
+              layer={layer}
+              cropping={cropping}
+              onPreset={(p) => patchLayer(placePreset(layer, p))}
+              onCrop={() => setCropping((c) => !c)}
+              onDelete={() => deleteLayer(layer.id)}
+              onDone={() => selectLayer(null)}
+            />
+          )}
+          {/* The settings button: the clip's own, or the selected photo's or video's (same settings, no Speed). */}
+          {layer ? (
+            <AdvancedSettings
+              key={`layer:${layer.id}`}
+              defaultOpen
+              hide={layer.kind === "image" ? ["speed", "volume"] : ["speed"]}
+              value={layer.adjust}
+              disabled={!live}
+              onChange={(a) => { const own = { ...a }; delete own.speed; patchLayer({ ...layer, adjust: own }); }}
+              motion={motionAt(layer.adjust, layerT)}
+              keyOn={keyAt(layer.adjust, layerT) >= 0}
+              onMotion={(patch) => { setPlaying(false); const a = setMotion(layer.adjust, layerT, patch); delete (a as Partial<Adjust>).speed; patchLayer({ ...layer, adjust: a }); }}
+              onKey={() => { setPlaying(false); const a = toggleKey(layer.adjust, layerT); delete (a as Partial<Adjust>).speed; patchLayer({ ...layer, adjust: a }); }}
+              beside={onLayers && live ? <AddLayerButton count={layers.length} clipLen={len} onAdd={addLayer} /> : undefined}
+            />
+          ) : (
+            <AdvancedSettings
+              key={seg.parts[target]?.id}
+              value={adj}
+              disabled={!live}
+              onChange={setAdj}
+              motion={motionAt(adj, fileT)}
+              keyOn={keyAt(adj, fileT) >= 0}
+              onMotion={(patch) => {
+                setPlaying(false);
+                setAdj(setMotion(adj, fileT, patch));
+              }}
+              onKey={() => {
+                setPlaying(false);
+                setAdj(toggleKey(adj, fileT));
+              }}
+              beside={onLayers && live ? <AddLayerButton count={layers.length} clipLen={len} onAdd={addLayer} /> : undefined}
+            />
+          )}
           {side}
         </div>
       </div>
@@ -394,6 +509,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
           <div className="fade-in relative aspect-[9/16] h-[min(86vh,900px)] overflow-hidden rounded-2xl bg-black shadow-[0_24px_64px_rgba(0,0,0,0.35)] [container-type:size]" onClick={(e) => e.stopPropagation()}>
             <WarmthFilter adjust={fullShown} />
             <TrimmedVideo src={seg.id === "hook" ? seg.src : previewOf(seg.src)} parts={seg.parts} rate={speed} adjust={fullShown} onTime={setFullT} />
+            <ClipLayers layers={layers} rel={fullT} playing />
             {local.filter((x) => x.text.trim() && showsAt(x, fullT)).map((x) => <TextOverlay key={x.id} x={x} onPatch={onPatch} />)}
           </div>
           <button type="button" aria-label="Close" onClick={() => setFull(false)} className="absolute right-6 top-6 rounded-none bg-white/90 p-2 text-ink hover:bg-white">
@@ -672,7 +788,10 @@ function WholeMedia({ playback, segs, texts, playing, onTextMove, onTextPick, cl
   return (
     <div className={`relative aspect-[9/16] overflow-hidden rounded-2xl border border-line bg-[#1c2633] [container-type:size] ${cls}`} style={style}>
       {!hit ? null : seg.src ? (
-        <SegmentVideos segs={segs} seg={seg} at={at} piece={piece} playing={playing} />
+        <>
+          <SegmentVideos segs={segs} seg={seg} at={at} piece={piece} playing={playing} />
+          <ClipLayers layers={seg.layers} rel={time - seg.offset} playing={playing} />
+        </>
       ) : (
         <div className="absolute inset-0 flex items-center justify-center text-[12px] font-semibold text-white/40">{seg.id === "hook" ? "Your hook" : "Your demo"}</div>
       )}
@@ -2658,8 +2777,12 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
 }
 
 /** Step 3 Advanced settings: brightness, contrast, saturation, warmth and zoom of the hook clip. */
-function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, onKey, playback, defaultOpen = false }: {
+function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, onKey, playback, defaultOpen = false, hide = [], beside }: {
   playback?: { clock: PlaybackClock; seg: Seg; change: (a: Partial<Adjust>) => void };
+  /** Rows not shown (a photo or video on top has no Speed; a photo has no Volume). */
+  hide?: AdjustRow["key"][];
+  /** Shown right of the settings button ("Add photos/videos"). */
+  beside?: React.ReactNode;
   value?: Partial<Adjust>;
   disabled: boolean;
   onChange: (a: Partial<Adjust>) => void;
@@ -2675,6 +2798,7 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
   const v = fullAdjust(value);
   return (
     <div className="space-y-2">
+      <div className="flex flex-wrap items-start gap-2">
       {/* Icon only; the name shows on hover. Accent when open or when something is changed. */}
       <button
         type="button"
@@ -2686,6 +2810,8 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
       >
         <SlidersHorizontal className="h-[18px] w-[18px]" />
       </button>
+      {beside}
+      </div>
       {open && (
         <div className={`space-y-3 rounded-2xl border border-line bg-panel px-4 pb-4 pt-3 ${disabled ? "pointer-events-none opacity-50" : ""}`}>
           <div className="flex items-center justify-between">
@@ -2701,7 +2827,7 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
               <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-[left] ${v.flip ? "left-[18px]" : "left-0.5"}`} />
             </button>
           </div>
-          {ADJUST_ROWS.map(r => r.key === "zoom" && playback
+          {ADJUST_ROWS.filter((r) => !hide.includes(r.key)).map(r => r.key === "zoom" && playback
             ? <ClockedMotionRow key={r.key} row={r} value={value} playback={playback} />
             : <AdjustmentControl key={r.key} r={r} v={v} motion={motion} keyOn={keyOn} onMotion={onMotion} onChange={onChange} onKey={onKey} />)}
           {isAdjusted(value) && (
@@ -2868,7 +2994,7 @@ const clock = (sec: number) => `${Math.floor(sec / 60)}:${(sec % 60).toFixed(1).
  * Drag a text bar on a timeline `rect` that is `len` seconds wide: move it, or stretch / shrink it from either
  * end (like CapCut), with a magnet (12px) to `points`. `onStart` runs on the first real move (one undo step).
  */
-function dragTextBar(e: React.PointerEvent, rect: DOMRect, len: number, x: TextLayer, mode: "move" | "left" | "right", points: number[], onTiming: (id: string, p: { start?: number; end?: number }) => void, setGuide: (v: number | null) => void, onStart?: () => void, scale = len) {
+function dragTextBar(e: React.PointerEvent, rect: DOMRect, len: number, x: { id: string; start: number; end: number }, mode: "move" | "left" | "right", points: number[], onTiming: (id: string, p: { start?: number; end?: number }) => void, setGuide: (v: number | null) => void, onStart?: () => void, scale = len) {
   e.preventDefault();
   e.stopPropagation();
   const sx = e.clientX;
@@ -2919,8 +3045,16 @@ const pieceName = (name: string, i: number) => (/\d$/.test(name) ? `${name}.${i 
 
 /** Player bar under a clip: play/pause, time, ruler, the clip's pieces side by side (Cut splits the piece under
  *  the playhead; the selected piece has trim handles and can be deleted), text bars, keyframes, Undo. */
-function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, selected, onSelect, draft, onTrim, onTrimEnd, onDelete, onSeek, onCut, canCut, texts, onTiming, keys, onKeyMove, canUndo, onUndo }: {
+function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, selected, onSelect, draft, onTrim, onTrimEnd, onDelete, onSeek, onCut, canCut, cutTitle, texts, onTiming, keys, onKeyMove, canUndo, onUndo, layers = [], selectedLayer = null, onSelectLayer, onLayerTiming, onDeleteLayer }: {
   label: string;
+  /** Cut's hover text when it cuts something else than the clip (the selected photo or video). */
+  cutTitle?: string;
+  /** Photos and videos on top: one row each, under the texts. Times are this clip's own. */
+  layers?: ClipLayer[];
+  selectedLayer?: string | null;
+  onSelectLayer?: (id: string) => void;
+  onLayerTiming?: (id: string, p: { start?: number; end?: number }) => void;
+  onDeleteLayer?: (id: string) => void;
   playing: boolean;
   onPlay: () => void;
   t: number;
@@ -3037,7 +3171,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
             type="button"
             disabled={!canCut}
             onClick={onCut}
-            title="Cut the clip in two here"
+            title={cutTitle ?? "Cut the clip in two here"}
             className="flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-[12px] font-bold text-text hover:border-accent hover:text-accent disabled:border-transparent disabled:text-soft"
           >
             <Scissors className="h-3.5 w-3.5" />
@@ -3196,6 +3330,46 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                 </div>
               </div>
             ))}
+          </div>
+        )}
+        {layers.length > 0 && (
+          <div className="mt-1 space-y-1">
+            {layers.map((l) => {
+              const on = l.id === selectedLayer;
+              const bar = { id: l.id, start: l.at, end: l.end };
+              const drag = (e: React.PointerEvent, mode: "move" | "left" | "right") => {
+                const rect = area.current?.getBoundingClientRect();
+                if (!rect || !onLayerTiming) return;
+                onSelectLayer?.(l.id);
+                // Snaps to the clip's ends, the pieces, the playhead, the texts and the other layers.
+                dragTextBar(e, rect, len, bar, mode, [0, len, t, ...pieces.map((p) => p.at), ...texts.flatMap((o) => [o.start, o.end]), ...layers.filter((o) => o.id !== l.id).flatMap((o) => [o.at, o.end])], onLayerTiming, setGuide);
+              };
+              return (
+                <div key={l.id} className="relative h-6 overflow-hidden rounded-md bg-raised/70" onPointerDown={(e) => track(e, onSeek)}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-pressed={on}
+                    onPointerDown={(e) => { e.currentTarget.focus(); drag(e, "move"); }}
+                    onKeyDown={(e) => {
+                      if ((e.key === "Delete" || e.key === "Backspace") && onDeleteLayer) { e.preventDefault(); e.stopPropagation(); onDeleteLayer(l.id); }
+                    }}
+                    title="Click to select. Drag to move. Drag the ends to make it longer or shorter."
+                    className={`group absolute inset-y-0 flex cursor-grab touch-none items-center gap-1 overflow-hidden rounded-md bg-[#efe9fe] px-3.5 text-[10.5px] font-semibold text-[#6d28d9] outline-none active:cursor-grabbing ${on ? "ring-2 ring-inset ring-[#6d28d9]" : ""}`}
+                    style={{ left: pct(Math.min(l.at, len)), width: pct(Math.max(0, Math.min(l.end, len) - Math.min(l.at, len))) }}
+                  >
+                    <ImagePlus className="h-3 w-3 shrink-0" />
+                    <span className="truncate">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
+                    <span aria-label="Start" onPointerDown={(e) => drag(e, "left")} className="absolute inset-y-0 left-0 flex w-2.5 cursor-ew-resize touch-none items-center justify-center rounded-l-md bg-[#6d28d9]">
+                      <span className="h-2.5 w-px rounded-full bg-white" />
+                    </span>
+                    <span aria-label="End" onPointerDown={(e) => drag(e, "right")} className="absolute inset-y-0 right-0 flex w-2.5 cursor-ew-resize touch-none items-center justify-center rounded-r-md bg-[#6d28d9]">
+                      <span className="h-2.5 w-px rounded-full bg-white" />
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
         <div className="pointer-events-none absolute bottom-0 top-0 z-20 w-0.5 rounded bg-text" style={{ left: pct(t) }} />

@@ -8,6 +8,7 @@ const roundTime = (n: number) => Math.round(n * 1000) / 1000;
  */
 export const showsAt = (x: { start: number; end: number }, t: number) => t >= x.start - 0.001 && t < x.end - 0.001;
 import type { DemoClip, Part, Reference, Run, TextLayer } from "@/lib/types";
+import { type ClipLayer, MAX_LAYERS, fitLayers, splitLayers } from "@/lib/layers";
 
 /**
  * The finished video is one timeline: the hook, then the demo clips that have a video, in order.
@@ -34,6 +35,8 @@ export type Seg = {
   /** Timeline position and on-screen length. */
   offset: number;
   len: number;
+  /** Photos and videos over it, cut to its length (src/lib/layers.ts). */
+  layers: ClipLayer[];
 };
 
 /** Length of the whole video (the end of the last clip, gaps included). */
@@ -115,22 +118,23 @@ export const segLen = (s: { start: number; end: number; adjust?: Partial<Adjust>
 export function timeline(run: Run, source: Reference | null): Seg[] {
   const h = run.hook;
   const hookSrc = h.generated?.src ?? (h.clip?.mediaId ? `/api/media/${h.clip.mediaId}` : source?.mediaId ? `/api/media/${source.mediaId}` : null);
-  const segs: (Omit<Seg, "offset" | "len" | "parts"> & { parts?: Part[] })[] = h.removed ? [] : [
+  const segs: (Omit<Seg, "offset" | "len" | "parts" | "layers"> & { parts?: Part[]; own?: ClipLayer[] })[] = h.removed ? [] : [
     h.generated
-      ? { id: "hook", label: "Hook", src: hookSrc, seconds: h.generated.seconds, start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: partsOf({ start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: h.parts }), adjust: h.adjust, editable: true, gap: 0 }
+      ? { id: "hook", label: "Hook", src: hookSrc, seconds: h.generated.seconds, start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: partsOf({ start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: h.parts }), adjust: h.adjust, editable: true, gap: 0, own: h.layers }
       : { id: "hook", label: "Hook", src: hookSrc, seconds: h.end ?? 3, start: h.clip ? 0 : (h.start ?? 0), end: h.clip ? Math.max(0.5, (h.end ?? 3) - (h.start ?? 0)) : (h.end ?? 3), editable: false, gap: 0 },
   ];
   const clips = demoClips(run).filter((c) => clipSrc(c));
   clips.forEach((c, i) => {
     const seconds = c.seconds ?? 3;
-    segs.push({ id: c.id, label: clips.length > 1 ? `${i + 1}. ${c.label}` : c.label, src: clipSrc(c), seconds, start: c.start ?? 0, end: c.end ?? seconds, parts: partsOf({ start: c.start ?? 0, end: c.end ?? seconds, parts: c.parts }), adjust: c.adjust, editable: true, gap: Math.max(0, c.gap ?? 0) });
+    segs.push({ id: c.id, label: clips.length > 1 ? `${i + 1}. ${c.label}` : c.label, src: clipSrc(c), seconds, start: c.start ?? 0, end: c.end ?? seconds, parts: partsOf({ start: c.start ?? 0, end: c.end ?? seconds, parts: c.parts }), adjust: c.adjust, editable: true, gap: Math.max(0, c.gap ?? 0), own: c.layers });
   });
   let at = 0;
-  return segs.map((s) => {
+  return segs.map(({ own, ...s }) => {
     const parts = s.parts ?? [{ id: "p0", start: s.start, end: s.end }];
     const len = s.editable ? parts.reduce((t, p) => t + pieceLen(p, speedOf(s.adjust)), 0) : Math.max(0.5, s.end - s.start);
     at += s.gap;
-    const seg = { ...s, parts, offset: at, len };
+    // A hook not generated yet has nothing to lay a photo or video over.
+    const seg = { ...s, parts, offset: at, len, layers: s.editable ? fitLayers(own, len) : [] };
     at += len;
     return seg;
   });
@@ -234,6 +238,87 @@ export function retimeTexts(texts: TextLayer[], offset: number, from: Window, to
 }
 
 type Pieces = { parts: Part[]; speed: number };
+
+/**
+ * A clip's photos and videos on top after its pieces change (Cut, trim or delete a piece, Speed): they follow the same
+ * frames, like its texts (remapTexts on the clip's own clock); one only over deleted frames goes.
+ */
+export function remapLayers(layers: ClipLayer[] | undefined, from: Pieces, to: Pieces): ClipLayer[] | undefined {
+  if (!layers?.length) return layers;
+  const spans = pieceSpans({ parts: from.parts, editable: true, adjust: { speed: from.speed } });
+  const gone = from.parts.flatMap((p, i) => (to.parts.some((q) => q.id === p.id) ? [] : [[spans[i].at, spans[i].at + spans[i].len]]));
+  const keep = layers.filter((l) => !gone.some(([a, b]) => l.at >= a - 0.001 && l.end <= b + 0.001));
+  // The same frame's new clip time, exactly (no snapping to the clip's edges, unlike texts: a layer starting one
+  // frame in must stay one frame in; Codex 2026-11-29). A frame cut away lands where the next kept one starts.
+  const toSpans = pieceSpans({ parts: to.parts, editable: true, adjust: { speed: to.speed } });
+  const newLen = toSpans.length ? toSpans[toSpans.length - 1].at + toSpans[toSpans.length - 1].len : 0;
+  const oldLen = spans.length ? spans[spans.length - 1].at + spans[spans.length - 1].len : 0;
+  const map = (x: number): number => {
+    if (x >= oldLen - 1e-9) return x - oldLen + newLen;
+    let i = spans.findIndex((s) => x < s.at + s.len - 1e-9);
+    if (i < 0) i = spans.length - 1;
+    const p = from.parts[i];
+    const file = p.start + Math.max(0, x - spans[i].at) * from.speed;
+    const has = (q: Part) => file >= q.start - 1e-6 && file <= q.end + 1e-6;
+    let j = to.parts.findIndex((q) => q.id === p.id && has(q));
+    if (j < 0) j = to.parts.findIndex(has);
+    if (j >= 0) return toSpans[j].at + Math.max(0, Math.min(toSpans[j].len, (file - to.parts[j].start) / to.speed));
+    for (let n = i; n < from.parts.length; n++) {
+      const m = to.parts.findIndex((q) => q.id === from.parts[n].id);
+      if (m >= 0) return toSpans[m].at + (n === i && file > to.parts[m].end ? toSpans[m].len : 0);
+    }
+    return newLen;
+  };
+  const moved = keep.flatMap((l) => {
+    const start = roundTime(map(l.at)), end = roundTime(map(l.end));
+    return end - start >= 0.05 ? [{ id: l.id, start, end }] : [];
+  });
+  // Where new clip time `rel` was before (the same frame of the clip), or null when nothing maps back.
+  const oldAt = (rel: number): number | null => {
+    let j = toSpans.findIndex((x) => rel < x.at + x.len - 1e-9);
+    if (j < 0) j = toSpans.length - 1;
+    const q = to.parts[j];
+    if (!q) return null;
+    const file = q.start + (rel - toSpans[j].at) * to.speed;
+    const has = (p: Part) => file >= p.start - 0.001 && file <= p.end + 0.001;
+    let k = from.parts.findIndex((p) => p.id === q.id && has(p));
+    if (k < 0) k = from.parts.findIndex(has);
+    return k < 0 ? null : spans[k].at + (file - from.parts[k].start) / from.speed;
+  };
+  const out = moved.map((m) => {
+    const l = keep.find((x) => x.id === m.id)!;
+    // Its start was cut away (the clip trimmed from the front through it): it starts later in its own footage, so the
+    // frames left stay in step with the clip (Codex 2026-11-29).
+    const was = oldAt(m.start);
+    const skipped = was === null ? 0 : was - l.at;
+    return { ...l, at: m.start, end: m.end, ...(skipped > 0.001 ? { from: roundTime(l.from + skipped) } : {}) };
+  });
+  return out.length ? out : undefined;
+}
+
+/**
+ * Layers when the stretch [a, b) of a clip (its clip time) leaves as its own clip: what shows inside it goes with it
+ * (on the new clip's clock), what shows after it moves up by its length. A layer across an edge is split there.
+ */
+export function extractLayers(layers: ClipLayer[] | undefined, a: number, b: number, newId: (i: number) => string): { kept: ClipLayer[] | undefined; moved: ClipLayer[] | undefined } | null {
+  const len = b - a;
+  const kept: ClipLayer[] = [];
+  const moved: ClipLayer[] = [];
+  // Its own clock carries on (a video's frames, a photo's zoom keyframes).
+  const from = (l: ClipLayer, at: number) => roundTime(l.from + (at - l.at));
+  (layers ?? []).forEach((l, i) => {
+    let used = false;
+    const id = () => (used ? newId(i * 3 + kept.length + moved.length) : ((used = true), l.id));
+    // Split at both edges, photos too: each side keeps its own clock, so zoom keyframes stay on their moments.
+    // Any part of a frame or more is kept (Codex 2026-11-29: 40 ms past an edge is a visible frame).
+    if (l.at < a - 0.001) kept.push({ ...l, id: id(), end: roundTime(Math.min(l.end, a)) });
+    if (l.end > b + 0.001) { const at = Math.max(l.at, b); kept.push({ ...l, id: id(), at: roundTime(at - len), end: roundTime(l.end - len), from: from(l, at) }); }
+    if (l.at < b - 0.001 && l.end > a + 0.001) { const at = Math.max(l.at, a); moved.push({ ...l, id: id(), at: roundTime(at - a), end: roundTime(Math.min(l.end, b) - a), from: from(l, at) }); }
+  });
+  // More pieces than a clip can hold: refused, never silently dropped (Codex 2026-11-29).
+  if (kept.length > MAX_LAYERS || moved.length > MAX_LAYERS) return null;
+  return { kept: kept.length ? kept : undefined, moved: moved.length ? moved : undefined };
+}
 
 /**
  * Re-times texts after one clip (at timeline `offset`) changes its pieces or speed (Cut, trim or delete a
@@ -348,8 +433,11 @@ export function splitDemoClip(run: Run, clipId: string, file: number, newId: str
   const group = own.group ?? own.id;
   const rest: DemoClip = { ...own };
   delete rest.gap;
-  const next: DemoClip = { ...rest, id: newId, group, ...second };
-  return { demo: { ...run.demo, mode: "clips", clips: clips.flatMap((c) => (c.id === clipId ? [{ ...c, group, ...first }, next] : [c])) } };
+  // Photos and videos over it: what shows before the cut stays on the first half, the rest goes with the second.
+  const at = relAt(seg, cut) ?? seg.len;
+  const [mine, theirs] = splitLayers(seg.layers, at, (k) => `${newId}-${k}`.slice(0, 40));
+  const next: DemoClip = { ...rest, id: newId, group, ...second, layers: theirs };
+  return { demo: { ...run.demo, mode: "clips", clips: clips.flatMap((c) => (c.id === clipId ? [{ ...c, group, ...first, layers: mine }, next] : [c])) } };
 }
 
 /** The clips shown together with clip `id`: it and its neighbours cut from the same clip (one tile, one box). */
@@ -379,12 +467,17 @@ export function moveClipPiece(run: Run, texts: TextLayer[], segId: string, partI
   const extracted = seg.parts.length > 1;
   if (extracted) {
     const own = clips.find((c) => c.id === segId);
+    // Its photos and videos on top go with it; the ones after it move up (Codex 2026-11-29: they were left behind,
+    // past the shortened clip's end, and disappeared).
+    const span0 = pieceSpans(seg)[partIndex];
+    const split = extractLayers(seg.layers, span0.at, span0.at + span0.len, (k) => `${newId}-${k}`.slice(0, 40));
+    if (!split) return null;
     moved = own
-      ? { ...own, id: newId, label: `${own.label} (part)`, start: part.start, end: part.end, parts: undefined, gap: undefined, adjust: pieceAdjust(seg, partIndex) }
-      : { id: newId, label: "Hook (part)", src: seg.src ?? undefined, name: "Hook", seconds: seg.seconds, start: part.start, end: part.end, adjust: pieceAdjust(seg, partIndex) };
+      ? { ...own, id: newId, label: `${own.label} (part)`, start: part.start, end: part.end, parts: undefined, gap: undefined, adjust: pieceAdjust(seg, partIndex), layers: split.moved }
+      : { id: newId, label: "Hook (part)", src: seg.src ?? undefined, name: "Hook", seconds: seg.seconds, start: part.start, end: part.end, adjust: pieceAdjust(seg, partIndex), layers: split.moved };
     const rest = storeParts(seg.parts.filter((p) => p.id !== partId));
-    if (segId === "hook") hook = { ...hook, ...rest };
-    else kept = kept.map((c) => c.id === segId ? { ...c, ...rest } : c);
+    if (segId === "hook") hook = { ...hook, ...rest, layers: split.kept };
+    else kept = kept.map((c) => c.id === segId ? { ...c, ...rest, layers: split.kept } : c);
   } else {
     if (segId === "hook" || beforeId === segId) return null;
     moved = clips.find((c) => c.id === segId)!;

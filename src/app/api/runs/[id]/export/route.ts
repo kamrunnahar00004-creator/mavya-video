@@ -8,7 +8,8 @@ import { fullAdjust } from "@/lib/adjust";
 import { segSpeed, timeline, videoLength } from "@/lib/edit";
 import { cloud, getRun, libraryLink, mediaAccess, mediaLink, mediaUploadLink, newUpload } from "@/lib/server/store";
 import { currentUser, signInFirst } from "@/lib/server/who";
-import { exportSource, masterKey, masterReady, requestPreview } from "@/lib/server/previews";
+import { exportSource, masterKey, masterReady, previewKey, previewReady, requestPreview } from "@/lib/server/previews";
+import { boxPixels, cropOf } from "@/lib/layers";
 import { copyEta } from "@/lib/copy-eta";
 import { signedGet, signedPut } from "@/lib/server/r2";
 import { pieceEnd, soundPieces } from "@/lib/sound";
@@ -122,6 +123,27 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/e
     });
   }
 
+  // Photos and videos on top (src/lib/layers.ts): drawn by the browser export only (founder 2026-11-29). Each is the
+  // user's own file, at its full quality; a video also gets its light copy, for a browser that can't decode the original.
+  const pips = [];
+  for (const [i, s] of segs.entries()) {
+    for (const l of s.layers) {
+      if (!(await mediaAccess(l.mediaId, who))) return Response.json({ error: `A photo or video on "${s.label}" can't be found. Add it again.` }, { status: 400 });
+      const a = fullAdjust(l.adjust);
+      // A video always waits for its light copy (an HDR one exports from it, tone-mapped like the preview; Codex 2026-11-29:
+      // a check made a moment before it landed sent the HDR original).
+      if (l.kind === "video" && !(await previewReady(l.mediaId).catch(() => false))) return Response.json({ error: "Your clips are still being prepared. Try again in a minute." }, { status: 409 });
+      const fallback = l.kind === "video" ? await signedGet(previewKey(l.mediaId), LINK_SECONDS) : undefined;
+      pips.push({
+        seg: i, kind: l.kind, url: await mediaLink(l.mediaId, LINK_SECONDS), ...(fallback ? { fallback } : {}),
+        at: l.at, end: l.end, from: l.from, ...boxPixels(l, W, H), crop: cropOf(l),
+        volume: l.kind === "video" ? a.volume / 100 : 0,
+        look: { brightness: a.brightness, contrast: a.contrast, saturation: a.saturation, warmth: a.warmth, zoom: a.zoom, panX: a.panX, panY: a.panY, flip: a.flip, keys: a.keys },
+      });
+    }
+  }
+  if (pips.length && !mode) return Response.json({ error: "Videos with photos or videos on top export in Chrome, Edge or Firefox for now. Open this video there to export it." }, { status: 400 });
+
   // The export's own length (whole planned frames), so the picture and the sound end together (render.mjs planLength).
   const total = planLength({ fps: FPS, segments });
   const pieces = soundPieces(run, total);
@@ -134,7 +156,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/e
     if (url && url !== "wait") sounds.push({ url, at: p.at, dur: end - p.at, start: p.start, volume: p.volume / 100 });
   }
 
-  if (mode === "sources") return Response.json({ spec: { width: W, height: H, fps: FPS, total, segments, sounds, overlays: [] } }, { headers: { "Cache-Control": "no-store" } });
+  if (mode === "sources") return Response.json({ spec: { width: W, height: H, fps: FPS, total, segments, sounds, overlays: [], pips } }, { headers: { "Cache-Control": "no-store" } });
   const overlays=[];
   for(const t of texts){
     if(typeof t.x!=="number"||typeof t.y!=="number"||!Number.isFinite(t.x)||!Number.isFinite(t.y)||t.x<0||t.x>W||t.y<0||t.y>H)return Response.json({error:"Invalid text position."},{status:400});
@@ -178,7 +200,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/runs/[id]/ex
   const copies=params.get("copies");
   if(copies!==null){
     const ids=[...new Set(copies.split(",").filter(Boolean))];
-    if(ids.length>50||ids.some(x=>!/^[0-9a-f-]{36}\.[a-z0-9]{2,5}$/i.test(x)))return Response.json({error:"Not found"},{status:404});
+    // Clips plus their videos on top (up to 6 per clip).
+    if(ids.length>300||ids.some(x=>!/^[0-9a-f-]{36}\.[a-z0-9]{2,5}$/i.test(x)))return Response.json({error:"Not found"},{status:404});
     // Local development has no copies (the export reads the files themselves); only videos get one.
     if(!cloud())return Response.json({pending:0,seconds:0},{headers:{"Cache-Control":"no-store"}});
     const missing=(await Promise.all(ids.map(async x=>(await mediaAccess(x,who))?.mime.startsWith("video/")&&!(await masterReady(x))?x:null))).filter((x):x is string=>Boolean(x));

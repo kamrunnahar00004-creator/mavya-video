@@ -1,5 +1,6 @@
 import type { Adjust } from "@/lib/adjust";
 import type { FontKey, TextStyle } from "@/lib/studio-data";
+import type { ClipLayer } from "@/lib/layers";
 
 export type Platform = "tiktok" | "instagram" | "youtube" | "other";
 export type Role = "hook" | "body" | "cta";
@@ -286,7 +287,8 @@ export type Run = {
     parts?: Part[];
     /** Deleted in the editor: the video starts on the first demo clip (founder 2026-11-19: the editor edits anything).
      *  The hook itself stays (My files, Undo); a new or replaced hook brings it back. */
-    removed?: boolean;
+    removed?: boolean;    /** Photos and videos over the hook (src/lib/layers.ts). */
+    layers?: ClipLayer[];
   };
   demo: {
     /** Older runs: a single demo clip. Newer runs use clips. */
@@ -362,6 +364,8 @@ export type DemoClip = {
   parts?: Part[];
   /** Empty space (black) before this clip, seconds: only with the editor's magnet off. */
   gap?: number;
+  /** Photos and videos over this clip (src/lib/layers.ts). */
+  layers?: ClipLayer[];
 };
 
 /** One kept piece of a clip's file. Cut splits a clip into pieces that sit side by side on its bar. */
