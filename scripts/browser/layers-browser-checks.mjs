@@ -118,7 +118,7 @@ try {
   await ev(`(${`[...document.querySelectorAll('button')].find(b=>b.title==='Cut the photo or video in two here')`}).click()`);
   r = await until((x) => layersOf(x).length === 2, "Cut");
   const [a, b] = layersOf(r);
-  check(Math.abs(a.end - 1.5) < 0.15 && a.end === b.at && b.end === 3, `Cut: two pieces meeting at the playhead (${a.end} / ${b.at})`);
+  check(Math.abs(a.end - 1.5) < 0.15 && a.end === b.at && b.end >= 3, `Cut: two pieces meeting at the playhead (${a.end} / ${b.at})`);
   check(await ev(`document.querySelectorAll('[title^="Click to select. Drag to move. Drag the ends"]').length`) === 2, "each piece has its own row on the timeline");
 
   // 6. Delete the selected one with the Delete key, whatever has the focus.
@@ -136,7 +136,11 @@ try {
   r = await until((x) => layersOf(x).length === 2, "the uploaded video");
   const up = layersOf(r)[1] ?? {};
   check(up.kind === "video" && Math.abs((up.seconds ?? 0) - 3) < 0.1 && up.end === 3 && Math.abs(up.ratio - 16 / 9) < 0.01, `the uploaded video: its own length and shape (${JSON.stringify(up).slice(0, 200)})`);
-  check(await ev(`!!document.querySelector('input[aria-label="Volume"]') && !document.querySelector('input[aria-label="Speed"]')`), "a video's settings have Volume, never Speed");
+  check(await ev(`!!document.querySelector('input[aria-label="Volume"]') && !!document.querySelector('input[aria-label="Speed"]')`), "a video's settings have Volume and Speed, like a clip");
+  // 2x: the same frames in half the time.
+  await ev(`(()=>{const i=document.querySelector('input[aria-label="Speed value"]');const set=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;set.call(i,'2');i.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  r = await until((x) => layersOf(x)[1]?.adjust?.speed === 2, "its speed");
+  check(Math.abs(layersOf(r)[1].end - 1.5) < 0.01, `at 2x it covers half as long (${layersOf(r)[1]?.end})`);
   check(await ev(`[...document.querySelectorAll('video')].some(v=>v.src.includes(${JSON.stringify(up.mediaId)}))`), "it plays on the preview");
   check(errors.length === 0, `no page errors (${errors.join(" | ")})`);
 

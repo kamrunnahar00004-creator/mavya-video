@@ -415,7 +415,11 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
       if (!src) continue;
       const f = pipFrames(spec, where, pip);
       const at = Math.round((f.from / fps) * RATE), n = Math.round(((f.to - f.from) / fps) * RATE), a = Math.max(0, Math.round(pip.from * RATE));
-      for (let c = 0; c < 2; c++) for (let i = 0; i < n && at + i < total && a + i < src[c].length; i++) mix[c][at + i] += src[c][a + i] * pip.volume;
+      // At its speed: the stretch of its file it plays, fitted to its time on screen (render/sound.mjs, like the clips).
+      const b = Math.min(src[0].length, a + Math.round(n * (pip.speed ?? 1)));
+      if (b <= a) continue;
+      const part = (pip.speed ?? 1) === 1 ? src.map((c) => c.subarray(a, b)) : fillSound(src.map((c) => c.subarray(a, b)), Math.round((b - a) / (pip.speed ?? 1)));
+      for (let c = 0; c < 2; c++) for (let i = 0; i < n && i < part[c].length && at + i < total; i++) mix[c][at + i] += part[c][i] * pip.volume;
     }
   };
 

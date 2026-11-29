@@ -31,6 +31,9 @@ export type ClipLayer = {
   adjust?: Partial<Adjust>;
 };
 
+/** Its playback speed (founder 2026-11-29: every clip the same, Speed too); a photo's keyframe clock runs at 1. */
+export const layerSpeed = (l: Pick<ClipLayer, "kind" | "adjust">) => (l.kind === "video" ? Math.max(0.5, Math.min(2, l.adjust?.speed ?? 1)) : 1);
+
 /** Per clip (a Cut makes two, so room for a few). */
 export const MAX_LAYERS = 6;
 /** The frame's width / height (9:16). */
@@ -88,7 +91,7 @@ export function fitLayers(layers: ClipLayer[] | undefined, len: number): ClipLay
   return (layers ?? []).flatMap((l) => {
     const at = clamp(l.at, 0, len);
     let end = Math.min(l.end, len);
-    if (l.kind === "video" && l.seconds) end = Math.min(end, at + Math.max(0, l.seconds - l.from));
+    if (l.kind === "video" && l.seconds) end = Math.min(end, at + Math.max(0, l.seconds - l.from) / layerSpeed(l));
     // A frame or more shows (a 40 ms piece left by a move is a visible frame; Codex 2026-11-29). Judged on the times as
     // saved (to the millisecond), so what passes here never rounds to nothing later.
     const a = r3(at), b = r3(end);
@@ -101,8 +104,8 @@ export function fitLayers(layers: ClipLayer[] | undefined, len: number): ClipLay
 export const layerShows = (l: Pick<ClipLayer, "at" | "end">, rel: number) => rel >= l.at - 0.001 && rel < l.end - 0.001;
 
 /** The video's file time at clip time `rel`. */
-export function layerFileAt(l: Pick<ClipLayer, "at" | "from" | "seconds">, rel: number): number {
-  const t = l.from + Math.max(0, rel - l.at);
+export function layerFileAt(l: Pick<ClipLayer, "at" | "from" | "seconds"> & Partial<Pick<ClipLayer, "kind" | "adjust">>, rel: number): number {
+  const t = l.from + Math.max(0, rel - l.at) * layerSpeed(l as ClipLayer);
   return l.seconds ? Math.min(Math.max(0, l.seconds - 0.03), t) : t;
 }
 
@@ -120,12 +123,13 @@ export function retimeLayer(l: ClipLayer, p: { start?: number; end?: number }, l
   }
   if (p.start !== undefined) {
     // Not before the file's first frame.
-    const lo = video ? Math.max(0, l.at - l.from) : 0;
+    const sp = layerSpeed(l);
+    const lo = video ? Math.max(0, l.at - l.from / sp) : 0;
     const at = clamp(p.start, lo, l.end - MIN_LAYER);
-    return { ...l, at: r3(at), from: r3(Math.max(0, l.from + (at - l.at))) };
+    return { ...l, at: r3(at), from: r3(Math.max(0, l.from + (at - l.at) * sp)) };
   }
   if (p.end !== undefined) {
-    const hi = Math.min(len, video ? l.at + (video - l.from) : len);
+    const hi = Math.min(len, video ? l.at + (video - l.from) / layerSpeed(l) : len);
     return { ...l, end: r3(clamp(p.end, l.at + MIN_LAYER, Math.max(l.at + MIN_LAYER, hi))) };
   }
   return l;
@@ -135,7 +139,7 @@ export function retimeLayer(l: ClipLayer, p: { start?: number; end?: number }, l
 export function cutLayer(l: ClipLayer, rel: number, newId: string): [ClipLayer, ClipLayer] | null {
   if (rel <= l.at + MIN_LAYER - 1e-9 || rel >= l.end - MIN_LAYER + 1e-9) return null;
   const at = r3(rel);
-  return [{ ...l, end: at }, { ...l, id: newId, at, from: r3(l.from + (at - l.at)) }];
+  return [{ ...l, end: at }, { ...l, id: newId, at, from: r3(l.from + (at - l.at) * layerSpeed(l)) }];
 }
 
 export type Preset = "full" | "top" | "bottom";
@@ -155,6 +159,22 @@ export function placePreset(l: ClipLayer, preset: Preset): ClipLayer {
   if (none) delete out.crop;
   else out.crop = crop;
   return out;
+}
+
+/**
+ * A new speed: the same frames play, so it gets shorter or longer on the clip (like a clip's Speed), never past the
+ * clip's end or its file's end.
+ */
+export function speedLayer(l: ClipLayer, speed: number, len: number): ClipLayer {
+  const before = layerSpeed(l);
+  const next = { ...l, adjust: { ...l.adjust, speed: Math.max(0.5, Math.min(2, speed)) } };
+  const after = layerSpeed(next);
+  let end = l.at + ((l.end - l.at) * before) / after;
+  if (l.seconds) end = Math.min(end, l.at + (l.seconds - l.from) / after);
+  // Exactly its frames: no minimum added (that showed trimmed-away footage), and not cut to the clip (stored longer,
+  // fitLayers shows it to the clip's end), so going back to the old speed gives back the same piece (Codex 2026-11-29).
+  void len;
+  return { ...next, end: r3(Math.max(l.at + 0.001, end)) };
 }
 
 /** "On top": back to a free box, uncropped, 60% wide and centred (as it first came in). */
@@ -273,7 +293,7 @@ export function splitLayers(layers: ClipLayer[] | undefined, rel: number, newId:
     if (l.at < rel - 0.05) first.push({ ...l, end: r3(Math.min(l.end, rel)) });
     if (l.end > rel + 0.05) {
       const at = Math.max(l.at, rel);
-      second.push({ ...l, id: l.at < rel - 0.05 ? newId(i) : l.id, at: r3(at - rel), end: r3(l.end - rel), from: r3(l.from + (at - l.at)) });
+      second.push({ ...l, id: l.at < rel - 0.05 ? newId(i) : l.id, at: r3(at - rel), end: r3(l.end - rel), from: r3(l.from + (at - l.at) * layerSpeed(l)) });
     }
   });
   return [first.length ? first : undefined, second.length ? second : undefined];

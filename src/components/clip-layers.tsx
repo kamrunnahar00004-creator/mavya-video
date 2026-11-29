@@ -5,7 +5,7 @@ import { MediaVideo } from "@/components/media-video";
 import { WarmthFilter, useSoundUnlocked } from "@/components/run-preview";
 import { fullAdjust, videoStyle } from "@/lib/adjust";
 import { uid, uploadFile } from "@/lib/client";
-import { type ClipLayer, type Corner, type Preset, type Side, MAX_LAYERS, boxOf, cropLayer, cropOf, layerFileAt, layerShows, moveLayer, newLayer, presetOf, resizeLayer } from "@/lib/layers";
+import { type ClipLayer, type Corner, type Preset, type Side, MAX_LAYERS, boxOf, cropLayer, cropOf, layerFileAt, layerShows, layerSpeed, moveLayer, newLayer, presetOf, resizeLayer } from "@/lib/layers";
 import { previewOf } from "@/lib/media-preview";
 
 /**
@@ -27,14 +27,14 @@ function LayerMedia({ layer, rel, playing }: { layer: ClipLayer; rel: number; pl
         // eslint-disable-next-line @next/next/no-img-element
         <img src={`/api/media/${layer.mediaId}`} alt="" draggable={false} className="pointer-events-none absolute max-w-none select-none" style={place} />
       ) : (
-        <LayerVideo src={previewOf(`/api/media/${layer.mediaId}`)} at={file} playing={playing} volume={fullAdjust(layer.adjust).volume / 100} style={place} />
+        <LayerVideo src={previewOf(`/api/media/${layer.mediaId}`)} at={file} playing={playing} rate={layerSpeed(layer)} volume={fullAdjust(layer.adjust).volume / 100} style={place} />
       )}
     </div>
   );
 }
 
 /** A layer's video on the clip's clock: follows the playhead when paused, plays (with its sound) when the clip plays. */
-function LayerVideo({ src, at, playing, volume, style }: { src: string; at: number; playing: boolean; volume: number; style: React.CSSProperties }) {
+function LayerVideo({ src, at, playing, rate, volume, style }: { src: string; at: number; playing: boolean; rate: number; volume: number; style: React.CSSProperties }) {
   const ref = useRef<HTMLVideoElement>(null);
   const unlocked = useSoundUnlocked();
   const atRef = useRef(at);
@@ -45,6 +45,13 @@ function LayerVideo({ src, at, playing, volume, style }: { src: string; at: numb
     v.volume = Math.max(0, Math.min(1, volume));
     v.muted = !playing || volume <= 0 || !unlocked;
   }, [volume, playing, unlocked]);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v) return;
+    v.playbackRate = rate;
+    // On the clip's clock at the new speed (a small drift would otherwise stay for the rest of the play).
+    if (v.readyState >= 1) v.currentTime = atRef.current;
+  }, [rate]);
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
@@ -66,7 +73,7 @@ function LayerVideo({ src, at, playing, volume, style }: { src: string; at: numb
       muted
       playsInline
       preload="auto"
-      onLoadedMetadata={(e) => { e.currentTarget.currentTime = atRef.current; }}
+      onLoadedMetadata={(e) => { e.currentTarget.currentTime = atRef.current; e.currentTarget.playbackRate = rate; }}
       className="pointer-events-none absolute max-w-none"
       style={style}
     />

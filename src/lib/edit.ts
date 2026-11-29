@@ -8,7 +8,7 @@ const roundTime = (n: number) => Math.round(n * 1000) / 1000;
  */
 export const showsAt = (x: { start: number; end: number }, t: number) => t >= x.start - 0.001 && t < x.end - 0.001;
 import type { DemoClip, Part, Reference, Run, TextLayer } from "@/lib/types";
-import { type ClipLayer, MAX_LAYERS, fitLayers, splitLayers } from "@/lib/layers";
+import { type ClipLayer, MAX_LAYERS, fitLayers, layerSpeed, splitLayers } from "@/lib/layers";
 
 /**
  * The finished video is one timeline: the hook, then the demo clips that have a video, in order.
@@ -37,6 +37,8 @@ export type Seg = {
   len: number;
   /** Photos and videos over it, cut to its length (src/lib/layers.ts). */
   layers: ClipLayer[];
+  /** The same as saved (an end may run past the clip): what edits start from, so nothing is lost by showing it cut. */
+  storedLayers: ClipLayer[];
 };
 
 /** Length of the whole video (the end of the last clip, gaps included). */
@@ -118,7 +120,7 @@ export const segLen = (s: { start: number; end: number; adjust?: Partial<Adjust>
 export function timeline(run: Run, source: Reference | null): Seg[] {
   const h = run.hook;
   const hookSrc = h.generated?.src ?? (h.clip?.mediaId ? `/api/media/${h.clip.mediaId}` : source?.mediaId ? `/api/media/${source.mediaId}` : null);
-  const segs: (Omit<Seg, "offset" | "len" | "parts" | "layers"> & { parts?: Part[]; own?: ClipLayer[] })[] = h.removed ? [] : [
+  const segs: (Omit<Seg, "offset" | "len" | "parts" | "layers" | "storedLayers"> & { parts?: Part[]; own?: ClipLayer[] })[] = h.removed ? [] : [
     h.generated
       ? { id: "hook", label: "Hook", src: hookSrc, seconds: h.generated.seconds, start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: partsOf({ start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: h.parts }), adjust: h.adjust, editable: true, gap: 0, own: h.layers }
       : { id: "hook", label: "Hook", src: hookSrc, seconds: h.end ?? 3, start: h.clip ? 0 : (h.start ?? 0), end: h.clip ? Math.max(0.5, (h.end ?? 3) - (h.start ?? 0)) : (h.end ?? 3), editable: false, gap: 0 },
@@ -134,7 +136,7 @@ export function timeline(run: Run, source: Reference | null): Seg[] {
     const len = s.editable ? parts.reduce((t, p) => t + pieceLen(p, speedOf(s.adjust)), 0) : Math.max(0.5, s.end - s.start);
     at += s.gap;
     // A hook not generated yet has nothing to lay a photo or video over.
-    const seg = { ...s, parts, offset: at, len, layers: s.editable ? fitLayers(own, len) : [] };
+    const seg = { ...s, parts, offset: at, len, layers: s.editable ? fitLayers(own, len) : [], storedLayers: s.editable ? own ?? [] : [] };
     at += len;
     return seg;
   });
@@ -291,7 +293,7 @@ export function remapLayers(layers: ClipLayer[] | undefined, from: Pieces, to: P
     // frames left stay in step with the clip (Codex 2026-11-29).
     const was = oldAt(m.start);
     const skipped = was === null ? 0 : was - l.at;
-    return { ...l, at: m.start, end: m.end, ...(skipped > 0.001 ? { from: roundTime(l.from + skipped) } : {}) };
+    return { ...l, at: m.start, end: m.end, ...(skipped > 0.001 ? { from: roundTime(l.from + skipped * layerSpeed(l)) } : {}) };
   });
   return out.length ? out : undefined;
 }
@@ -305,7 +307,7 @@ export function extractLayers(layers: ClipLayer[] | undefined, a: number, b: num
   const kept: ClipLayer[] = [];
   const moved: ClipLayer[] = [];
   // Its own clock carries on (a video's frames, a photo's zoom keyframes).
-  const from = (l: ClipLayer, at: number) => roundTime(l.from + (at - l.at));
+  const from = (l: ClipLayer, at: number) => roundTime(l.from + (at - l.at) * layerSpeed(l));
   (layers ?? []).forEach((l, i) => {
     let used = false;
     const id = () => (used ? newId(i * 3 + kept.length + moved.length) : ((used = true), l.id));

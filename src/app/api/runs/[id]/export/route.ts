@@ -9,7 +9,7 @@ import { segSpeed, timeline, videoLength } from "@/lib/edit";
 import { cloud, getRun, libraryLink, mediaAccess, mediaLink, mediaUploadLink, newUpload } from "@/lib/server/store";
 import { currentUser, signInFirst } from "@/lib/server/who";
 import { exportSource, masterKey, masterReady, previewKey, previewReady, requestPreview } from "@/lib/server/previews";
-import { boxPixels, cropOf } from "@/lib/layers";
+import { boxPixels, cropOf, layerSpeed } from "@/lib/layers";
 import { copyEta } from "@/lib/copy-eta";
 import { signedGet, signedPut } from "@/lib/server/r2";
 import { pieceEnd, soundPieces } from "@/lib/sound";
@@ -137,7 +137,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/e
       pips.push({
         seg: i, kind: l.kind, url: await mediaLink(l.mediaId, LINK_SECONDS), ...(fallback ? { fallback } : {}),
         at: l.at, end: l.end, from: l.from, ...boxPixels(l, W, H), crop: cropOf(l),
-        volume: l.kind === "video" ? a.volume / 100 : 0,
+        volume: l.kind === "video" ? a.volume / 100 : 0, speed: layerSpeed(l),
         look: { brightness: a.brightness, contrast: a.contrast, saturation: a.saturation, warmth: a.warmth, zoom: a.zoom, panX: a.panX, panY: a.panY, flip: a.flip, keys: a.keys },
       });
     }

@@ -18,7 +18,7 @@ const valid = load('src/lib/server/run-validation.ts', { '@/lib/client': { AVATA
 const VID = '0f8b2c1e-1111-4222-8333-944455556666.mp4';
 const IMG = '0f8b2c1e-1111-4222-8333-944455556667.png';
 
-finish('clip-layers-checks', 85, () => checks, async () => {
+finish('clip-layers-checks', 97, () => checks, async () => {
   // Adding one: over the whole clip, centred, its own shape.
   const land = L.newLayer({ mediaId: VID, kind: 'video', name: 'screen.mp4', ratio: 16 / 9, seconds: 20 }, 4, 'a');
   eq([land.at, land.end, land.from, land.w], [0, 4, 0, 60], 'a video over a 4 s clip: the whole clip, 60% wide');
@@ -97,7 +97,7 @@ finish('clip-layers-checks', 85, () => checks, async () => {
   // The button sits right beside the clip's settings button, and a selected layer gets its own settings there.
   const tools = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
   const clx = fs.readFileSync('src/components/clip-layers.tsx', 'utf8');
-  ok(/aria-label="Add photos\/videos"\s+title=\{full \? [\s\S]{0,80}: "Add photos\/videos"\}/.test(clx) && /<Camera className/.test(clx) && !/>\s*Add photos\/videos\s*</.test(clx) && (tools.match(/beside=\{addButton\}/g) ?? []).length === 2 && /key=\{`layer:\$\{layer\.id\}`\}[\s\S]{0,80}hide=\{layer\.kind === "image" \? \["speed", "volume"\] : \["speed"\]\}/.test(tools) && /onLayers=\{\(layers\) => liveLayers\("hook", layers\)\}/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')), 'a camera icon (its name on hover) beside the settings button on every clip; a selected one has its own settings (no Speed)');
+  ok(/aria-label="Add photos\/videos"\s+title=\{full \? [\s\S]{0,80}: "Add photos\/videos"\}/.test(clx) && /<Camera className/.test(clx) && !/>\s*Add photos\/videos\s*</.test(clx) && (tools.match(/beside=\{addButton\}/g) ?? []).length === 2 && /key=\{`layer:\$\{layer\.id\}`\}[\s\S]{0,200}hide=\{layer\.kind === "image" \? \["speed", "volume"\] : \[\]\}/.test(tools) && /onLayers=\{\(layers\) => liveLayers\("hook", layers\)\}/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')), 'a camera icon (its name on hover) beside the settings button on every clip; a selected one has its own settings (a photo: no Speed or Volume)');
   ok(/>\s*Computer\s*</.test(clx.replace(/<[^>]*\/>/g, '')) && /Phone\s*<\/button>/.test(clx) && /My files\s*<\/button>/.test(clx) && /onFiles=\{onLayerFiles\}/.test(tools) && /if \(onTop\) \{\s*void addLayersFrom\(onTop,/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')) && /setLibraryTab\("uploads"\); setLibraryOpen\(true\)/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')), 'three ways in: Computer, Phone, My files (the real My files panel on the right, its picks go on top of that clip)');
   ok(!/LayerTools/.test(tools + clx) && /top=\{<LayerPlacement /.test(tools) && /\{top\}\s*<div className="flex items-center justify-between">\s*<span className="text-\[13px\] font-medium text-text">Flip<\/span>/.test(tools) && /label: "On top"[\s\S]*label: "Full"[\s\S]*label: "Top half"[\s\S]*label: "Bottom half"[\s\S]*Crop/.test(clx), 'no separate card: On top, Full, Top half, Bottom half and Crop sit first in its settings, above Flip and Volume');
   ok(/onDelete && \([\s\S]{0,120}aria-label="Delete it"/.test(tools) && /if \(e\.key !== "Delete" && e\.key !== "Backspace"\) return;[\s\S]{0,200}isContentEditable[\s\S]{0,400}deleteRef\.current\(layerSel\)/.test(tools), 'a trash button beside Flip, and the Delete key removes the selected one wherever the focus is (not while typing)');
@@ -113,7 +113,7 @@ finish('clip-layers-checks', 85, () => checks, async () => {
   eq(edit.remapLayers([{ ...tall, at: 2.5, end: 4 }], { parts: cutRun.demo.clips[0].parts, speed: 1 }, { parts: [cutRun.demo.clips[0].parts[1]], speed: 1 }).map((x) => [x.at, x.end]), [[0.5, 2]], 'deleting the piece before it moves it up with its frames');
   eq(edit.remapLayers([{ ...tall, at: 0, end: 1.5 }], { parts: cutRun.demo.clips[0].parts, speed: 1 }, { parts: [cutRun.demo.clips[0].parts[1]], speed: 1 }), undefined, 'one only over deleted frames goes');
   const tools2 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
-  ok(/layer && layers\.length < MAX_LAYERS \? cutLayer\(/.test(tools2) && /setLayers\(\[\.\.\.layersRef\.current, own\]\)/.test(tools2) && !/setLayers\(\[\.\.\.layers, l\]\)/.test(tools2), 'Cut never makes more than a clip can save; an upload finishing late adds to the latest list');
+  ok(/layer && layers\.length < MAX_LAYERS && t < layer\.end - MIN_LAYER \+ 1e-9 \? cutLayer\(/.test(tools2) && /setLayers\(\[\.\.\.layersRef\.current, own\]\)/.test(tools2) && !/setLayers\(\[\.\.\.layers, l\]\)/.test(tools2), 'Cut never makes more than a clip can save; an upload finishing late adds to the latest list');
   const be = fs.readFileSync('src/lib/browser-export.ts', 'utf8');
   ok(/frameAt: async \(n\) => pipTime\(spec, frames, pip, n\)/.test(be) && /url === pip\.url && pip\.fallback && \(await t\.hasHighDynamicRange\(\)/.test(be) && /s\.layers\.filter\(l=>l\.kind==="video"\)/.test(fs.readFileSync('src/components/export-button.tsx', 'utf8')), 'a photo\'s zoom moves in the export; an HDR video exports from its tone-mapped copy, which Export waits for');
 
@@ -133,7 +133,7 @@ finish('clip-layers-checks', 85, () => checks, async () => {
   const tools3 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
   // Codex 2026-11-29, third round.
   eq(edit.remapLayers([{ ...v, at: 0.04, end: 3, from: 0 }], six, { parts: [{ id: 'p0', start: 0.01, end: 6 }], speed: 1 }).map((x) => x.at), [0.03], 'a tiny front trim moves it by exactly that (never snapped a frame early)');
-  ok(/setUndoLayers\(\(u\) => \[\.\.\.u\.slice\(-49\), seg\.layers\]\)/.test(tools3) && /if \(lastLayers && onLayers\) \{/.test(tools3), 'Undo of a clip change puts its photos and videos back exactly as they were');
+  ok(/setUndoLayers\(\(u\) => \[\.\.\.u\.slice\(-49\), seg\.storedLayers\]\)/.test(tools3) && /if \(lastLayers && onLayers\) \{/.test(tools3), 'Undo of a clip change puts its photos and videos back exactly as they were');
   ok(/const own = whole \? \{ \.\.\.l, end: l\.kind === "video" && l\.seconds \? l\.seconds : 600 \} : l;/.test(tools3) && /<AddLayerButton count=\{layers\.length\} clipLen=\{len\} onAdd=\{addLayer\}/.test(tools3), 'a late upload covers the whole clip as it is when it lands');
   eq(L.fitLayers([{ ...tall, end: 600 }], 6)[0].end, 6, 'stored longer, shown to the clip\'s end');
 
@@ -168,6 +168,23 @@ finish('clip-layers-checks', 85, () => checks, async () => {
   ok(/const setRef = useCallback\(\(el: HTMLVideoElement \| null\) => \{[\s\S]{0,200}return \(\) => \{ own\.current = null; if \(typeof undo === "function"\) undo\(\); else ref\(null\); \};[\s\S]{0,300}\}, \[ref\]\);/.test(mvx), 'the video\'s ref stays stable and runs the caller\'s cleanup');
   ok(/if \(!v \|\| poster\) return;/.test(mvx), 'a poster the caller chose stays until Play');
   ok(/<Filmstrip src=\{`\/api\/media\/\$\{l\.mediaId\}`\}/.test(tools3) && /window\.addEventListener\("pointerdown", outside, true\)/.test(clx) && /aria-label="Place" className="flex gap-1"/.test(clx), 'overlay rows show their frames; the camera menu closes on any press outside it; the five places fit one row');
+
+  // Speed (founder 2026-11-29: every clip the same, overlays too).
+  const fast = { ...v, at: 1, end: 3, from: 2, seconds: 10, adjust: { speed: 2 } };
+  eq([L.layerFileAt(fast, 2), L.layerSpeed({ ...tall, adjust: { speed: 2 } })], [4, 1], 'at 2x its footage runs twice as fast; a photo has no speed');
+  eq(L.speedLayer({ ...v, at: 1, end: 3, from: 2, seconds: 10 }, 2, 4).end, 2, 'speeding up keeps the same frames: half as long on the clip');
+  eq(L.speedLayer({ ...v, at: 1, end: 3, from: 2, seconds: 10 }, 0.5, 4).end, 5, 'slowing down: longer (stored past the clip, shown to its end)');
+  eq([L.speedLayer(L.speedLayer({ ...v, at: 0, end: 2, from: 0, seconds: 10 }, 0.5, 3), 1, 3).end, L.speedLayer({ ...v, at: 0, end: 0.4, from: 0, seconds: 10 }, 2, 3).end], [2, 0.2], 'back to 1x gives back the same piece; speeding up a short one never adds footage');
+  eq([L.retimeLayer(fast, { start: 1.5 }, 4).from, L.cutLayer(fast, 2, 'n')[1].from, L.fitLayers([{ ...fast, end: 9, seconds: 6 }], 9)[0].end], [3, 4, 3], 'trim, Cut and the file\'s end all count its speed');
+  const rd = await import('../render/render.mjs');
+  eq(rd.pipTime({ fps: 30 }, { from: 30 }, { from: 2, speed: 2 }, 60), 4, 'the export reads its frames at its speed');
+  ok(/speed: layerSpeed\(l\)/.test(fs.readFileSync('src/app/api/runs/[id]/export/route.ts', 'utf8')) && /fillSound\(src\.map\(\(c\) => c\.subarray\(a, b\)\), Math\.round\(\(b - a\) \/ \(pip\.speed \?\? 1\)\)\)/.test(fs.readFileSync('src/lib/browser-export.ts', 'utf8')) && /hide=\{layer\.kind === "image" \? \["speed", "volume"\] : \[\]\}/.test(tools3) && /playbackRate = rate/.test(clx), 'its Speed shows in its settings, plays in the preview, and the export plays its picture and sound at that speed');
+
+  ok(/const layersRef = useRef\(seg\.storedLayers\);/.test(tools3) && /shown && l\.at === shown\.at && l\.end === shown\.end && l\.from === shown\.from \? \{ \.\.\.l, at: x\.at, end: x\.end, from: x\.from \} : l/.test(tools3) && /speedLayer\(saved, speedOf\(own\), len\)/.test(tools3) && /setUndoLayers\(\(u\) => \[\.\.\.u\.slice\(-49\), seg\.storedLayers\]\)/.test(tools3), 'edits start from the saved overlay (its end may run past the clip), so a speed change and back, a move, Cut or Undo never shorten it');
+  eq(edit.timeline({ ...run, demo: { ...run.demo, clips: [{ ...run.demo.clips[0], layers: [{ ...v, end: 9 }] }] } }, null)[1].storedLayers[0].end, 9, 'the timeline keeps the saved overlay beside the one cut to the clip');
+  ok(/const r = retimeLayer\(shown, patch, len\);[\s\S]{0,400}moved \? \{ \.\.\.r, end: Math\.round\(\(r\.at \+ \(saved\.end - saved\.at\)\) \* 1000\) \/ 1000 \}/.test(tools3), 'dragging an overlay that runs past the clip moves it by the drag (clamped on what shows), keeping its saved length');
+  ok(/\(patch\.end \?\? 0\) >= len - 0\.0005 \? \{ \.\.\.r, end: Math\.max\(saved\.end, r\.end\) \} : r;/.test(tools3), 'an end dragged to the clip\'s edge keeps the hidden tail; a trim short of it does not');
+  ok(/const saved = dragBase\.current\.get\(lid\) \?\? layersRef\.current\.find/.test(tools3) && /if \(l\) dragBase\.current\.set\(lid, l\);/.test(tools3) && /onLayerTiming, setGuide, \(\) => onLayerBegin\?\.\(l\.id\)\);/.test(tools3), 'a drag in and back out keeps the tail (each step starts from the layer as it was when the drag began)');
 
   // The export: on its own clip's frames only, drawn by the browser under the texts, with its sound.
   const render = await import('../render/render.mjs');
