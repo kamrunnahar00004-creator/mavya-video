@@ -152,6 +152,25 @@ try {
   check(r.demo.clips[0].place.y === 0 && !!(await ev(`!!document.querySelector('[data-layer-frame] .bg-black')`)), "the clip fills the top half, black below");
   await clickText("Full");
   r = await until((x) => !x.demo.clips[0].place, "back to Full");
+  // 9. The full editor: overlays have rows, settings, Delete; a clip has its place row.
+  const before = layersOf(await api()).length;
+  await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Edit video')).click()`);
+  const row = `[...document.querySelectorAll('[aria-label="Edit video"] [role=button][aria-label*="on top:"]')].find(e=>e.className.includes('bg-[#243142]'))`;
+  check(await waitFor(`!!(${row})`, 30000), "the full editor shows a row for each photo or video on top");
+  const rb = await rect(row);
+  await tap(rb.x + rb.w / 2, rb.y + rb.h / 2);
+  check(await waitFor(`[...document.querySelectorAll('[aria-label="Edit video"] div')].some(d=>/on top$/.test(d.textContent.trim())&&d.childElementCount<=2) && !!document.querySelector('[aria-label="Edit video"] [role=group][aria-label="Place"]')`, 5000), "selecting it shows its settings with the place row");
+  await ev(`document.activeElement?.blur()`);
+  await key("Delete", "Delete", 46);
+  r = await until((x) => layersOf(x).length === before - 1, "Delete in the full editor");
+  const clipBar = `[...document.querySelectorAll('[aria-label="Edit video"] [role=button][aria-label^="Clip:"]')].pop()`;
+  if (await ev(`!!(${clipBar})`)) {
+    const cb = await rect(clipBar);
+    await tap(cb.x + cb.w / 2, cb.y + cb.h / 2);
+    check(await waitFor(`!!document.querySelector('[aria-label="Edit video"] [role=group][aria-label="Place"]') && !!document.querySelector('[aria-label="Edit video"] [aria-label="Add photos/videos"]')`, 5000), "a selected clip shows its place row and the camera button");
+  } else check(false, "the full editor shows the clips");
+  await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Done')?.click()`);
+  await sleep(500);
   check(errors.length === 0, `no page errors (${errors.join(" | ")})`);
 
   // 8. The browser export draws them (measured by layers.sh with ffmpeg).

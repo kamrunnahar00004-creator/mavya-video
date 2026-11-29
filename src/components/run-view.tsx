@@ -102,6 +102,8 @@ export function RunView() {
   // one inbox, so whichever reads it, the latest one opened decides where they go (Codex 2026-11-29).
   // The clip whose layer QR code is open, if any: only one QR code is ever open (src/lib/phone-owner.ts).
   const layerPhoneOwner = useRef<string | null>(null);
+  /** Goes up each time overlays land from My files or the phone (the full editor's Undo step for them). */
+  const [layersAdded, setLayersAdded] = useState(0);
   /** Phone notes placed and saved (as layers): cleared from the inbox, by whichever QR panel reads it next. */
   const donePhone = useRef(new Set<string>());
   /** Phone notes taken for a layer: until saved (donePhone), the demo's QR never places or clears them (Codex 2026-11-29). */
@@ -765,6 +767,8 @@ export function RunView() {
       const next = put(cur, [...list, ...take]);
       runRef.current = next;
       setRun((r) => (r ? put(r, [...((clipId === "hook" ? r.hook.layers : demoClips(r).find((c) => c.id === clipId)?.layers) ?? []), ...take].slice(0, MAX_LAYERS)) : r));
+      // The full editor, if open, makes this its own Undo step.
+      setLayersAdded((n) => n + 1);
       const saved = await patchRun(id, { hook: next.hook, demo: next.demo, texts: runTexts(next), project: null });
       // Not saved yet: it stays (the save is retried in the background, Codex 2026-11-29: taking it off could be undone
       // by that retry); the phone note is kept until a later check finds it saved.
@@ -1433,7 +1437,7 @@ export function RunView() {
       </div>
 
       {libraryOpen && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 bg-black/20" onClick={() => closeLibrary()}>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[45] bg-black/20" onClick={() => closeLibrary()}>
           <div className="absolute bottom-3 right-3 top-3" onClick={(e) => e.stopPropagation()}>
             <Suspense fallback={<div className="shimmer h-full w-[420px] max-w-[calc(100vw-24px)] rounded-2xl" />}>
             <HistoryPanel
@@ -1528,6 +1532,12 @@ export function RunView() {
           onRemoveText={removeText}
           onApplyAll={applyTextToAll}
           onPieces={(sounds) => save({ sounds, sound: null })}
+          onLayers={liveLayers}
+          onAddLayer={(clipId, l) => liveLayers(clipId, (cur) => (cur.length >= MAX_LAYERS ? cur : [...cur, l]))}
+          onPlace={livePlace}
+          onLayerFiles={openLayerFiles}
+          layerPhone={(clipId) => <PhonePanel runId={run.id} onClips={placePhoneClips} onShown={(on) => layerPhoneShown(clipId, on)} />}
+          added={layersAdded}
         />
       )}
 

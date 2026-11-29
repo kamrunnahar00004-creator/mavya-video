@@ -36,6 +36,9 @@ import { type ClipLayer, type Place, MAX_LAYERS, MIN_LAYER, boxOf, cutLayer, ful
 /** The clip editor whose photo or video was selected last: the Delete key acts there only (one press, one delete). */
 let activeLayerEditor: object | null = null;
 
+/** The last file time a layer shows (the same clamp as layerFileAt, so its zoom row and its preview agree). */
+const layerFileEnd = (l: ClipLayer) => Math.max(l.from + 0.001, layerFileAt(l, l.end));
+
 /** The whole frame, as a box (a clip at Full). */
 const FULL_BOX = { x: 0, y: 0, w: 100, ratio: 9 / 16 };
 
@@ -313,7 +316,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   // One QR code open at a time: opening this one closes the others, another opening closes this (src/lib/phone-owner.ts).
   useEffect(() => onOtherPhone(`layer:${seg.id}`, () => setPhoneOpen(false)), [seg.id]);
   const togglePhone = () => setPhoneOpen((o) => { if (!o) claimPhone(`layer:${seg.id}`); return !o; });
-  const addButton = onLayers && live ? <AddLayerButton count={layers.length} clipLen={len} onAdd={addLayer} onPhone={layerPhone ? togglePhone : undefined} onFiles={onLayerFiles} /> : undefined;
+  const addButton = onLayers && live ? <AddLayerButton count={seg.storedLayers.length} clipLen={len} onAdd={addLayer} onPhone={layerPhone ? togglePhone : undefined} onFiles={onLayerFiles} /> : undefined;
   // Delete removes the selected one wherever the focus is (founder 2026-11-29), except while typing.
   useEffect(() => {
     if (!layerSel) return;
@@ -323,6 +326,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
       // Only the editor on screen whose layer was picked last (Codex 2026-11-29: a collapsed step's editor deleted too).
       if (!rootRef.current?.offsetParent || (activeLayerEditor && activeLayerEditor !== editorId.current)) return;
+      // The full editor open over it handles its own Delete.
+      if (document.querySelector('[role=dialog][aria-label="Edit video"]') && !rootRef.current.closest('[aria-label="Edit video"]')) return;
       e.preventDefault();
       deleteRef.current(layerSel);
     };
@@ -661,6 +666,23 @@ type TimelineEdit = {
   magnet: boolean;
   /** Magnet off: a clip was dragged to start at timeline time `to`. */
   onShiftClip: (segId: string, to: number) => void;
+  /** Photos and videos on top (src/lib/layers.ts): the selected one, `${clip id}:${layer id}`. */
+  selLayer?: string | null;
+  onSelectLayer?: (segId: string, id: string) => void;
+  /** A layer bar dragged: new timeline times. */
+  onLayerTiming?: (segId: string, id: string, p: { start?: number; end?: number }) => void;
+  /** A layer bar drag begins (one Undo step). */
+  onLayerBegin?: (segId: string, id: string) => void;
+  /** A layer's box changed on the preview (moved, resized, cropped). */
+  onLayerBox?: (segId: string, l: ClipLayer) => void;
+  /** A placed clip's box changed on the preview. */
+  onPlaceBox?: (segId: string, p: Place) => void;
+  /** The clip whose placed box takes drags on the preview (the selected one). */
+  selPlaced?: string | null;
+  /** Crop mode for the selected layer or placed clip. */
+  cropping?: boolean;
+  /** Delete pressed on a layer's box (it has the keyboard focus). */
+  onLayerDelete?: (segId: string, id: string) => void;
 };
 
 type PlaybackClock = { get: () => number; set: (time: number) => void; subscribe: (listener: () => void) => () => void };
@@ -826,7 +848,7 @@ function WholePlayer({ segs, texts, pieces, selected, side, onSelect, onTrim, on
   const focusIn = (e: React.PointerEvent) => {
     if (!(e.target as HTMLElement).closest("input, textarea, select, button, a, [contenteditable]")) scope.current?.focus({ preventScroll: true });
   };
-  const videoBox = (cls: string, style?: React.CSSProperties) => <WholeMedia playback={playback} segs={segs} texts={texts} playing={playing} onTextMove={edit?.onTextMove} onTextPick={edit?.onSelectText} cls={cls} style={style} />;
+  const videoBox = (cls: string, style?: React.CSSProperties) => <WholeMedia playback={playback} segs={segs} texts={texts} playing={playing} onTextMove={edit?.onTextMove} onTextPick={edit?.onSelectText} cls={cls} style={style} edit={edit} />;
   const sideNode = typeof side === "function" ? side(playback) : side;
   const audio = <WholeAudio playback={playback} pieces={pieces} total={total} playing={playing} />;
   const controls = (
@@ -891,20 +913,39 @@ function WholePlayer({ segs, texts, pieces, selected, side, onSelect, onTrim, on
   );
 }
 
-function WholeMedia({ playback, segs, texts, playing, onTextMove, onTextPick, cls, style }: {
+function WholeMedia({ playback, segs, texts, playing, onTextMove, onTextPick, cls, style, edit }: {
   playback: PlaybackClock; segs: Seg[]; texts: TextLayer[]; playing: boolean;
   onTextMove?: TimelineEdit["onTextMove"]; onTextPick?: TimelineEdit["onSelectText"]; cls: string; style?: React.CSSProperties;
+  /** The full editor: photos and videos on top, and a placed clip, take clicks and drags. */
+  edit?: TimelineEdit;
 }) {
+  const [guides, setGuides] = useState<{ v: number | null; h: number | null }>({ v: null, h: null });
   const time = Math.min(usePlaybackTime(playback), Math.max(0.001, videoLength(segs)) - 0.001);
   const hit = segAt(segs, time);
   const seg = hit ?? segs[segs.length - 1];
   const { file: at, i: piece } = fileAt(seg, time - seg.offset);
   return (
-    <div className={`relative aspect-[9/16] overflow-hidden rounded-2xl border border-line bg-[#1c2633] [container-type:size] ${cls}`} style={style}>
+    <div data-layer-frame className={`relative aspect-[9/16] overflow-hidden rounded-2xl border border-line bg-[#1c2633] [container-type:size] ${cls}`} style={style}>
       {!hit ? null : seg.src ? (
         <>
           <SegmentVideos segs={segs} seg={seg} at={at} piece={piece} playing={playing} />
-          <ClipLayers layers={seg.layers} rel={time - seg.offset} playing={playing} />
+          {/* The selected placed clip: its box takes drags (drawn by SegmentVideos underneath). */}
+          {edit?.onPlaceBox && seg.place && edit.selPlaced === seg.id && (
+            <BoxFrame box={seg.place} label={`${seg.label} (the clip)`} edit={{ selected: true, cropping: Boolean(edit.cropping), onSelect: () => undefined, onChange: (p) => edit.onPlaceBox?.(seg.id, p), onGuides: setGuides }}>
+              <span />
+            </BoxFrame>
+          )}
+          {edit?.onSelectLayer ? seg.layers.map((l) => (
+            <LayerBox key={l.id} layer={l} rel={time - seg.offset} playing={playing} edit={{
+              selected: edit.selLayer === `${seg.id}:${l.id}`,
+              cropping: Boolean(edit.cropping) && edit.selLayer === `${seg.id}:${l.id}`,
+              onSelect: () => edit.onSelectLayer?.(seg.id, l.id),
+              onChange: (x) => edit.onLayerBox?.(seg.id, x),
+              onGuides: setGuides,
+              onDelete: () => edit.onLayerDelete?.(seg.id, l.id),
+            }} />
+          )) : <ClipLayers layers={seg.layers} rel={time - seg.offset} playing={playing} />}
+          <SnapGuides guides={guides} />
         </>
       ) : (
         <div className="absolute inset-0 flex items-center justify-center text-[12px] font-semibold text-white/40">{seg.id === "hook" ? "Your hook" : "Your demo"}</div>
@@ -1101,6 +1142,21 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
     edit.onSelectText(x.id);
     dragTextBar(e, rect, total, x, mode, [0, total, Math.min(playback.get(), total - 0.001), ...segs.map((g) => g.offset), ...texts.filter((o) => o.id !== x.id).flatMap((o) => [o.start, o.end])], edit.onTextTiming, setGuide, edit.onTextBegin, width);
   }
+  /** One row per photo or video a clip can have on top (row i holds each clip's i-th one). */
+  const layerRows = [...Array(Math.max(0, ...segs.map((g) => g.layers.length))).keys()];
+  /** Press on a photo's or video's bar (data-seg, data-layer, data-mode): move it, or stretch / shrink an end. */
+  function dragLayer(e: React.PointerEvent<HTMLElement>) {
+    const { seg: segId, layer: id, mode } = e.currentTarget.dataset;
+    const g = segs.find((x) => x.id === segId);
+    const l = g?.layers.find((x) => x.id === id);
+    if (!edit || !g || !l || (mode !== "move" && mode !== "left" && mode !== "right")) return;
+    e.stopPropagation();
+    edit.onSelectLayer?.(g.id, l.id);
+    const rect = area.current?.getBoundingClientRect();
+    if (!rect) return;
+    dragTextBar(e, rect, total, { id: `${g.id}:${l.id}`, start: g.offset + l.at, end: g.offset + l.end }, mode, [0, total, Math.min(playback.get(), total - 0.001), g.offset, g.offset + g.len, ...texts.flatMap((o) => [o.start, o.end])], (_, p) => edit.onLayerTiming?.(g.id, l.id, p), setGuide, () => edit.onLayerBegin?.(g.id, l.id), width);
+  }
+
 
   function seek(e: React.PointerEvent) {
     const rect = area.current?.getBoundingClientRect();
@@ -1315,6 +1371,34 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
             ))}
           </div>
         )}
+        {/* 2b. photos and videos on top (founder 2026-11-29): row i holds each clip's i-th one, on its clip's time */}
+        {edit?.onSelectLayer && layerRows.map((row) => (
+          <div key={`layers-${row}`} className="relative mt-1 h-7 rounded-md bg-raised/70" onPointerDown={seek}>
+            {segs.flatMap((g) => (g.layers[row] ? [g.layers[row]] : []).map((l) => {
+              const key = `${g.id}:${l.id}`;
+              const on = edit.selLayer === key;
+              const a = g.offset + l.at, b = g.offset + l.end;
+              return (
+                <div
+                  key={key}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${l.kind === "image" ? "Photo" : "Video"} on top: ${l.name}`}
+                  aria-pressed={on}
+                  data-seg={g.id} data-layer={l.id} data-mode="move" onPointerDown={dragLayer}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); edit.onSelectLayer?.(g.id, l.id); } }}
+                  title="Click to select. Drag to move. Drag the ends to make it longer or shorter."
+                  className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] px-3.5 text-[10.5px] font-bold text-white outline-none active:cursor-grabbing ${on ? "ring-2 ring-inset ring-accent" : ""}`}
+                  style={{ left: pct(a), width: `calc(${pct(b)} - ${pct(a)})` }}
+                >
+                  <span className="relative truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
+                  <span aria-label="Start" data-seg={g.id} data-layer={l.id} data-mode="left" onPointerDown={dragLayer} className="absolute inset-y-0 left-0 z-10 flex w-2.5 cursor-ew-resize touch-none items-center justify-center rounded-l-md bg-ink"><span className="h-2.5 w-0.5 rounded-full bg-white" /></span>
+                  <span aria-label="End" data-seg={g.id} data-layer={l.id} data-mode="right" onPointerDown={dragLayer} className="absolute inset-y-0 right-0 z-10 flex w-2.5 cursor-ew-resize touch-none items-center justify-center rounded-r-md bg-ink"><span className="h-2.5 w-0.5 rounded-full bg-white" /></span>
+                </div>
+              );
+            }))}
+          </div>
+        ))}
         {/* 3. the sounds: one row each (like the texts); pieces cut with Split stay on their row */}
         {pieces.length === 0 && (
           <div className="relative mt-1 flex h-9 items-center rounded-md bg-raised/70 px-2 text-[10.5px] font-semibold text-soft" onPointerDown={seek}>
@@ -1695,7 +1779,7 @@ type EditorSnap = { hook: Run["hook"]; demo: Run["demo"]; texts: TextLayer[]; so
  * The full editor (Edit under the phone): every clip, text and sound on one timeline, like CapCut but only what
  * Mavya does. Select something to change it on the right; Cut (S), Delete and Undo work on the selection.
  */
-export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRestore, onParts, onPieceAdjust, onDeleteClip, onDeleteMany, onAddVideos, onInsertClip, onMoveClip, onShiftClip, onCloseGaps, onAdjust, onPatchText, onAddText, onRemoveText, onApplyAll, onPieces }: {
+export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRestore, onParts, onPieceAdjust, onDeleteClip, onDeleteMany, onAddVideos, onInsertClip, onMoveClip, onShiftClip, onCloseGaps, onAdjust, onPatchText, onAddText, onRemoveText, onApplyAll, onPieces, onLayers, onAddLayer, onPlace, onLayerFiles, layerPhone, added = 0 }: {
   run: Run;
   source: Reference | null;
   segs: Seg[];
@@ -1722,8 +1806,27 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
   onRemoveText: (id: string) => void;
   onApplyAll: (id: string) => void;
   onPieces: (pieces: SoundPiece[]) => void;
+  /** Photos and videos on top of a clip, and where a clip sits (src/lib/layers.ts); absent: none in the full editor. */
+  onLayers?: (clipId: string, layers: ClipLayer[]) => void;
+  onAddLayer?: (clipId: string, layer: ClipLayer) => void;
+  onPlace?: (clipId: string, place: Place | undefined) => void;
+  onLayerFiles?: (clipId: string) => void;
+  layerPhone?: (clipId: string) => React.ReactNode;
+  /** Goes up each time overlays land from My files or the phone (run-view): Undo takes them away again. */
+  added?: number;
 }) {
-  const [sel, setSel] = useState<{ kind: "clip"; seg: string; part: string } | { kind: "text"; id: string } | null>(null);
+  const [sel, setSel] = useState<{ kind: "clip"; seg: string; part: string } | { kind: "text"; id: string } | { kind: "layer"; seg: string; id: string } | null>(null);
+  // Crop mode for the selected photo or video on top, or the selected placed clip.
+  const [boxCrop, setBoxCrop] = useState(false);
+  // The latest clips: a drag's later steps read them, so something added meanwhile (a phone upload) is kept.
+  const segsRef = useRef(segs);
+  useEffect(() => { segsRef.current = segs; });
+  /** Each layer as it was when a timeline drag of it began (`${clip}:${layer}`). */
+  const dragBase = useRef(new Map<string, ClipLayer>());
+
+  const [phoneFor, setPhoneFor] = useState<string | null>(null);
+  // One QR code open at a time (src/lib/phone-owner.ts): another opening closes this one.
+  useEffect(() => onOtherPhone("editor", () => setPhoneFor(null)), []);
   // Several selected at once, like CapCut (Ctrl/Cmd/Shift-click, Ctrl+A): "t:<text id>" / "c:<clip id>:<piece id>". The
   // last one picked is also `sel` (its settings show on the right). Empty when one thing or nothing is selected.
   const [multiKeys, setMulti] = useState<string[]>([]);
@@ -1731,6 +1834,7 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
   const clearSel = () => {
     setSel(null);
     setMulti([]);
+    setBoxCrop(false);
   };
   const [zoom, setZoom] = useState(1);
   const editorRoot = useRef<HTMLDivElement>(null);
@@ -1773,6 +1877,18 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
     rememberGesture();
     onPieces(p);
   });
+  // The state before overlays landed from My files or the phone (`added` went up): that is their Undo step. The last
+  // drawn state is kept after every render, so the step is exactly what was there before they came.
+  const lastSnap = useRef<EditorSnap | null>(null);
+  const seenAdded = useRef(added);
+  // First (effects run in order): the snapshot from the render before they landed.
+  useEffect(() => {
+    if (seenAdded.current === added) return;
+    seenAdded.current = added;
+    const before = lastSnap.current;
+    if (before) { setPast((p) => [...p.slice(-49), before]); setFuture([]); }
+  }, [added]);
+  useEffect(() => { lastSnap.current = snap(); });
   const undo = () => {
     const last = past[past.length - 1];
     if (!last) return;
@@ -1790,10 +1906,10 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
     clearSel();
   };
   type Sel = NonNullable<typeof sel>;
-  const keyOf = (s: Sel) => (s.kind === "text" ? `t:${s.id}` : `c:${s.seg}:${s.part}`);
+  const keyOf = (s: Sel) => (s.kind === "text" ? `t:${s.id}` : s.kind === "layer" ? `l:${s.seg}:${s.id}` : `c:${s.seg}:${s.part}`);
   const fromKey = (k: string): Sel => {
     const [kind, a, b] = k.split(":");
-    return kind === "t" ? { kind: "text", id: a } : { kind: "clip", seg: a, part: b };
+    return kind === "t" ? { kind: "text", id: a } : kind === "l" ? { kind: "layer", seg: a, id: b } : { kind: "clip", seg: a, part: b };
   };
   // A group (several selected): "c:<clip>:<piece>", "t:<text>", "s:<sound>". It counts only while no single sound is
   // selected on its own (a sound picked or added after it, whose selection clears `sel`, never leaves an old group to
@@ -1802,8 +1918,10 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
   /** The group's members as one list, or the single selection as one item. */
   const current = () => (multi.length ? multi : sel ? [keyOf(sel)] : sounds.selId ? [`s:${sounds.selId}`] : []);
   /** Toggle key `k` in the selection (Ctrl/Cmd/Shift-click). The last clip or text in it shows its settings. */
-  const toggle = (k: string) => {
-    const keys = toggleInGroup(current(), k);
+  const toggle = (k: string): void => {
+    // A photo or video on top is never part of a group (it is selected on its own).
+    if (k.startsWith("l:")) return pick(fromKey(k));
+    const keys = toggleInGroup(current().filter((x) => !x.startsWith("l:")), k);
     sounds.select(null);
     const last = [...keys].reverse().find((x) => !x.startsWith("s:"));
     if (keys.length === 1 && keys[0].startsWith("s:")) {
@@ -1816,7 +1934,9 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
     setSel(last ? fromKey(last) : null);
   };
   /** Select `next`; with `add` (Ctrl/Cmd/Shift held) it joins or leaves the selection instead, like CapCut. */
-  const pick = (next: typeof sel, add = false) => {
+  const pick = (next: typeof sel, add = false): void => {
+    // Crop mode belongs to what it was turned on for (Codex 2026-11-29: it carried over to the clip).
+    if (add || !next || !sel || keyOf(next) !== keyOf(sel)) setBoxCrop(false);
     if (add && next) return toggle(keyOf(next));
     sounds.select(null);
     setMulti([]);
@@ -1834,12 +1954,56 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
   const r3 = (x: number) => Math.round(x * 1000) / 1000;
   const selSeg = sel?.kind === "clip" ? segs.find((x) => x.id === sel.seg) : undefined;
   const selText = sel?.kind === "text" ? texts.find((x) => x.id === sel.id) : undefined;
-  const canDelete = Boolean(multi.length > 1 || selText || (selSeg && (selSeg.parts.length > 1 || segs.length > 1)) || (!sel && sounds.selId));
+  // The selected photo or video on top: as shown (cut to its clip) and as saved (edits start from it).
+  const layerSeg = sel?.kind === "layer" ? segs.find((x) => x.id === sel.seg) : undefined;
+  const selLayer = sel?.kind === "layer" ? layerSeg?.layers.find((x) => x.id === sel.id) : undefined;
+  const savedLayers = (seg: Seg) => seg.storedLayers;
+  /** Replace one layer of clip `seg` (by id); its saved timing stays when only its box or look changed. */
+  const putLayer = (seg: Seg, l: ClipLayer) => {
+    const shown = seg.layers.find((x) => x.id === l.id);
+    onLayers?.(seg.id, savedLayers(seg).map((x) => (x.id !== l.id ? x : shown && l.at === shown.at && l.end === shown.end && l.from === shown.from ? { ...l, at: x.at, end: x.end, from: x.from } : l)));
+  };
+  const dropLayer = (seg: Seg, id: string) => onLayers?.(seg.id, savedLayers(seg).filter((x) => x.id !== id));
+  /** A clip's shape (width / height), read from its file once (null until known: no place on a guessed shape). */
+  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const clipRatio = (seg: Seg) => ratios[seg.src ?? ""] ?? null;
+  // Each file read once (an edit never starts the reads again); nothing is kept after the editor closes.
+  const probing = useRef(new Set<string>());
+  const open = useRef(false);
+  useEffect(() => {
+    open.current = true;
+    return () => { open.current = false; };
+  }, []);
+  useEffect(() => {
+    for (const seg of segs) {
+      const src = seg.src;
+      if (!src || probing.current.has(src)) continue;
+      probing.current.add(src);
+      const v = document.createElement("video");
+      v.preload = "metadata";
+      v.muted = true;
+      v.onloadedmetadata = () => { if (open.current && v.videoWidth && v.videoHeight) setRatios((r) => ({ ...r, [src]: v.videoWidth / v.videoHeight })); v.removeAttribute("src"); v.load(); };
+      v.onerror = () => { probing.current.delete(src); };
+      v.src = seg.id === "hook" ? src : previewOf(src);
+    }
+  }, [segs]);
+  const canDelete = Boolean(multi.length > 1 || selText || selLayer || (selSeg && (selSeg.parts.length > 1 || segs.length > 1)) || (!sel && sounds.selId));
 
   /** ✂ at the playhead: the selected sound or text, else the clip under the playhead (two pieces, side by side). */
   const cut = (time: number) => {
     if (!sel && sounds.selId) {
       sounds.split(time);
+      return;
+    }
+    // The selected photo or video on top is cut, not the clip (like the clip editor).
+    if (selLayer && layerSeg) {
+      const saved = savedLayers(layerSeg).find((x) => x.id === selLayer.id) ?? selLayer;
+      const rel = time - layerSeg.offset;
+      if (savedLayers(layerSeg).length >= MAX_LAYERS || rel >= selLayer.end - MIN_LAYER + 1e-9) return;
+      const two = cutLayer(saved, rel, uid());
+      if (!two) return;
+      remember();
+      onLayers?.(layerSeg.id, savedLayers(layerSeg).flatMap((x) => (x.id === saved.id ? two : [x])));
       return;
     }
     if (selText) {
@@ -1988,6 +2152,16 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
    */
   const trimTo = (time: number, side: "left" | "right") => {
     if (multi.length > 1) return;
+    // A selected photo or video on top: its own start or end moves to the playhead (never the clip under it).
+    if (selLayer && layerSeg) {
+      const rel = time - layerSeg.offset;
+      if (side === "left" ? rel <= selLayer.at || rel >= selLayer.end - MIN_LAYER : rel >= selLayer.end || rel <= selLayer.at + MIN_LAYER) return;
+      remember();
+      const r = retimeLayer(selLayer, side === "left" ? { start: rel } : { end: rel }, layerSeg.len);
+      const saved = savedLayers(layerSeg).find((x) => x.id === selLayer.id);
+      onLayers?.(layerSeg.id, savedLayers(layerSeg).map((x) => (x.id === selLayer.id ? (side === "left" && saved ? { ...r, end: saved.end } : r) : x)));
+      return;
+    }
     if (selText) {
       if (side === "left" ? time <= selText.start || time >= selText.end - 0.1 : time >= selText.end || time <= selText.start + 0.1) return;
       remember();
@@ -2016,7 +2190,11 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
       clearSel();
       return;
     }
-    if (selText) {
+    if (selLayer && layerSeg) {
+      remember();
+      dropLayer(layerSeg, selLayer.id);
+      clearSel();
+    } else if (selText) {
       remember();
       onRemoveText(selText.id);
       clearSel();
@@ -2033,8 +2211,66 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
     } else if (sounds.selId) sounds.deleteSelected();
   };
 
+  // The camera button for clip `seg` (the same three ways in as the clip editor), and its phone QR under it.
+  const cameraFor = (seg: Seg) => onLayers && seg.editable && seg.src ? (
+    <AddLayerButton count={savedLayers(seg).length} clipLen={seg.len} onAdd={(l) => {
+      if (savedLayers(seg).length >= MAX_LAYERS) return;
+      remember();
+      const whole = l.at <= 0.001 && l.end >= seg.len - 0.001;
+      onAddLayer?.(seg.id, whole ? { ...l, end: l.kind === "video" && l.seconds ? l.seconds : 600 } : l);
+      pick({ kind: "layer", seg: seg.id, id: l.id });
+    }} onPhone={layerPhone ? () => setPhoneFor((f) => { if (f === seg.id) return null; claimPhone("editor"); return seg.id; }) : undefined} onFiles={onLayerFiles ? () => onLayerFiles(seg.id) : undefined} />
+  ) : undefined;
+  const phoneBox = (seg: Seg) => phoneFor === seg.id && layerPhone ? (
+    <div className="relative">
+      {layerPhone(seg.id)}
+      <button type="button" onClick={() => setPhoneFor(null)} aria-label="Close phone" title="Close" className="absolute right-2 top-2 rounded-lg p-1.5 text-soft hover:bg-raised hover:text-text">
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  ) : null;
   const side = (playback: PlaybackClock) => {
     const time = playback.get();
+    if (selLayer && layerSeg) {
+      // A photo or video on top: the same settings as in the clip editor (founder 2026-11-29: every clip the same).
+      const l = selLayer;
+      const lt = layerFileAt(l, Math.max(l.at, Math.min(l.end, time - layerSeg.offset)));
+      // At the playhead when clicked (it may have moved since this panel was drawn).
+      const ltNow = () => layerFileAt(l, Math.max(l.at, Math.min(l.end, playback.get() - layerSeg.offset)));
+      const put = (x: ClipLayer) => { rememberGesture(); putLayer(layerSeg, x); };
+      return (
+        <div className="space-y-3">
+          <div className="flex items-center gap-2 text-[14px] font-semibold">
+            <Film className="h-4 w-4 text-soft" />
+            {l.kind === "image" ? "Photo" : "Video"} on top
+          </div>
+          <AdvancedSettings
+            key={`layer:${layerSeg.id}:${l.id}`}
+            defaultOpen
+            // Its zoom row follows the playhead live (keyframes on its own clock), like a clip's.
+            playback={{ clock: playback, seg: { ...layerSeg, id: `layer:${l.id}`, start: l.from, end: layerFileEnd(l), parts: [{ id: "p0", start: l.from, end: layerFileEnd(l) }], adjust: { speed: layerSpeed(l) }, offset: layerSeg.offset + l.at, len: l.end - l.at, place: undefined }, change: (a) => { const own: Partial<Adjust> = { ...a }; if (l.kind !== "video") delete own.speed; else own.speed = l.adjust?.speed ?? 1; put({ ...l, adjust: own }); } }}
+            hide={l.kind === "image" ? ["speed", "volume"] : []}
+            value={l.adjust}
+            disabled={false}
+            onChange={(a) => {
+              const own = { ...a };
+              if (l.kind !== "video") delete own.speed;
+              const saved = savedLayers(layerSeg).find((x) => x.id === l.id) ?? l;
+              if (l.kind === "video" && speedOf(own) !== speedOf(l.adjust)) { rememberGesture(); onLayers?.(layerSeg.id, savedLayers(layerSeg).map((x) => (x.id === l.id ? { ...speedLayer(saved, speedOf(own), layerSeg.len), adjust: own } : x))); return; }
+              put({ ...l, adjust: own });
+            }}
+            motion={motionAt(l.adjust, lt)}
+            keyOn={keyAt(l.adjust, lt) >= 0}
+            onMotion={(patch) => { const a: Partial<Adjust> = setMotion(l.adjust, ltNow(), patch); if (l.kind !== "video") delete a.speed; put({ ...l, adjust: a }); }}
+            onKey={() => { const a: Partial<Adjust> = toggleKey(l.adjust, ltNow()); if (l.kind !== "video") delete a.speed; put({ ...l, adjust: a }); }}
+            top={<LayerPlacement box={l} cropping={boxCrop} onPlace={(p) => { setBoxCrop(false); put(p === "free" ? placeFree(l) : placePreset(l, p)); }} onCrop={() => setBoxCrop((c) => !c)} />}
+            onDelete={() => { remember(); dropLayer(layerSeg, l.id); clearSel(); }}
+            beside={cameraFor(layerSeg)}
+          />
+          {phoneBox(layerSeg)}
+        </div>
+      );
+    }
     if (selSeg) {
       const fileT = fileAt(selSeg, Math.max(0, Math.min(selSeg.len, time - selSeg.offset))).file;
       // The selected piece's own settings (Speed stays the clip's); a clip of one piece keeps them on the clip.
@@ -2064,7 +2300,21 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
             keyOn={keyAt(selAdj, fileT) >= 0}
             onMotion={(patch) => { rememberGesture(); setPieceAdjust(setMotion(selAdj, fileT, patch)); }}
             onKey={() => { rememberGesture(); setPieceAdjust(toggleKey(selAdj, fileT)); }}
+            // Where the clip sits, first (Full by default), like the clip editor.
+            top={onPlace && selSeg.editable && selSeg.src ? <LayerPlacement box={selSeg.place} cropping={boxCrop} onPlace={(p) => {
+              const ratio = clipRatio(selSeg);
+              if (!ratio) return;
+              setBoxCrop(false);
+              remember();
+              onPlace(selSeg.id, placeClip(ratio, p));
+            }} onCrop={() => {
+              const ratio = clipRatio(selSeg);
+              if (!selSeg.place) { if (!ratio) return; remember(); onPlace(selSeg.id, fullPlace(ratio)); }
+              setBoxCrop((c) => !c);
+            }} /> : undefined}
+            beside={cameraFor(selSeg)}
           />
+          {phoneBox(selSeg)}
         </div>
       );
     }
@@ -2235,6 +2485,41 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
             toolbar={toolbar}
             edit={{
               zoom,
+              ...(onLayers ? {
+                selLayer: sel?.kind === "layer" ? `${sel.seg}:${sel.id}` : null,
+                onSelectLayer: (segId: string, id: string) => {
+                  // Pressing the selected one again (a crop handle) keeps Crop mode.
+                  if (sel?.kind === "layer" && sel.seg === segId && sel.id === id) return;
+                  setBoxCrop(false);
+                  pick({ kind: "layer", seg: segId, id });
+                },
+                onLayerBegin: (segId: string, id: string) => {
+                  rememberGesture();
+                  const saved = segsRef.current.find((x) => x.id === segId)?.storedLayers.find((x) => x.id === id);
+                  if (saved) dragBase.current.set(`${segId}:${id}`, saved);
+                },
+                onLayerTiming: (segId: string, id: string, p: { start?: number; end?: number }) => {
+                  const seg = segsRef.current.find((x) => x.id === segId);
+                  const shown = seg?.layers.find((x) => x.id === id);
+                  // As it was when this drag began (in and back out keeps its saved tail).
+                  const saved = dragBase.current.get(`${segId}:${id}`) ?? seg?.storedLayers.find((x) => x.id === id);
+                  if (!seg || !shown || !saved) return;
+                  rememberGesture();
+                  // Timeline times to the clip's own; clamped on what shows, the saved length kept (like the clip editor).
+                  const rel = { ...(p.start !== undefined ? { start: p.start - seg.offset } : {}), ...(p.end !== undefined ? { end: p.end - seg.offset } : {}) };
+                  const r = retimeLayer(shown, rel, seg.len);
+                  const moved = rel.start !== undefined && rel.end !== undefined;
+                  const next = moved ? { ...r, end: Math.round((r.at + (saved.end - saved.at)) * 1000) / 1000 } : rel.start !== undefined ? { ...r, end: saved.end } : (rel.end ?? 0) >= seg.len - 0.0005 ? { ...r, end: Math.max(saved.end, r.end) } : r;
+                  onLayers(seg.id, seg.storedLayers.map((x) => (x.id === id ? next : x)));
+                },
+                onLayerBox: (segId: string, l: ClipLayer) => { const seg = segsRef.current.find((x) => x.id === segId); if (seg) { rememberGesture(); putLayer(seg, l); } },
+                onLayerDelete: (segId: string, id: string) => { const seg = segsRef.current.find((x) => x.id === segId); if (seg) { remember(); dropLayer(seg, id); clearSel(); } },
+                cropping: boxCrop,
+              } : {}),
+              ...(onPlace ? {
+                selPlaced: sel?.kind === "clip" ? sel.seg : null,
+                onPlaceBox: (segId: string, p: Place) => { rememberGesture(); onPlace(segId, p); },
+              } : {}),
               selClip: sel?.kind === "clip" ? `${sel.seg}:${sel.part}` : null,
               selText: sel?.kind === "text" ? sel.id : null,
               selKeys: new Set(multi),
