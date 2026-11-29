@@ -18,7 +18,7 @@ const valid = load('src/lib/server/run-validation.ts', { '@/lib/client': { AVATA
 const VID = '0f8b2c1e-1111-4222-8333-944455556666.mp4';
 const IMG = '0f8b2c1e-1111-4222-8333-944455556667.png';
 
-finish('clip-layers-checks', 143, () => checks, async () => {
+finish('clip-layers-checks', 144, () => checks, async () => {
   // Adding one: over the whole clip, centred, its own shape.
   const land = L.newLayer({ mediaId: VID, kind: 'video', name: 'screen.mp4', ratio: 16 / 9, seconds: 20 }, 4, 'a');
   eq([land.at, land.end, land.from, land.w], [0, 4, 0, 60], 'a video over a 4 s clip: the whole clip, 60% wide');
@@ -319,6 +319,9 @@ finish('clip-layers-checks', 143, () => checks, async () => {
   const t13 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
   const r13 = fs.readFileSync('src/components/run-view.tsx', 'utf8');
   ok(/adjustPieceAt\(i, setMotion\(base, at, panBy/.test(t13) && (t13.match(/window\.addEventListener\("pointercancel", up\);/g) ?? []).length >= 2 && /setTimeout\(\(\) => \{ panned\.current = false; \}, 0\);/.test(t13) && /onRestore=\{\(x\) => \{ dropQueuedLayers\(\); save\(/.test(r13) && /if \(e\.persisted && runRef\.current\) setRun\(runRef\.current\);/.test(r13), 'every grab changes the piece on screen; a grab released elsewhere swallows no later click; Undo is never undone by a queued change; back from the cache the page shows what was saved');
+
+  const t14 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  ok(/const SELECT_RING = "pointer-events-none absolute inset-0 z-\[5\] rounded-\[inherit\] ring-\[3px\] ring-inset ring-accent/.test(t14) && (t14.match(/\{on && <span aria-hidden className=\{SELECT_RING\} \/>\}/g) ?? []).length === 4 && /mainSelected=\{mainSel && !layerSel\}/.test(t14) && /setPick\(null\);\s*setMainSel\(false\);/.test(t14), 'a selected bar (the main clip, a piece, an overlay; both editors) has a thick border over its frames');
 
   // The export: on its own clip's frames only, drawn by the browser under the texts, with its sound.
   const render = await import('../render/render.mjs');

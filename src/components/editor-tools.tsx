@@ -39,6 +39,10 @@ let activeLayerEditor: object | null = null;
 /** The last file time a layer shows (the same clamp as layerFileAt, so its zoom row and its preview agree). */
 const layerFileEnd = (l: ClipLayer) => Math.max(l.from + 0.001, layerFileAt(l, l.end));
 
+/** A selected bar on a timeline: a thick accent border with a white inner line, drawn over its frames so it shows on
+ *  dark and bright frames alike (founder 2026-11-29: the selected main clip was hard to see). */
+const SELECT_RING = "pointer-events-none absolute inset-0 z-[5] rounded-[inherit] ring-[3px] ring-inset ring-accent shadow-[inset_0_0_0_4px_rgba(255,255,255,0.9)]";
+
 /** The whole frame, as a box (a clip at Full). */
 const FULL_BOX = { x: 0, y: 0, w: 100, ratio: 9 / 16 };
 
@@ -513,8 +517,11 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                 const second: Part = { id: uid(), start: f, end: herePart.end, ...(herePart.adjust ? { adjust: herePart.adjust } : {}) };
                 change([...seg.parts.slice(0, here.i), { ...herePart, end: f }, second, ...seg.parts.slice(here.i + 1)]);
                 setPick(null);
+                setMainSel(false);
+                setCropping(false);
               }}
               layers={layers}
+              mainSelected={mainSel && !layerSel}
               selectedLayer={layerSel}
               onSelectLayer={(lid) => { setPlaying(false); selectLayer(lid); }}
               onLayerTiming={(lid, patch) => {
@@ -1358,6 +1365,7 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
                     style={{ left: pct(a), width: `calc(${pct(b)} - ${pct(a)})`, transform: moving && clipMove ? `translateX(${clipMove.dx}px)` : undefined }}
                   >
                     {x.src && count > 0 && <Filmstrip src={x.src} times={times} frame={FRAME} />}
+                    {on && <span aria-hidden className={SELECT_RING} />}
                     <span className={`relative flex min-w-0 items-center gap-1 ${x.src ? "self-start mt-1 rounded bg-black/60 px-1.5 py-0.5 text-white" : ""}`}>
                       <Film className="h-3 w-3 shrink-0" />
                       <span className="truncate">{x.parts.length > 1 ? pieceName(name, pi) : name}</span>
@@ -1452,6 +1460,7 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
                   className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] px-3.5 text-[10.5px] font-bold text-white outline-none active:cursor-grabbing ${on ? "ring-[3px] ring-inset ring-accent" : ""}`}
                   style={{ left: pct(a), width: `calc(${pct(b)} - ${pct(a)})` }}
                 >
+                  {on && <span aria-hidden className={SELECT_RING} />}
                   <span className="relative truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
                   <span aria-label="Start" data-seg={g.id} data-layer={l.id} data-mode="left" onPointerDown={dragLayer} className="absolute inset-y-0 left-0 z-10 flex w-2.5 cursor-ew-resize touch-none items-center justify-center rounded-l-md bg-ink"><span className="h-2.5 w-0.5 rounded-full bg-white" /></span>
                   <span aria-label="End" data-seg={g.id} data-layer={l.id} data-mode="right" onPointerDown={dragLayer} className="absolute inset-y-0 right-0 z-10 flex w-2.5 cursor-ew-resize touch-none items-center justify-center rounded-r-md bg-ink"><span className="h-2.5 w-0.5 rounded-full bg-white" /></span>
@@ -3549,7 +3558,7 @@ const pieceName = (name: string, i: number) => (/\d$/.test(name) ? `${name}.${i 
 
 /** Player bar under a clip: play/pause, time, ruler, the clip's pieces side by side (Cut splits the piece under
  *  the playhead; the selected piece has trim handles and can be deleted), text bars, keyframes, Undo. */
-function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, selected, onSelect, draft, onTrim, onTrimEnd, onDelete, onSeek, onCut, canCut, cutTitle, texts, onTiming, keys, onKeyMove, canUndo, onUndo, layers = [], selectedLayer = null, onSelectLayer, onLayerTiming, onDeleteLayer, onLayerBegin }: {
+function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, selected, onSelect, draft, onTrim, onTrimEnd, onDelete, onSeek, onCut, canCut, cutTitle, texts, onTiming, keys, onKeyMove, canUndo, onUndo, layers = [], selectedLayer = null, onSelectLayer, onLayerTiming, onDeleteLayer, onLayerBegin, mainSelected = false }: {
   label: string;
   /** Cut's hover text when it cuts something else than the clip (the selected photo or video). */
   cutTitle?: string;
@@ -3561,6 +3570,8 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
   onDeleteLayer?: (id: string) => void;
   /** A drag of a layer's bar begins. */
   onLayerBegin?: (id: string) => void;
+  /** The clip itself is selected (a click on it in the preview): its bar shows it clearly. */
+  mainSelected?: boolean;
   playing: boolean;
   onPlay: () => void;
   t: number;
@@ -3698,7 +3709,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
             // While trimming, the piece keeps its start and the pieces after it slide along (no gap).
             const cutBy = draft ? pieces[draft.i].len - (draft.b - draft.a) : 0;
             const [pa, pb] = draft?.i === i ? [p.at, p.at + draft.b - draft.a] : draft && i > draft.i ? [p.at - cutBy, p.at + p.len - cutBy] : [p.at, p.at + p.len];
-            const on = pieces.length > 1 && p.id === selected;
+            const on = (pieces.length > 1 && p.id === selected) || (mainSelected && (pieces.length === 1 || p.id === selected || !selected));
             const dim = Boolean(selected) && pieces.length > 1 && !on;
             // Frames across the piece (one every 28px) from the part of the file it plays, rounded to 0.5s so they are reused.
             const FRAME = 28;
@@ -3732,7 +3743,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                 {/* Not selected while another piece is: lighter. */}
                 {dim && count > 0 && <span aria-hidden className="pointer-events-none absolute inset-0 bg-white/55" />}
                 <span className={`relative truncate ${count > 0 ? "rounded bg-black/60 px-1.5 py-0.5" : ""}`}>{pieces.length > 1 ? pieceName(label, i) : label}</span>
-                {on && <span aria-hidden className="pointer-events-none absolute inset-0 ring-2 ring-inset ring-accent" />}
+                {on && <span aria-hidden className={SELECT_RING} />}
               </div>
             );
           })}
@@ -3879,7 +3890,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                       })()
                     )}
                     <span className="relative truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
-                    {on && <span aria-hidden className="pointer-events-none absolute inset-0 ring-[3px] ring-inset ring-accent" />}
+                    {on && <span aria-hidden className={SELECT_RING} />}
                     <span aria-label="Start" onPointerDown={(e) => drag(e, "left")} className="absolute inset-y-0 left-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center rounded-l-md bg-ink">
                       <span className="h-3 w-0.5 rounded-full bg-white" />
                     </span>

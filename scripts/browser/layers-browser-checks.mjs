@@ -190,6 +190,7 @@ try {
   // A click on the clip selects it (a clear border), never full screen; the settings stay open and now show the clip's.
   await ev(`document.querySelector('[data-layer-frame] [aria-label$="(the clip)"]').click()`);
   check(await waitFor(`!!document.querySelector('[data-layer-frame] [class*="ring-[3px]"]')`, 3000) && !(await ev(`!!document.querySelector('[role=dialog][aria-modal=true] video')`)), "a click on the clip selects it with a thick border, and does not open full screen");
+  check(await ev(`[...document.querySelectorAll('[role=button]')].some(b=>!b.closest('[data-layer-frame]')&&b.querySelector('[class*="shadow-[inset_0_0_0_4px"]')&&!/on top/.test(b.getAttribute('aria-label')||''))`), "the selected clip's timeline bar shows a thick border too");
   await sleep(500);
   check(await waitFor(`${PLACE()}?.value==='full'`, 5000), "the open settings now show the clip's, with Full chosen");
   await place("top");
