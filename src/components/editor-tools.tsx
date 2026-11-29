@@ -1879,16 +1879,17 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
   });
   // The state before overlays landed from My files or the phone (`added` went up): that is their Undo step. The last
   // drawn state is kept after every render, so the step is exactly what was there before they came.
-  const lastSnap = useRef<EditorSnap | null>(null);
+  // Only what the snapshot is made of is kept each render (cheap); the snapshot itself is built when needed.
+  const lastState = useRef<{ run: Run; texts: TextLayer[]; videoLen: number } | null>(null);
   const seenAdded = useRef(added);
-  // First (effects run in order): the snapshot from the render before they landed.
+  // First (effects run in order): the state from the render before they landed.
   useEffect(() => {
     if (seenAdded.current === added) return;
     seenAdded.current = added;
-    const before = lastSnap.current;
-    if (before) { setPast((p) => [...p.slice(-49), before]); setFuture([]); }
+    const b = lastState.current;
+    if (b) { const before: EditorSnap = { hook: b.run.hook, demo: b.run.demo, texts: b.texts, sounds: soundPieces(b.run, b.videoLen) }; setPast((p) => [...p.slice(-49), before]); setFuture([]); }
   }, [added]);
-  useEffect(() => { lastSnap.current = snap(); });
+  useEffect(() => { lastState.current = { run, texts, videoLen }; });
   const undo = () => {
     const last = past[past.length - 1];
     if (!last) return;
