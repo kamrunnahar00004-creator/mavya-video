@@ -46,6 +46,9 @@ const key = async (k, code, vk) => { await send("Input.dispatchKeyEvent", { type
 const button = (text) => `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)})`;
 const clickText = (text) => ev(`(${button(text)})?.click() ?? "missing"`);
 const CAM = `document.querySelector('[aria-label="Add photos/videos"]')`;
+// The Place dropdown (in the editor `scope`): its value, and choosing one.
+const PLACE = (scope = "") => `document.querySelector('${scope} select[aria-label="Place"]')`;
+const place = (value, scope = "") => ev(`(()=>{const s=${PLACE(scope)};const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(s,${JSON.stringify(value)});s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
 
 await send("Page.enable"); await send("Runtime.enable"); await send("DOM.enable");
 
@@ -89,14 +92,25 @@ try {
   let r = await until((x) => layersOf(x).length === 1, "the picked photo");
   let l = layersOf(r)[0] ?? {};
   check(l.kind === "image" && l.mediaId === O && l.at === 0 && l.end === 600 && l.w === 60 && Math.abs(l.x - 20) < 0.01, `it covers the whole clip (stored as whole, shown to the clip's end), centred, 60% wide (${JSON.stringify(l).slice(0, 200)})`);
-  check(await waitFor(`document.querySelector('[role=group][aria-label="Place"] button[aria-pressed=true]')?.textContent.trim()==='On top'`), "it is selected: its settings open with On top chosen");
-  check(await ev(`(()=>{const g=document.querySelector('[role=group][aria-label="Place"]');const flip=[...document.querySelectorAll('span')].find(s=>s.textContent.trim()==='Flip');return !!g&&!!flip&&(g.compareDocumentPosition(flip)&Node.DOCUMENT_POSITION_FOLLOWING)&&[...g.querySelectorAll('button')].map(b=>b.textContent.trim()).join('|')==='On top|Full|Top half|Bottom half|Crop'})()`), "On top, Full, Top half, Bottom half, Crop sit first in its settings, above Flip");
+  // A pick only selects it (founder 2026-11-29): its settings stay closed until the settings button is pressed.
+  // (An earlier step pressed the settings button, so they are open: they stay open and show the new pick.)
+  check(await waitFor(`!!document.querySelector('[aria-label^="Photo on top"][aria-pressed=true]')`), "it is selected");
+  // Closing them and selecting something else keeps them closed.
+  if (await ev(`!!${PLACE()}`)) await ev(`document.querySelector('[aria-label="More settings"]').click()`);
+  await ev(`document.querySelector('[data-layer-frame] [aria-label$="(the clip)"]').click()`);
+  await sleep(300);
+  const prow = await rect(`document.querySelector('[aria-label^="Photo on top"][class*="bg-[#243142]"]')`);
+  await tap(prow.x + prow.w / 2, prow.y + prow.h / 2);
+  check(!(await ev(`!!${PLACE()}`)), "selecting never opens the settings");
+  await ev(`document.querySelector('[aria-label="More settings"]').click()`);
+  check(await waitFor(`${PLACE()}?.value==='free'`), "the settings button opens its settings, with On top chosen");
+  check(await ev(`(()=>{const g=${PLACE()};const flip=[...document.querySelectorAll('span')].find(s=>s.textContent.trim()==='Flip');return !!g&&!!flip&&(g.compareDocumentPosition(flip)&Node.DOCUMENT_POSITION_FOLLOWING)&&[...g.options].map(o=>o.textContent.trim()).join('|')==='On top|Full|Top half|Bottom half'&&[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Crop')})()`), "Place is one dropdown (On top, Full, Top half, Bottom half) with Crop beside it, above Flip");
   check(await ev(`!document.querySelector('input[aria-label="Speed"]') && !document.querySelector('input[aria-label="Volume"]') && !!document.querySelector('input[aria-label="Exposure"]') && !!document.querySelector('[aria-label="Delete it"]')`), "its own settings: no Speed, no Volume for a photo, a trash button");
   check(await ev(`!!document.querySelector('[aria-label^="Photo on top"][class*="bg-[#243142]"]')`), "its timeline row looks like a clip (no purple)");
   check(await waitFor(`!!document.querySelector('[aria-label^="Photo on top"][class*="bg-[#243142]"] span[style*="api/media"]')`, 5000), "its row shows its picture");
 
   // 2. Top half (split screen).
-  await clickText("Top half");
+  await place("top");
   r = await until((x) => layersOf(x)[0]?.w === 100, "Top half");
   l = layersOf(r)[0];
   check(l.x === 0 && l.y === 0 && l.crop?.[0] > 0.1 && l.crop[0] === l.crop[2], `Top half: full width at the top, cut evenly from the sides (${JSON.stringify(l.crop)})`);
@@ -119,10 +133,11 @@ try {
   r = await until((x) => layersOf(x).length === 2, "Cut");
   const [a, b] = layersOf(r);
   check(Math.abs(a.end - 1.5) < 0.15 && a.end === b.at && b.end >= 3, `Cut: two pieces meeting at the playhead (${a.end} / ${b.at})`);
-  check(await ev(`document.querySelectorAll('[title^="Click to select. Drag to move. Drag the ends"]').length`) === 2, "each piece has its own row on the timeline");
+  const rowsN = await ev(`document.querySelectorAll('[aria-label^="Photo on top"][class*="bg-[#243142]"]').length`);
+  check(rowsN === 2, `each piece has its own row on the timeline (${rowsN})`);
 
   // 6. Delete the selected one with the Delete key, whatever has the focus.
-  const bar = await rect(`document.querySelectorAll('[title^="Click to select. Drag to move. Drag the ends"]')[1]`);
+  const bar = await rect(`document.querySelectorAll('[aria-label^="Photo on top"][class*="bg-[#243142]"]')[1]`);
   await tap(bar.x + bar.w / 2, bar.y + bar.h / 2);
   await ev(`document.activeElement?.blur()`);
   await key("Delete", "Delete", 46);
@@ -143,15 +158,20 @@ try {
   check(Math.abs(layersOf(r)[1].end - 1.5) < 0.01, `at 2x it covers half as long (${layersOf(r)[1]?.end})`);
   check(await ev(`[...document.querySelectorAll('video')].some(v=>v.src.includes(${JSON.stringify(up.mediaId)}))`), "it plays on the preview");
   // 8. The clip itself: the same places, Full by default; Top half leaves black below.
-  await ev(`document.querySelector('[data-layer-frame] [aria-label="Play full screen"]').click()`);
+  // A click on the clip selects it (a clear border), never full screen; the settings stay open and now show the clip's.
+  await ev(`document.querySelector('[data-layer-frame] [aria-label$="(the clip)"]').click()`);
+  check(await waitFor(`!!document.querySelector('[data-layer-frame] [class*="ring-[3px]"]')`, 3000) && !(await ev(`!!document.querySelector('[role=dialog][aria-modal=true] video')`)), "a click on the clip selects it with a thick border, and does not open full screen");
   await sleep(500);
-  if (!(await ev(`!!document.querySelector('[role=group][aria-label="Place"]')`))) await ev(`document.querySelector('[aria-label="More settings"]').click()`);
-  check(await waitFor(`document.querySelector('[role=group][aria-label="Place"] button[aria-pressed=true]')?.textContent.trim()==='Full'`, 5000), "the clip's own settings start with Full chosen");
-  await clickText("Top half");
+  check(await waitFor(`${PLACE()}?.value==='full'`, 5000), "the open settings now show the clip's, with Full chosen");
+  await place("top");
   r = await until((x) => x.demo.clips[0].place?.w === 100, "the clip's Top half");
   check(r.demo.clips[0].place.y === 0 && !!(await ev(`!!document.querySelector('[data-layer-frame] .bg-black')`)), "the clip fills the top half, black below");
-  await clickText("Full");
+  await place("full");
   r = await until((x) => !x.demo.clips[0].place, "back to Full");
+  // Full screen only from its button (bottom left).
+  await ev(`document.querySelector('[data-layer-frame] [aria-label="Play full screen"]').click()`);
+  check(await waitFor(`!!document.querySelector('[role=dialog][aria-modal=true] video')`, 5000), "the full-screen button (bottom left) plays it full screen");
+  await key("Escape", "Escape", 27);
   // 9. The full editor: overlays have rows, settings, Delete; a clip has its place row.
   const before = layersOf(await api()).length;
   await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Edit video')).click()`);
@@ -159,7 +179,7 @@ try {
   check(await waitFor(`!!(${row})`, 30000), "the full editor shows a row for each photo or video on top");
   const rb = await rect(row);
   await tap(rb.x + rb.w / 2, rb.y + rb.h / 2);
-  check(await waitFor(`[...document.querySelectorAll('[aria-label="Edit video"] div')].some(d=>/on top$/.test(d.textContent.trim())&&d.childElementCount<=2) && !!document.querySelector('[aria-label="Edit video"] [role=group][aria-label="Place"]')`, 5000), "selecting it shows its settings with the place row");
+  check(await waitFor(`[...document.querySelectorAll('[aria-label="Edit video"] div')].some(d=>/on top$/.test(d.textContent.trim())&&d.childElementCount<=2) && !!document.querySelector('[aria-label="Edit video"] select[aria-label="Place"]')`, 5000), "selecting it shows its settings with the place row");
   await ev(`document.activeElement?.blur()`);
   await key("Delete", "Delete", 46);
   r = await until((x) => layersOf(x).length === before - 1, "Delete in the full editor");
@@ -167,7 +187,7 @@ try {
   if (await ev(`!!(${clipBar})`)) {
     const cb = await rect(clipBar);
     await tap(cb.x + cb.w / 2, cb.y + cb.h / 2);
-    check(await waitFor(`!!document.querySelector('[aria-label="Edit video"] [role=group][aria-label="Place"]') && !!document.querySelector('[aria-label="Edit video"] [aria-label="Add photos/videos"]')`, 5000), "a selected clip shows its place row and the camera button");
+    check(await waitFor(`!!document.querySelector('[aria-label="Edit video"] select[aria-label="Place"]') && !!document.querySelector('[aria-label="Edit video"] [aria-label="Add photos/videos"]')`, 5000), "a selected clip shows its place row and the camera button");
   } else check(false, "the full editor shows the clips");
   await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Done')?.click()`);
   await sleep(500);

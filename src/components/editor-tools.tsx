@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { memo, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 
-import { ArrowLeftRight, Check, ClipboardPaste, Copy, Diamond, Film, FolderOpen, ListOrdered, Loader2, Magnet, Monitor, Music, Pause, Play, Plus, Redo2, Scissors, SlidersHorizontal, Smartphone, Undo2, Volume1, Volume2, VolumeX, Trash2, Type, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, Check, ClipboardPaste, Copy, Diamond, Film, FolderOpen, ListOrdered, Maximize2, Loader2, Magnet, Monitor, Music, Pause, Play, Plus, Redo2, Scissors, SlidersHorizontal, Smartphone, Undo2, Volume1, Volume2, VolumeX, Trash2, Type, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
 import { frameAt } from "@/lib/filmstrip";
 import { waveform } from "@/lib/waveform";
 
@@ -108,6 +108,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   const [cropping, setCropping] = useState(false);
   // The clip itself selected (a placed clip's box shows its handles).
   const [mainSel, setMainSel] = useState(false);
+  // The settings panel open or closed, whatever is selected (a click never opens it).
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [guides, setGuides] = useState<{ v: number | null; h: number | null }>({ v: null, h: null });
   // One that just arrived (My files, the phone, an upload finishing) is selected, its settings open.
   const layerIds = seg.layers.map((l) => l.id).join(",");
@@ -387,14 +389,19 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                   onPointerDown={panStart}
                   onClick={() => {
                     if (panned.current) return;
-                    // A click beside the selected photo, video or placed clip lets go of it; otherwise it plays full screen.
-                    if (layerSel || mainSel) { setMainSel(false); setCropping(false); return selectLayer(null); }
-                    setFull(true);
+                    // A click selects (founder 2026-11-29): the clip itself, or nothing beside a placed clip's box.
+                    // Full screen is only the ⛶ button.
+                    setPlaying(false);
+                    setCropping(false);
+                    selectLayer(null);
+                    setMainSel(!seg.place);
+                    // The piece on screen is what its settings change (Codex 2026-11-29).
+                    if (!seg.place && seg.parts.length > 1) setPick(seg.parts[here.i].id);
                   }}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); setFull(true); } }}
-                  aria-label="Play full screen"
-                  title={zoomed ? "Drag to move the picture" : undefined}
-                  className={`absolute inset-0 overflow-hidden ${zoomed ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-zoom-in"}`}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); selectLayer(null); setMainSel(true); if (seg.parts.length > 1) setPick(seg.parts[here.i].id); } }}
+                  aria-label={`${seg.label} (the clip)`}
+                  title={zoomed && !seg.place ? "Drag to move the picture" : undefined}
+                  className={`absolute inset-0 overflow-hidden ${zoomed && !seg.place ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-pointer"}`}
                 >
                   <WarmthFilter adjust={shown} />
                   {/* Placed (founder 2026-11-29: the clip gets the same places as a photo or video on top): in its box,
@@ -404,10 +411,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                   <BoxFrame box={seg.place ?? FULL_BOX} label={`${seg.label} (the clip)`} edit={onPlace && seg.place ? {
                     selected: mainSel && !layerSel,
                     cropping: cropping && mainSel && !layerSel,
-                    onSelect: () => { setPlaying(false); selectLayer(null); setMainSel(true); },
+                    onSelect: () => { setPlaying(false); selectLayer(null); setMainSel(true); if (seg.parts.length > 1) setPick(seg.parts[here.i].id); },
                     onChange: (p) => onPlace(p),
-                    // A placed clip can cover the whole preview: a double-click still plays it full screen.
-                    onOpen: () => setFull(true),
                     onGuides: setGuides,
                   } : undefined}>
                     <div className="absolute inset-0" style={seg.place ? look : undefined}>
@@ -426,11 +431,20 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                     } : undefined} />
                   ))}
                   <SnapGuides guides={guides} />
+                  {/* The clip selected (at Full it is the whole preview): a clear border, like a selected box. */}
+                  {mainSel && !layerSel && !seg.place && <span aria-hidden className="pointer-events-none absolute inset-0 z-20 rounded-2xl ring-[3px] ring-inset ring-accent shadow-[inset_0_0_0_5px_rgba(0,0,0,0.25)]" />}
                   {/* One caption at a time at a boundary (end is exclusive), except the clip's very end shows its last caption. */}
                   {local.filter((x) => x.text.trim() && (showsAt(x, t) || (x.end >= len - 0.001 && t >= len - 0.001 && t >= x.start - 0.001))).map((x) => <TextOverlay key={x.id} x={x} onPatch={onPatch} />)}
                 </div>
               ) : null)}
             {overlay}
+            {/* Full screen, only from here (founder 2026-11-29: a click on the video selects it). */}
+            {live && seg.src && !cover && (
+              <button type="button" onClick={(e) => { e.stopPropagation(); setFull(true); }} aria-label="Play full screen" title="Play full screen"
+                className="absolute bottom-2 left-2 z-30 flex h-8 w-8 items-center justify-center rounded-lg bg-black/55 text-white hover:bg-black/70">
+                <Maximize2 className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
           {live && (
@@ -548,7 +562,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
           {layer ? (
             <AdvancedSettings
               key={`layer:${layer.id}`}
-              defaultOpen
+              open={settingsOpen}
+              onOpen={setSettingsOpen}
               // Same settings as a clip, Speed too (founder 2026-11-29); a photo has no Speed or Volume.
               hide={layer.kind === "image" ? ["speed", "volume"] : []}
               value={layer.adjust}
@@ -573,6 +588,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
           ) : (
             <AdvancedSettings
               key={seg.parts[target]?.id}
+              open={settingsOpen}
+              onOpen={setSettingsOpen}
               value={adj}
               disabled={!live}
               onChange={setAdj}
@@ -925,13 +942,19 @@ function WholeMedia({ playback, segs, texts, playing, onTextMove, onTextPick, cl
   const seg = hit ?? segs[segs.length - 1];
   const { file: at, i: piece } = fileAt(seg, time - seg.offset);
   return (
-    <div data-layer-frame className={`relative aspect-[9/16] overflow-hidden rounded-2xl border border-line bg-[#1c2633] [container-type:size] ${cls}`} style={style}>
+    <div data-layer-frame className={`relative aspect-[9/16] overflow-hidden rounded-2xl border border-line bg-[#1c2633] [container-type:size] ${cls}`} style={style}
+      // A click on the video selects the clip playing there (founder 2026-11-29: every clip is selected the same way).
+      onClick={edit && hit && seg.src ? () => edit.onSelectClip(seg.id, seg.parts[piece]?.id ?? seg.parts[0].id) : undefined}
+      role={edit && hit && seg.src ? "button" : undefined}
+      tabIndex={edit && hit && seg.src ? 0 : undefined}
+      aria-label={edit && hit && seg.src ? `${seg.label} (the clip on screen)` : undefined}
+      onKeyDown={edit && hit && seg.src ? (e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); edit.onSelectClip(seg.id, seg.parts[piece]?.id ?? seg.parts[0].id); } } : undefined}>
       {!hit ? null : seg.src ? (
         <>
           <SegmentVideos segs={segs} seg={seg} at={at} piece={piece} playing={playing} />
           {/* The selected placed clip: its box takes drags (drawn by SegmentVideos underneath). */}
           {edit?.onPlaceBox && seg.place && edit.selPlaced === seg.id && (
-            <BoxFrame box={seg.place} label={`${seg.label} (the clip)`} edit={{ selected: true, cropping: Boolean(edit.cropping), onSelect: () => undefined, onChange: (p) => edit.onPlaceBox?.(seg.id, p), onGuides: setGuides }}>
+            <BoxFrame box={seg.place} label={`${seg.label} (the clip)`} edit={{ selected: true, cropping: Boolean(edit.cropping), onSelect: () => { if (!edit.cropping) edit.onSelectClip(seg.id, seg.parts[piece]?.id ?? seg.parts[0].id); }, onChange: (p) => edit.onPlaceBox?.(seg.id, p), onGuides: setGuides }}>
               <span />
             </BoxFrame>
           )}
@@ -1388,7 +1411,7 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
                   data-seg={g.id} data-layer={l.id} data-mode="move" onPointerDown={dragLayer}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); edit.onSelectLayer?.(g.id, l.id); } }}
                   title="Click to select. Drag to move. Drag the ends to make it longer or shorter."
-                  className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] px-3.5 text-[10.5px] font-bold text-white outline-none active:cursor-grabbing ${on ? "ring-2 ring-inset ring-accent" : ""}`}
+                  className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] px-3.5 text-[10.5px] font-bold text-white outline-none active:cursor-grabbing ${on ? "ring-[3px] ring-inset ring-accent" : ""}`}
                   style={{ left: pct(a), width: `calc(${pct(b)} - ${pct(a)})` }}
                 >
                   <span className="relative truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
@@ -1818,6 +1841,8 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
   const [sel, setSel] = useState<{ kind: "clip"; seg: string; part: string } | { kind: "text"; id: string } | { kind: "layer"; seg: string; id: string } | null>(null);
   // Crop mode for the selected photo or video on top, or the selected placed clip.
   const [boxCrop, setBoxCrop] = useState(false);
+  // The settings panel open or closed whatever is selected (a click only selects; founder 2026-11-29).
+  const [settingsOpen, setSettingsOpen] = useState(true);
   // The latest clips: a drag's later steps read them, so something added meanwhile (a phone upload) is kept.
   const segsRef = useRef(segs);
   useEffect(() => { segsRef.current = segs; });
@@ -2247,7 +2272,8 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
           </div>
           <AdvancedSettings
             key={`layer:${layerSeg.id}:${l.id}`}
-            defaultOpen
+            open={settingsOpen}
+            onOpen={setSettingsOpen}
             // Its zoom row follows the playhead live (keyframes on its own clock), like a clip's.
             playback={{ clock: playback, seg: { ...layerSeg, id: `layer:${l.id}`, start: l.from, end: layerFileEnd(l), parts: [{ id: "p0", start: l.from, end: layerFileEnd(l) }], adjust: { speed: layerSpeed(l) }, offset: layerSeg.offset + l.at, len: l.end - l.at, place: undefined }, change: (a) => { const own: Partial<Adjust> = { ...a }; if (l.kind !== "video") delete own.speed; else own.speed = l.adjust?.speed ?? 1; put({ ...l, adjust: own }); } }}
             hide={l.kind === "image" ? ["speed", "volume"] : []}
@@ -2292,7 +2318,8 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
           </div>
           <AdvancedSettings
             key={`${selSeg.id}|${partAt}`}
-            defaultOpen
+            open={settingsOpen}
+            onOpen={setSettingsOpen}
             playback={{ clock: playback, seg: selSeg, change: (a) => { rememberGesture(); setPieceAdjust(a); } }}
             value={selAdj}
             disabled={!selSeg.editable || !selSeg.src}
@@ -3182,7 +3209,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
 }
 
 /** Step 3 Advanced settings: brightness, contrast, saturation, warmth and zoom of the hook clip. */
-function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, onKey, playback, defaultOpen = false, hide = [], beside, top, onDelete }: {
+function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, onKey, playback, defaultOpen = false, hide = [], beside, top, onDelete, open: openProp, onOpen }: {
   /** First in the panel (where a photo or video on top sits). */
   top?: React.ReactNode;
   /** A trash button beside Flip (a photo or video on top). */
@@ -3202,8 +3229,14 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
   onKey: () => void;
   /** Start open (the full editor shows the settings right away). */
   defaultOpen?: boolean;
+  /** Open state held by the editor, so it stays as it is when the selection changes (founder 2026-11-29: a click
+   *  only selects; the settings stay open or closed, showing what is selected). */
+  open?: boolean;
+  onOpen?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [ownOpen, setOwnOpen] = useState(defaultOpen);
+  const open = openProp ?? ownOpen;
+  const setOpen = (f: (o: boolean) => boolean) => { const next = f(open); setOwnOpen(next); onOpen?.(next); };
   const v = fullAdjust(value);
   return (
     <div className="space-y-2">
@@ -3780,7 +3813,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                       if ((e.key === "Delete" || e.key === "Backspace") && onDeleteLayer) { e.preventDefault(); e.stopPropagation(); onDeleteLayer(l.id); }
                     }}
                     title="Click to select. Drag to move. Drag the ends to make it longer or shorter."
-                    className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] px-4 text-[10.5px] font-bold text-white outline-none active:cursor-grabbing ${on ? "ring-2 ring-inset ring-accent" : ""}`}
+                    className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] px-4 text-[10.5px] font-bold text-white outline-none active:cursor-grabbing ${on ? "ring-[3px] ring-inset ring-accent" : ""}`}
                     style={{ left: pct(Math.min(l.at, len)), width: pct(Math.max(0, Math.min(l.end, len) - Math.min(l.at, len))) }}
                   >
                     {l.kind === "image" ? (
@@ -3796,7 +3829,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                       })()
                     )}
                     <span className="relative truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
-                    {on && <span aria-hidden className="pointer-events-none absolute inset-0 ring-2 ring-inset ring-accent" />}
+                    {on && <span aria-hidden className="pointer-events-none absolute inset-0 ring-[3px] ring-inset ring-accent" />}
                     <span aria-label="Start" onPointerDown={(e) => drag(e, "left")} className="absolute inset-y-0 left-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center rounded-l-md bg-ink">
                       <span className="h-3 w-0.5 rounded-full bg-white" />
                     </span>

@@ -18,7 +18,7 @@ const valid = load('src/lib/server/run-validation.ts', { '@/lib/client': { AVATA
 const VID = '0f8b2c1e-1111-4222-8333-944455556666.mp4';
 const IMG = '0f8b2c1e-1111-4222-8333-944455556667.png';
 
-finish('clip-layers-checks', 131, () => checks, async () => {
+finish('clip-layers-checks', 136, () => checks, async () => {
   // Adding one: over the whole clip, centred, its own shape.
   const land = L.newLayer({ mediaId: VID, kind: 'video', name: 'screen.mp4', ratio: 16 / 9, seconds: 20 }, 4, 'a');
   eq([land.at, land.end, land.from, land.w], [0, 4, 0, 60], 'a video over a 4 s clip: the whole clip, 60% wide');
@@ -167,7 +167,7 @@ finish('clip-layers-checks', 131, () => checks, async () => {
   ok(/const show = \(\) => \{ if \(v\.paused && v\.currentTime < 0\.0005 && v\.readyState >= 2\) v\.currentTime = 0\.001; \};/.test(mvx) && /addEventListener\("loadeddata", show\)/.test(mvx) && /addEventListener\("seeked", show\)/.test(mvx), 'a paused video at 0.0 shows its first frame, not a blank poster (every clip editor and overlay)');
   ok(/const setRef = useCallback\(\(el: HTMLVideoElement \| null\) => \{[\s\S]{0,200}return \(\) => \{ own\.current = null; if \(typeof undo === "function"\) undo\(\); else ref\(null\); \};[\s\S]{0,300}\}, \[ref\]\);/.test(mvx), 'the video\'s ref stays stable and runs the caller\'s cleanup');
   ok(/if \(!v \|\| poster\) return;/.test(mvx), 'a poster the caller chose stays until Play');
-  ok(/<Filmstrip src=\{`\/api\/media\/\$\{l\.mediaId\}`\}/.test(tools3) && /window\.addEventListener\("pointerdown", outside, true\)/.test(clx) && /aria-label="Place" className="flex gap-1"/.test(clx), 'overlay rows show their frames; the camera menu closes on any press outside it; the five places fit one row');
+  ok(/<Filmstrip src=\{`\/api\/media\/\$\{l\.mediaId\}`\}/.test(tools3) && /window\.addEventListener\("pointerdown", outside, true\)/.test(clx) && /<select\s+aria-label="Place"/.test(clx), 'overlay rows show their frames; the camera menu closes on any press outside it; places are one dropdown');
 
   // Speed (founder 2026-11-29: every clip the same, overlays too).
   const fast = { ...v, at: 1, end: 3, from: 2, seconds: 10, adjust: { speed: 2 } };
@@ -248,7 +248,7 @@ finish('clip-layers-checks', 131, () => checks, async () => {
   const bigBox = { ...L.placeClip(16 / 9, 'top'), w: 300, x: 80 };
   const shrunk = L.resizeLayer(bigBox, 'nw', 230, 0, false).layer;
   ok(Math.abs(shrunk.x) <= 300 && Math.abs(shrunk.y) <= 300, `a resize never lands where it cannot be saved (${shrunk.x}, ${shrunk.y})`);
-  ok(/return v && v\.videoWidth && v\.videoHeight \? v\.videoWidth \/ v\.videoHeight : null;/.test(tools4) && /const ratio = mainRatio\(\); if \(!ratio\) return;/.test(tools4) && /onOpen: \(\) => setFull\(true\)/.test(tools4) && /if \(e\.detail >= 2\) edit\.onOpen\?\.\(\)/.test(clx), 'no place is picked on a guessed shape; a double-click on a placed clip plays it full screen');
+  ok(/return v && v\.videoWidth && v\.videoHeight \? v\.videoWidth \/ v\.videoHeight : null;/.test(tools4) && /const ratio = mainRatio\(\); if \(!ratio\) return;/.test(tools4), 'no place is picked on a guessed shape');
 
   // Codex 2026-11-29, placement review round 3.
   const routeP = fs.readFileSync('src/app/api/runs/[id]/export/route.ts', 'utf8');
@@ -287,6 +287,19 @@ finish('clip-layers-checks', 131, () => checks, async () => {
   ok(/playback=\{\{ clock: playback, seg: \{ \.\.\.layerSeg, id: `layer:\$\{l\.id\}`/.test(t7) && /open\.current = true;\s*return \(\) => \{ open\.current = false; \};/.test(t7) && /<AddLayerButton count=\{savedLayers\(seg\)\.length\}/.test(t7) && /<AddLayerButton count=\{seg\.storedLayers\.length\}/.test(t7), 'its zoom row follows the playhead; the shape read survives React\'s double effects; the camera counts saved overlays');
 
   ok(/Crop mode belongs to what it was turned on for/.test(t7) && /const layerFileEnd = \(l: ClipLayer\) => Math\.max\(l\.from \+ 0\.001, layerFileAt\(l, l\.end\)\);/.test(t7), 'Crop mode never carries over to another selection; the zoom row and the preview use the same clock end');
+
+  // Founder 2026-11-29: a click only selects (any clip); settings stay as they are; full screen only from its button.
+  const t8 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  ok(/A click selects \(founder 2026-11-29\)[\s\S]{0,400}selectLayer\(null\);\s*setMainSel\(!seg\.place\);/.test(t8) && /aria-label="Play full screen" title="Play full screen"\s*className="absolute bottom-2 left-2/.test(t8), 'a click on the video selects the clip; full screen only from the button in the bottom-left corner');
+  ok((t8.match(/open=\{settingsOpen\}\s*onOpen=\{setSettingsOpen\}/g) ?? []).length === 4 && !/key=\{`layer:\$\{layer\.id\}`\}\s*defaultOpen/.test(t8), 'the settings stay open or closed whatever is selected, in both editors (a click never opens them)');
+  ok(/ring-\[3px\] ring-inset ring-accent/.test(t8) && /outline-\[3px\] outline-accent/.test(clx) && /onClick=\{edit && hit && seg\.src \? \(\) => edit\.onSelectClip\(/.test(t8), 'a thick selection border; in the full editor a click on the video selects that clip');
+
+  const t9 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  const c9 = fs.readFileSync('src/components/clip-layers.tsx', 'utf8');
+  ok(/if \(!seg\.place && seg\.parts\.length > 1\) setPick\(seg\.parts\[here\.i\]\.id\);/.test(t9) && /onSelect: \(\) => \{ if \(!edit\.cropping\) edit\.onSelectClip\(seg\.id, seg\.parts\[piece\]/.test(t9) && /window\.addEventListener\("click", swallow, \{ capture: true, once: true \}\)/.test(c9) && /aria-label=\{edit && hit && seg\.src \? `\$\{seg\.label\} \(the clip on screen\)`/.test(t9), 'a click on the video selects the piece on screen (both editors, placed too); a drag\'s release clicks nothing; the full preview works from the keyboard');
+
+  const t10 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  ok((t10.match(/if \(seg\.parts\.length > 1\) setPick\(seg\.parts\[here\.i\]\.id\);/g) ?? []).length === 2 && /onSelect: \(\) => \{ if \(!edit\.cropping\) edit\.onSelectClip\(/.test(t10), 'the placed box and the keyboard pick the piece on screen too; a crop handle never switches the piece');
 
   // The export: on its own clip's frames only, drawn by the browser under the texts, with its sound.
   const render = await import('../render/render.mjs');

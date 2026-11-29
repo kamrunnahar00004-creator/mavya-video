@@ -131,6 +131,13 @@ export function BoxFrame<T extends Box>({ box, label, shows = true, edit, childr
       edit.onGuides({ v: null, h: null });
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      // After a drag, the click its release makes (wherever it lands) selects nothing (Codex 2026-11-29: releasing a
+      // crop edge over the clip selected the clip and left Crop).
+      if (moved) {
+        const swallow = (ev: MouseEvent) => { ev.stopPropagation(); ev.preventDefault(); };
+        window.addEventListener("click", swallow, { capture: true, once: true });
+        setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+      }
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
@@ -155,7 +162,8 @@ export function BoxFrame<T extends Box>({ box, label, shows = true, edit, childr
       style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` }}
     >
       <div className="absolute inset-0 overflow-hidden">{children}</div>
-      {edit && <span aria-hidden className={`pointer-events-none absolute inset-0 ${sel ? "outline outline-2 outline-accent" : "hover:outline-dashed hover:outline-[1.5px] hover:outline-white/80"}`} />}
+      {/* Selected: a thick border with a dark edge, clear on bright and dark video alike (founder 2026-11-29). */}
+      {edit && <span aria-hidden className={`pointer-events-none absolute inset-0 ${sel ? "outline outline-[3px] outline-accent shadow-[0_0_0_5px_rgba(0,0,0,0.35)]" : "hover:outline-dashed hover:outline-2 hover:outline-white/80"}`} />}
       {sel && !edit?.cropping && (["nw", "ne", "sw", "se"] as Corner[]).map((c) => (
         <span key={c} aria-label="Resize" onPointerDown={(e) => drag(e, c)}
           className={`${corner} ${c === "nw" ? "-left-1.5 -top-1.5 cursor-nwse-resize" : c === "ne" ? "-right-1.5 -top-1.5 cursor-nesw-resize" : c === "sw" ? "-bottom-1.5 -left-1.5 cursor-nesw-resize" : "-bottom-1.5 -right-1.5 cursor-nwse-resize"}`} />
@@ -327,17 +335,24 @@ const PLACES: { id: Place; label: string; tip: string }[] = [
 /** Where the selected photo or video sits, first in its settings: one of four places, plus Crop. */
 export function LayerPlacement({ box, cropping, onPlace, onCrop }: { /** None: Full (a clip covering the frame). */ box: Box | undefined; cropping: boolean; onPlace: (p: Place) => void; onCrop: () => void }) {
   const on: Place = box ? presetOf(box) ?? "free" : "full";
-  // All five on one row (founder 2026-11-29: Crop wrapped onto a line of its own).
-  const btn = (active: boolean) => `min-w-0 flex-1 whitespace-nowrap rounded-lg border px-1.5 py-1.5 text-[12px] font-semibold ${active ? "border-accent bg-accent-tint text-accent" : "border-line bg-panel text-text hover:border-line-strong"}`;
+  // A dropdown, not a row of buttons (founder 2026-11-29: the row overflowed), and Crop beside it.
   return (
     <div className="space-y-1.5">
-      <div role="group" aria-label="Place" className="flex gap-1">
-        {PLACES.map((p) => (
-          <button key={p.id} type="button" aria-pressed={on === p.id && !cropping} onClick={() => onPlace(p.id)} title={p.tip} className={btn(on === p.id && !cropping)}>
-            {p.label}
-          </button>
-        ))}
-        <button type="button" onClick={onCrop} aria-pressed={cropping} title="Cut its edges: drag the white bars on its sides" className={`${btn(cropping)} flex items-center justify-center gap-1`}>
+      <div className="flex items-center gap-2">
+        <label className="flex min-w-0 flex-1 items-center gap-2">
+          <span className="text-[13px] font-medium text-text">Place</span>
+          <select
+            aria-label="Place"
+            value={on}
+            onChange={(e) => onPlace(e.target.value as Place)}
+            title={PLACES.find((p) => p.id === on)?.tip}
+            className="min-w-0 flex-1 cursor-pointer rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[13px] font-semibold text-text outline-none hover:border-line-strong focus:border-accent"
+          >
+            {PLACES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+          </select>
+        </label>
+        <button type="button" onClick={onCrop} aria-pressed={cropping} title="Cut its edges: drag the white bars on its sides"
+          className={`flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[13px] font-semibold ${cropping ? "border-accent bg-accent-tint text-accent" : "border-line bg-panel text-text hover:border-line-strong"}`}>
           <Crop className="h-3.5 w-3.5" />
           Crop
         </button>
