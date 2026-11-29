@@ -49,7 +49,10 @@ const FILTERS: Record<Tab, { id: string; label: string }[]> = {
  * uploaded), characters and photos, generated hooks (every version), demos as they were cut, music, exports.
  * Use replaces that part of the open video (an old generated hook also brings its hook and character).
  */
-export function HistoryPanel({ run, refs, refreshKey, initialTab, onClose, onUseHook, onUseFace, onUseGenerated, onUseDemo, onUseUpload, onUseSound }: {
+export function HistoryPanel({ run, refs, refreshKey, initialTab, onClose, onUseHook, onUseFace, onUseGenerated, onUseDemo, onUseUpload, onUseSound, reuse = false }: {
+  /** Picking a photo or video to put on top of a clip: only Uploaded shows, and files already in the video can be used
+   *  again (Codex 2026-11-29: the other tabs replaced the whole demo or the hook). */
+  reuse?: boolean;
   /** An uploaded clip goes into this video's demo. */
   /** One upload, or several picked together (Select in the Uploaded tab). */
   onUseUpload: (a: Asset[]) => void;
@@ -71,7 +74,7 @@ export function HistoryPanel({ run, refs, refreshKey, initialTab, onClose, onUse
   // The last list at once (read on hover of My files), then refreshed.
   const [sources, setSources] = useState<FileSources | null>(peekFiles);
   const opened = useRef(false);
-  const [tab, setTab] = useState<Tab>(initialTab ?? "generated");
+  const [tab, setTab] = useState<Tab>(reuse ? "uploads" : initialTab ?? "generated");
   // Nothing plays in the grid: a click opens it in a popup (a library hook opens its detail popup).
   const [playing, setPlaying] = useState<Playing | null>(null);
   const [hookView, setHookView] = useState<{ r: Reference; onUse?: () => void } | null>(null);
@@ -237,7 +240,7 @@ export function HistoryPanel({ run, refs, refreshKey, initialTab, onClose, onUse
       <Grid>
         {list.map((x) => {
           const src = `/api/media/${x.value.mediaId}`;
-          const inUse = usedNow.has(x.value.mediaId);
+          const inUse = !reuse && usedNow.has(x.value.mediaId);
           const use = () => onUseUpload([x.value]);
           const on = selected.includes(x.key);
           return (
@@ -294,7 +297,7 @@ export function HistoryPanel({ run, refs, refreshKey, initialTab, onClose, onUse
         </button>
       </div>
       <div className="flex gap-3.5 overflow-x-auto border-b border-line px-4 text-[13px] font-semibold [scrollbar-width:thin]">
-        {TABS.map((t) => (
+        {TABS.filter((t) => !reuse || t.id === "uploads").map((t) => (
           <button
             key={t.id}
             type="button"
@@ -329,7 +332,7 @@ export function HistoryPanel({ run, refs, refreshKey, initialTab, onClose, onUse
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">{body}</div>
       {selecting && tab === "uploads" && (() => {
         const picked = uploadList.filter((x) => selected.includes(x.key));
-        const usable = picked.filter((x) => !usedNow.has(x.value.mediaId));
+        const usable = picked.filter((x) => reuse || !usedNow.has(x.value.mediaId));
         const all = picked.length === uploadList.length;
         return (
           <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 text-[13px]">

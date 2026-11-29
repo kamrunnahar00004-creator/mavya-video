@@ -26,6 +26,7 @@ import { STALE_MESSAGE } from "@/lib/edit-version";
 import { pageLoad, startCreate } from "@/lib/pending-runs";
 import { fmtTime, type DemoClip, type Frame, type Part, type Reference, type Run, type TextLayer, type TextPos } from "@/lib/types";
 import { type ClipLayer, MAX_LAYERS } from "@/lib/layers";
+import { layerFromMedia } from "@/components/clip-layers";
 import { AvatarPlaceholder } from "@/components/frames";
 import { ExportButton } from "@/components/export-button";
 import { pollDelay, waitForPoll } from "@/lib/polling";
@@ -91,7 +92,20 @@ export function RunView() {
   /** The demo slot a pick from My files goes into first (a slot's From My files). */
   const filesTarget = useRef<string | null>(null);
   /** The My files tab to open on ("Check library": step 4 opens Generated, step 5 Demos). */
-  const [libraryTab, setLibraryTab] = useState<"generated" | "demos" | undefined>(undefined);
+  const [libraryTab, setLibraryTab] = useState<"generated" | "demos" | "uploads" | undefined>(undefined);
+  // My files opened from a clip's camera menu: what is picked goes on top of that clip (founder 2026-11-29). Cleared
+  // whenever My files closes, so a later opening never sends a pick there (Codex 2026-11-29).
+  const [layerPick, setLayerPick] = useState<string | null>(null);
+  const openLayerFiles = (clipId: string) => { setLayerPick(clipId); filesTarget.current = null; setLibraryTab("uploads"); setLibraryOpen(true); };
+  const closeLibrary = () => { setLayerPick(null); setLibraryOpen(false); };
+  // The phone's QR code opened from a clip's camera menu: phone uploads go on top of that clip. Both QR panels read
+  // one inbox, so whichever reads it, the latest one opened decides where they go (Codex 2026-11-29).
+  // The clip whose layer QR code is open, if any: only one QR code is ever open (src/lib/phone-owner.ts).
+  const layerPhoneOwner = useRef<string | null>(null);
+  /** Phone notes placed and saved (as layers): cleared from the inbox, by whichever QR panel reads it next. */
+  const donePhone = useRef(new Set<string>());
+  /** Phone notes taken for a layer: until saved (donePhone), the demo's QR never places or clears them (Codex 2026-11-29). */
+  const layerPhone = useRef(new Set<string>());
   const [pickerOpen, setPickerOpen] = useState(false);
   /** Steps the user opened or closed by hand (undefined = follow progress: just the current step). */
   const [picked, setPicked] = useState<number[] | undefined>(undefined);
@@ -709,6 +723,74 @@ export function RunView() {
       texts: [item, ...moved.filter((x) => x.id !== "hook")],
     });
   };
+  /**
+   * Files already uploaded (My files, the phone) go on top of clip `clipId`, over the whole clip, as many as fit. Applied
+   * to the latest run and saved at once (no shared timer), so the caller knows they are saved. `added` is how many went
+   * on; null when nothing could be added or the save failed (then nothing stays).
+   */
+  const addLayersFrom = async (clipId: string, media: { mediaId: string; kind: "video" | "image"; name: string }[]): Promise<{ added: number; placed: string[] } | null> => {
+    const len0 = timeline(runRef.current ?? run, source).find((x) => x.id === clipId)?.len;
+    if (len0 === undefined) return null;
+    let made: ClipLayer[];
+    try { made = await Promise.all(media.map((m) => layerFromMedia(m, len0))); } catch { setToast("Couldn't add it. Try again."); return null; }
+    const cur = runRef.current;
+    const seg = cur && timeline(cur, source).find((x) => x.id === clipId);
+    if (!cur || !seg) return null;
+    const list = (clipId === "hook" ? cur.hook.layers : demoClips(cur).find((c) => c.id === clipId)?.layers) ?? [];
+    // Over the whole clip: stored longer, so a clip made longer later is still covered (fitLayers cuts it).
+    const take = made.slice(0, Math.max(0, MAX_LAYERS - list.length)).map((l) => (l.end >= seg.len - 0.001 ? { ...l, end: l.kind === "video" && l.seconds ? l.seconds : 600 } : l));
+    const left = media.length - take.length;
+    if (take.length) {
+      const put = (r: Run, layers: ClipLayer[] | undefined): Run => (clipId === "hook" ? { ...r, hook: { ...r.hook, layers } } : { ...r, demo: { ...r.demo, clips: demoClips(r).map((c) => (c.id === clipId ? { ...c, layers } : c)) } });
+      const next = put(cur, [...list, ...take]);
+      runRef.current = next;
+      setRun((r) => (r ? put(r, [...((clipId === "hook" ? r.hook.layers : demoClips(r).find((c) => c.id === clipId)?.layers) ?? []), ...take].slice(0, MAX_LAYERS)) : r));
+      const saved = await patchRun(id, { hook: next.hook, demo: next.demo, texts: runTexts(next), project: null });
+      // Not saved yet: it stays (the save is retried in the background, Codex 2026-11-29: taking it off could be undone
+      // by that retry); the phone note is kept until a later check finds it saved.
+      if (!saved) return null;
+    }
+    // Says exactly how many went on (Codex 2026-11-29).
+    setToast(left > 0 ? `${take.length ? `${take.length} added. ` : ""}A clip holds up to ${MAX_LAYERS} photos and videos.` : take.length > 1 ? `${take.length} added on top` : "Added on top");
+    return { added: take.length, placed: take.map((l) => l.mediaId) };
+  };
+  /** The phone's videos for clip `clipId`: on top of it. Each note placed once; cleared only once saved. Returns how
+   *  many went on (the QR panel's count). */
+  const placeLayerPhone = async (clipId: string, list: { key: string; mediaId: string; seconds: number | null }[]): Promise<number> => {
+    const clear = async (keys: string[]) => {
+      if (!keys.length) return;
+      const res = await fetch(`/api/runs/${id}/phone-inbox`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ keys }) }).catch(() => null);
+      if (res?.ok) keys.forEach((k) => donePhone.current.delete(k));
+    };
+    // A note whose save failed at first and went through on a background retry: done now (Codex 2026-11-29).
+    const cur1 = runRef.current ?? run;
+    const onTop = new Set([...(cur1.hook.layers ?? []), ...demoClips(cur1).flatMap((c) => c.layers ?? [])].map((l) => l.mediaId));
+    const retried = list.filter((x) => layerPhone.current.has(x.key) && !donePhone.current.has(x.key) && onTop.has(x.mediaId));
+    if (retried.length && (await waitRunSaves(id))) retried.forEach((x) => donePhone.current.add(x.key));
+    // A note being placed right now (the other QR panel's check) is neither placed again nor cleared (Codex 2026-11-29).
+    const fresh = list.filter((x) => !placedPhone.current.has(x.key) && !layerPhone.current.has(x.key));
+    if (!fresh.length) { await clear(list.filter((x) => donePhone.current.has(x.key)).map((x) => x.key)); return 0; }
+    fresh.forEach((x) => layerPhone.current.add(x.key));
+    // A video already in the video (on top of a clip, or a clip) is not added twice.
+    const cur = runRef.current ?? run;
+    const inVideo = new Set([...(cur.hook.layers ?? []), ...demoClips(cur).flatMap((c) => c.layers ?? [])].map((l) => l.mediaId).concat(demoClips(cur).map((c) => c.mediaId ?? "")));
+    const place = fresh.filter((x) => !inVideo.has(x.mediaId));
+    setLibraryKey((k) => k + 1);
+    const done = place.length ? await addLayersFrom(clipId, place.map((x) => ({ mediaId: x.mediaId, kind: "video" as const, name: "Phone video" }))) : { added: 0, placed: [] as string[] };
+    // Not saved yet: kept as placed (not placed twice), not cleared; after a reload it is found in the video and cleared.
+    if (!done) return 0;
+    // Done: the ones on top now and the ones already in the video. One that did not fit stays in the inbox (it comes
+    // back after a reload, when there may be room; Codex 2026-11-29).
+    fresh.filter((x) => inVideo.has(x.mediaId) || done.placed.includes(x.mediaId)).forEach((x) => donePhone.current.add(x.key));
+    await clear(list.filter((x) => donePhone.current.has(x.key)).map((x) => x.key));
+    return done.added;
+  };
+  /** A layer QR panel opened or closed. */
+  const layerPhoneShown = (clipId: string, on: boolean) => {
+    if (on) layerPhoneOwner.current = clipId;
+    else if (layerPhoneOwner.current === clipId) layerPhoneOwner.current = null;
+  };
+
   const clipEditor = (seg: Seg) => (
     <ClipEditor
       key={seg.id}
@@ -719,6 +801,8 @@ export function RunView() {
       onPieceAdjust={(partId, a) => livePieceAdjust(seg.id, partId, a)}
       onLayers={(layers) => liveLayers(seg.id, layers)}
       onAddLayer={(l) => liveLayers(seg.id, (cur) => (cur.length >= MAX_LAYERS ? cur : [...cur, l]))}
+      onLayerFiles={() => openLayerFiles(seg.id)}
+      layerPhone={<PhonePanel runId={run.id} onClips={placePhoneClips} onShown={(on) => layerPhoneShown(seg.id, on)} />}
       onPatch={patchText}
       onAdd={addText}
       onRemove={removeText}
@@ -846,25 +930,32 @@ export function RunView() {
       }
     });
   };
-  const placePhoneClips = async (list: { key: string; mediaId: string; seconds: number | null }[]) => {
-    // Already in the video (placed before a reload, or a note sent twice): only cleared, never placed again (Codex).
-    const inVideo = new Set(demoClips(runRef.current ?? run).map((c) => c.mediaId).filter(Boolean));
-    const fresh = list.filter((x) => !placedPhone.current.has(x.key) && !inVideo.has(x.mediaId));
+  const placePhoneClips = async (list: { key: string; mediaId: string; seconds: number | null }[]): Promise<number | void> => {
+    if (layerPhoneOwner.current) return placeLayerPhone(layerPhoneOwner.current, list);
+    // Already in the video (placed before a reload, or a note sent twice; also a video on top of a clip): only cleared,
+    // never placed again (Codex).
+    // The slot chosen when this upload came in, even if another slot's QR opens while it loads (Codex 2026-11-29).
+    const slot = phoneTarget.current;
+    const cur0 = runRef.current ?? run;
+    const inVideo = new Set([...demoClips(cur0).map((c) => c.mediaId), ...[...(cur0.hook.layers ?? []), ...demoClips(cur0).flatMap((c) => c.layers ?? [])].map((l) => l.mediaId)].filter(Boolean));
+    // A note taken for a layer and not saved yet (or one that did not fit) is the layer's: never placed or cleared here.
+    const mine = list.filter((x) => !layerPhone.current.has(x.key) || donePhone.current.has(x.key));
+    const fresh = mine.filter((x) => !placedPhone.current.has(x.key) && !inVideo.has(x.mediaId));
     const clear = async (keys: string[]) => {
       if (!keys.length) return;
       const res = await fetch(`/api/runs/${id}/phone-inbox`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ keys }) }).catch(() => null);
       // Not cleared: these notes come back on the next check and are cleared then (they are in the video already).
       if (!res?.ok) keys.forEach((k) => placedPhone.current.delete(k));
     };
-    if (!fresh.length) return clear(list.map((x) => x.key));
+    if (!fresh.length) return clear(mine.map((x) => x.key));
     fresh.forEach((x) => placedPhone.current.add(x.key));
     const got = await Promise.all(fresh.map((x) => (x.seconds ? Promise.resolve({ mediaId: x.mediaId, name: "Phone video", kind: "video" as const, offset: 0, length: x.seconds }) : clipFromAsset({ mediaId: x.mediaId, name: "Phone video", kind: "video" }))));
     setPicked((p) => Array.from(new Set([...(p ?? openSteps), 5])));
     setLibraryKey((k) => k + 1);
-    placeInSlots(got, phoneTarget.current);
+    placeInSlots(got, slot);
     // Cleared only once the clips are saved; a failed save keeps the notes, and the next check places them again (Codex).
     if (!(await waitRunSaves(id))) { fresh.forEach((x) => placedPhone.current.delete(x.key)); return; }
-    await clear(list.map((x) => x.key));
+    await clear(mine.map((x) => x.key));
   };
   /** Puts demo clips in before demo clip `at` (default: the end). Texts from there on move later by their length. */
   const insertClips = (added: DemoClip[], at?: number) => {
@@ -966,7 +1057,7 @@ export function RunView() {
         </Link>
         <TitleInput value={run.title === "Untitled run" ? "Untitled video" : run.title} onSave={(title) => save({ title })} />
         <SaveStatus id={run.id} />
-        <button type="button" onPointerEnter={warmFiles} onFocus={warmFiles} onClick={() => { setLibraryTab(undefined); setLibraryOpen(true); }} className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold text-muted hover:bg-raised hover:text-text">
+        <button type="button" onPointerEnter={warmFiles} onFocus={warmFiles} onClick={() => { setLayerPick(null); setLibraryTab(undefined); setLibraryOpen(true); }} className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold text-muted hover:bg-raised hover:text-text">
           <FolderOpen className="h-4 w-4" />
           My files
         </button>
@@ -1186,7 +1277,7 @@ export function RunView() {
                   if (cur.id !== id) return;
                   applyGenerated({ src: `/api/media/${c.mediaId}`, seconds: clipSeconds(c.length), at: new Date().toISOString() }, cur.script?.hookText || cur.hook.text);
                 }}
-                onCheckLibrary={() => { setLibraryTab("generated"); setLibraryOpen(true); }}
+                onCheckLibrary={() => { setLayerPick(null); setLibraryTab("generated"); setLibraryOpen(true); }}
                 onReplace={() => {
                   // Back to the start of this step (Generate hook, Upload, Check library). The hook stays in My files.
                   if (!hook.generated) return;
@@ -1201,6 +1292,8 @@ export function RunView() {
                 onPieceAdjust={(partId, a) => livePieceAdjust("hook", partId, a)}
                 onLayers={(layers) => liveLayers("hook", layers)}
                 onAddLayer={(l) => liveLayers("hook", (cur) => (cur.length >= MAX_LAYERS ? cur : [...cur, l]))}
+                onLayerFiles={() => openLayerFiles("hook")}
+                layerPhone={<PhonePanel runId={run.id} onClips={placePhoneClips} onShown={(on) => layerPhoneShown("hook", on)} />}
                 onParts={(parts) => setParts("hook", parts)}
                 onApplyAll={applyTextToAll}
                 onRemove={removeText}
@@ -1218,7 +1311,7 @@ export function RunView() {
                   await fillShots(files, from, landed, signal);
                 }}
                 copying={copyWaiting}
-                onCheckLibrary={() => { setLibraryTab("demos"); setLibraryOpen(true); }}
+                onCheckLibrary={() => { setLayerPick(null); setLibraryTab("demos"); setLibraryOpen(true); }}
                 notice={viralNotice}
                 onOwn={() => { setViralNotice(null); save({ demo: { ...run.demo, mode: "clips", clips: [{ id: uid(), label: "Clip 1" }] } }); }}
                 onClips={() => {
@@ -1249,7 +1342,7 @@ export function RunView() {
                 onPhoneFor={(target) => { phoneTarget.current = target ?? null; }}
                 fallbackExamples={exampleShots(source)}
                 onAddSlot={(nid) => insertClips([{ id: nid, label: `Clip ${demoClips(runRef.current ?? run).length + 1}` }])}
-                onFilesFor={(target) => { filesTarget.current = target; setLibraryTab(undefined); setLibraryOpen(true); }}
+                onFilesFor={(target) => { setLayerPick(null); filesTarget.current = target; setLibraryTab(undefined); setLibraryOpen(true); }}
               />
             </Block>
 
@@ -1318,7 +1411,7 @@ export function RunView() {
       </div>
 
       {libraryOpen && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 bg-black/20" onClick={() => setLibraryOpen(false)}>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 bg-black/20" onClick={() => closeLibrary()}>
           <div className="absolute bottom-3 right-3 top-3" onClick={(e) => e.stopPropagation()}>
             <Suspense fallback={<div className="shimmer h-full w-[420px] max-w-[calc(100vw-24px)] rounded-2xl" />}>
             <HistoryPanel
@@ -1326,15 +1419,16 @@ export function RunView() {
               refs={refs}
               refreshKey={libraryKey}
               initialTab={libraryTab}
-              onClose={() => setLibraryOpen(false)}
+              reuse={Boolean(layerPick)}
+              onClose={() => closeLibrary()}
               onUseHook={(r) => {
                 void pickHook(r, r.owner === "user" ? "upload" : "library").catch(() => setToast("Could not load the hook. Try again."));
-                setLibraryOpen(false);
+                closeLibrary();
                 setToast("Hook replaced");
               }}
               onUseFace={(face) => {
                 save({ hook: { ...hook, face, faceMode: undefined } });
-                setLibraryOpen(false);
+                closeLibrary();
                 setToast("Character replaced");
               }}
               onUseGenerated={(g, from) => {
@@ -1342,12 +1436,18 @@ export function RunView() {
                 // The words do not come along: the hook text box is left empty (same look and spot) and step 3 opens to type them.
                 applyGenerated(g, "", { face: from.hook.face ?? hook.face, source: from.hook.source, describe: from.hook.describe, describeReady: from.hook.describeReady, adjust: from.hook.adjust }, from.sourceRefId, true);
                 setPicked([3]);
-                setLibraryOpen(false);
+                closeLibrary();
                 setToast("Hook replaced");
               }}
               onUseUpload={(assets) => {
+                closeLibrary();
+                // From a clip's camera menu: on top of that clip, not new clips.
+                const onTop = layerPick;
+                if (onTop) {
+                  void addLayersFrom(onTop, assets.map((a) => ({ mediaId: a.mediaId, kind: a.kind === "image" ? "image" as const : "video" as const, name: a.name })));
+                  return;
+                }
                 // One or several uploads (My files' multi-select): added at the end, in the order they were listed.
-                setLibraryOpen(false);
                 void Promise.all(assets.map((asset) => clipFromAsset({ ...asset, kind: asset.kind === "image" ? "image" : "video" }))).then((cs) => {
                   // From a slot's From My files: that slot first, then the next empty ones; the rest at the end.
                   const target = filesTarget.current;
@@ -1365,13 +1465,13 @@ export function RunView() {
                 const clip = { id: uid(), label: "Demo", mediaId, name: "Demo", seconds, start: 0, end: seconds };
                 const demoStart = hook.removed ? 0 : hookSeg.len;
                 save({ demo: { ...run.demo, clip: null, mode: "single", clips: [clip] }, texts: texts.filter((x) => x.id === "hook" || x.start < demoStart - 0.05) });
-                setLibraryOpen(false);
+                closeLibrary();
                 setToast("Demo replaced");
               }}
               onUseSound={(p) => {
                 // The sound is replaced by this one, under the whole video.
                 save({ sounds: [{ ...p, id: uid(), at: 0, end: videoLen, row: 0 }], sound: null });
-                setLibraryOpen(false);
+                closeLibrary();
                 setToast("Sound replaced");
               }}
             />
@@ -1884,9 +1984,11 @@ function useHookGeneration(runId: string, onGenerated: (updated: Run) => void, o
 
 /** Step 4: the hook clip, in the shared clip editor. Before generating, the video box shows the inputs and a Generate button.
  * The job itself lives on the page (`gen`), so this step can close as soon as Generate is clicked. */
-function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, onCheckLibrary, onReplace, onRegenerateText, onPatch, onAdd, onRemove, onParts, onPieceAdjust, onAdjust, onApplyAll, onLayers, onAddLayer }: {
+function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, onCheckLibrary, onReplace, onRegenerateText, onPatch, onAdd, onRemove, onParts, onPieceAdjust, onAdjust, onApplyAll, onLayers, onAddLayer, onLayerFiles, layerPhone }: {
   onLayers: (layers: ClipLayer[]) => void;
   onAddLayer: (layer: ClipLayer) => void;
+  onLayerFiles: () => void;
+  layerPhone: React.ReactNode;
   /** A hook video of their own goes in as the hook (no generation). */
   onUploadHook: (f: File) => Promise<void>;
   /** My files, on its Generated tab: reuse a hook made before. */
@@ -1956,6 +2058,8 @@ function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, 
       onPieceAdjust={onPieceAdjust}
       onLayers={onLayers}
       onAddLayer={onAddLayer}
+      onLayerFiles={onLayerFiles}
+      layerPhone={layerPhone}
       onPatch={onPatch}
       onAdd={onAdd}
       onRemove={onRemove}
@@ -2462,7 +2566,11 @@ function HookRating({ runId, src }: { runId: string; src: string }) {
  * videos; while this is open, the page checks every few seconds and places what arrived. The link is renewed before
  * its hour is up.
  */
-function PhonePanel({ runId, onClips }: { runId: string; onClips: (list: { key: string; mediaId: string; seconds: number | null }[]) => Promise<void> }) {
+function PhonePanel({ runId, onClips, onShown }: { runId: string; /** Returns how many went in (else all are counted). */ onClips: (list: { key: string; mediaId: string; seconds: number | null }[]) => Promise<void | number>; /** Told when it opens and closes. */ onShown?: (on: boolean) => void }) {
+  const shown = useRef(onShown);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => { shown.current = onShown; });
+  useEffect(() => { shown.current?.(true); return () => shown.current?.(false); }, []);
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [got, setGot] = useState(0);
@@ -2489,14 +2597,17 @@ function PhonePanel({ runId, onClips }: { runId: string; onClips: (list: { key: 
     void load();
     let checking = false;
     const poll = setInterval(async () => {
-      if (checking) return;
+      // Hidden (its step collapsed) it takes nothing: an upload goes only where a QR code is on screen (Codex 2026-11-29).
+      if (checking || !root.current?.offsetParent) return;
       checking = true;
       try {
         const res = await fetch(`/api/runs/${runId}/phone-inbox`, { cache: "no-store" });
         const json = (await res.json().catch(() => ({}))) as { clips?: { key: string; mediaId: string; seconds: number | null }[] };
+        // Closed or hidden while it was asking: the answer is left for the next QR code on screen.
+        if (!alive || !root.current?.offsetParent) return;
         if (res.ok && json.clips?.length) {
-          await take.current(json.clips);
-          if (alive) setGot((n) => n + json.clips!.length);
+          const went = await take.current(json.clips);
+          if (alive) setGot((n) => n + (typeof went === "number" ? went : json.clips!.length));
         }
       } catch { /* the next check tries again */ }
       finally { checking = false; }
@@ -2504,7 +2615,7 @@ function PhonePanel({ runId, onClips }: { runId: string; onClips: (list: { key: 
     return () => { alive = false; if (renew) clearTimeout(renew); clearInterval(poll); };
   }, [runId]);
   return (
-    <div className="flex items-center gap-5 rounded-2xl border border-line bg-panel p-4">
+    <div ref={root} className="flex items-center gap-5 rounded-2xl border border-line bg-panel p-4">
       <span className="flex h-[184px] w-[184px] shrink-0 items-center justify-center bg-white">
         {svg ? <span aria-label="QR code" className="block h-[176px] w-[176px]" dangerouslySetInnerHTML={{ __html: svg }} /> : !error && <Loader2 className="h-6 w-6 animate-spin text-soft" />}
       </span>

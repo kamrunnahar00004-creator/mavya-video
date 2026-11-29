@@ -1,14 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { Crop, FolderOpen, ImagePlus, Loader2, Trash2, Upload, X } from "lucide-react";
+import { Camera, Crop, FolderOpen, Loader2, Monitor, Smartphone } from "lucide-react";
 import { MediaVideo } from "@/components/media-video";
 import { WarmthFilter, useSoundUnlocked } from "@/components/run-preview";
 import { fullAdjust, videoStyle } from "@/lib/adjust";
 import { uid, uploadFile } from "@/lib/client";
 import { type ClipLayer, type Corner, type Preset, type Side, MAX_LAYERS, boxOf, cropLayer, cropOf, layerFileAt, layerShows, moveLayer, newLayer, presetOf, resizeLayer } from "@/lib/layers";
 import { previewOf } from "@/lib/media-preview";
-import type { Asset } from "@/lib/types";
 
 /**
  * Photos and videos over a clip ("Add photos/videos", founder 2026-11-29). The box on the preview: drag to move
@@ -187,7 +185,7 @@ export function ClipLayers({ layers, rel, playing }: { layers: ClipLayer[]; rel:
 }
 
 /** A photo's or video's shape and length, read in the browser (no upload needed to place it). */
-function measure(src: string, kind: "video" | "image"): Promise<{ ratio: number; seconds?: number }> {
+export function measureMedia(src: string, kind: "video" | "image"): Promise<{ ratio: number; seconds?: number }> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("timeout")), 30_000);
     if (kind === "image") {
@@ -206,23 +204,31 @@ function measure(src: string, kind: "video" | "image"): Promise<{ ratio: number;
   });
 }
 
+/** A file already uploaded (My files, the phone) as a new layer over a clip of length `clipLen`. */
+export async function layerFromMedia(media: { mediaId: string; kind: "video" | "image"; name: string }, clipLen: number): Promise<ClipLayer> {
+  const m = await measureMedia(media.kind === "video" ? previewOf(`/api/media/${media.mediaId}`) : `/api/media/${media.mediaId}`, media.kind);
+  return newLayer({ ...media, ...m }, clipLen, uid());
+}
+
 const IMAGE_TYPES = ["image/png", "image/jpeg"];
 const kindOf = (type: string): "video" | "image" | null => (type.startsWith("video/") ? "video" : IMAGE_TYPES.includes(type) ? "image" : null);
 
 /**
- * "Add photos/videos", next to a clip's settings button: upload one, or pick one from My files. It goes over the
- * whole clip, centred (src/lib/layers.ts newLayer).
+ * The camera button beside a clip's settings button (founder 2026-11-29: an icon, its name on hover). Three ways in:
+ * this computer, the phone (QR code), or My files (the panel on the right). It goes over the whole clip, centred.
  */
-export function AddLayerButton({ count, clipLen, onAdd }: { count: number; clipLen: number; onAdd: (l: ClipLayer) => void }) {
+export function AddLayerButton({ count, clipLen, onAdd, onPhone, onFiles }: { count: number; clipLen: number; onAdd: (l: ClipLayer) => void; onPhone?: () => void; onFiles?: () => void }) {
   const [open, setOpen] = useState(false);
-  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const full = count >= MAX_LAYERS;
-  const add = async (media: { mediaId: string; kind: "video" | "image"; name: string }, local?: string) => {
-    const m = await measure(local ?? (media.kind === "video" ? previewOf(`/api/media/${media.mediaId}`) : `/api/media/${media.mediaId}`), media.kind);
-    onAdd(newLayer({ ...media, ...m }, clipLen, uid()));
-  };
+  const item = "flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-semibold text-text hover:bg-raised";
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
   return (
     <div className="relative">
       <button
@@ -230,17 +236,17 @@ export function AddLayerButton({ count, clipLen, onAdd }: { count: number; clipL
         disabled={full || busy}
         onClick={() => { setError(null); setOpen((o) => !o); }}
         aria-expanded={open}
-        title={full ? `Up to ${MAX_LAYERS} photos and videos per clip` : "Put a photo or video on top of this clip"}
-        className="flex h-10 items-center gap-1.5 rounded-xl border border-line bg-panel px-3 text-[13px] font-semibold text-text hover:border-line-strong disabled:opacity-50"
+        aria-label="Add photos/videos"
+        title={full ? `Up to ${MAX_LAYERS} photos and videos per clip` : "Add photos/videos"}
+        className={`flex h-10 w-10 items-center justify-center rounded-xl border disabled:opacity-50 ${open ? "border-accent bg-accent-tint text-accent" : "border-line bg-panel text-muted hover:border-line-strong hover:text-text"}`}
       >
-        {busy ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <ImagePlus className="h-[18px] w-[18px]" />}
-        {busy ? "Adding..." : "Add photos/videos"}
+        {busy ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <Camera className="h-[18px] w-[18px]" />}
       </button>
       {open && (
-        <div className="absolute left-0 top-12 z-40 w-56 rounded-xl border border-line bg-panel p-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.18)]">
-          <label className="flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-semibold text-text hover:bg-raised">
-            <Upload className="h-4 w-4" />
-            Upload
+        <div className="absolute left-0 top-12 z-40 w-52 rounded-xl border border-line bg-panel p-1.5 shadow-[0_12px_32px_rgba(15,23,42,0.18)]">
+          <label className={item}>
+            <Monitor className="h-4 w-4" />
+            Computer
             <input
               type="file"
               accept="video/*,image/png,image/jpeg"
@@ -255,8 +261,8 @@ export function AddLayerButton({ count, clipLen, onAdd }: { count: number; clipL
                 setBusy(true);
                 const local = URL.createObjectURL(f);
                 try {
-                  const { mediaId } = await uploadFile(f, true);
-                  await add({ mediaId, kind, name: f.name }, local);
+                  const [{ mediaId }, m] = await Promise.all([uploadFile(f, true), measureMedia(local, kind)]);
+                  onAdd(newLayer({ mediaId, kind, name: f.name, ...m }, clipLen, uid()));
                 } catch {
                   setError("Couldn't add it. Try again.");
                 } finally {
@@ -266,107 +272,51 @@ export function AddLayerButton({ count, clipLen, onAdd }: { count: number; clipL
               }}
             />
           </label>
-          <button type="button" onClick={() => { setOpen(false); setPicking(true); }} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-semibold text-text hover:bg-raised">
-            <FolderOpen className="h-4 w-4" />
-            From My files
-          </button>
+          {onPhone && (
+            <button type="button" onClick={() => { setOpen(false); onPhone(); }} className={item}>
+              <Smartphone className="h-4 w-4" />
+              Phone
+            </button>
+          )}
+          {onFiles && (
+            <button type="button" onClick={() => { setOpen(false); onFiles(); }} className={item}>
+              <FolderOpen className="h-4 w-4" />
+              My files
+            </button>
+          )}
         </div>
       )}
-      {error && <p role="alert" className="mt-1.5 text-[12.5px] font-medium text-[#b42318]">{error}</p>}
-      {picking && (
-        <FilePicker
-          onClose={() => setPicking(false)}
-          onPick={async (a) => {
-            setPicking(false);
-            setBusy(true);
-            try { await add({ mediaId: a.mediaId, kind: a.kind as "video" | "image", name: a.name }); } catch { setError("Couldn't add it. Try again."); } finally { setBusy(false); }
-          }}
-        />
-      )}
+      {error && <p role="alert" className="absolute left-0 top-12 w-52 text-[12.5px] font-medium text-[#b42318]">{error}</p>}
     </div>
   );
 }
 
-/** The user's uploaded photos and videos (My files), newest first: click one to put it on top. */
-function FilePicker({ onClose, onPick }: { onClose: () => void; onPick: (a: Asset) => void }) {
-  const [items, setItems] = useState<Asset[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let stop = false;
-    void fetch("/api/assets", { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject())).then((list: Asset[]) => {
-      if (!stop) setItems(list.filter((a) => a.kind === "video" || (a.kind === "image" && /\.(jpg|png)$/.test(a.mediaId))));
-    }).catch(() => { if (!stop) setFailed(true); });
-    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", key);
-    return () => { stop = true; window.removeEventListener("keydown", key); };
-  }, [onClose]);
-  return createPortal(
-    <div role="dialog" aria-modal="true" aria-labelledby="layer-pick-title" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="fade-in flex max-h-[80vh] w-full max-w-[560px] flex-col rounded-2xl bg-panel p-5 shadow-[0_24px_64px_rgba(15,23,42,0.35)]">
-        <div className="flex items-center justify-between">
-          <h2 id="layer-pick-title" className="text-[17px] font-bold">Pick a photo or video</h2>
-          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-soft hover:bg-raised hover:text-text" aria-label="Close">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <div className="mt-4 min-h-[160px] overflow-y-auto">
-          {failed ? (
-            <p className="text-[13.5px] text-muted">Couldn&apos;t load your files. Try again.</p>
-          ) : !items ? (
-            <div className="flex h-40 items-center justify-center"><Loader2 className="h-5 w-5 animate-spin text-muted" /></div>
-          ) : !items.length ? (
-            <p className="text-[13.5px] text-muted">No photos or videos yet. Use Upload instead.</p>
-          ) : (
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {items.map((a) => (
-                <button key={a.mediaId} type="button" onClick={() => onPick(a)} title={a.name} className="group relative aspect-[9/16] overflow-hidden rounded-xl border border-line bg-raised hover:border-accent">
-                  {a.kind === "image" ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={`/api/media/${a.mediaId}`} alt="" loading="lazy" className="h-full w-full object-cover" />
-                  ) : (
-                    <MediaVideo src={`${previewOf(`/api/media/${a.mediaId}`)}#t=0.5`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
-                  )}
-                  <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1.5 py-1 text-left text-[11px] font-semibold text-white">{a.name}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>,
-    document.body
-  );
-}
+type Place = "free" | Preset;
+const PLACES: { id: Place; label: string; tip: string }[] = [
+  { id: "free", label: "On top", tip: "A box over the clip: drag it, drag a corner to resize" },
+  { id: "full", label: "Full", tip: "Fill the whole screen" },
+  { id: "top", label: "Top half", tip: "Fill the top half (split screen)" },
+  { id: "bottom", label: "Bottom half", tip: "Fill the bottom half (split screen)" },
+];
 
-const PRESET_LABEL: Record<Preset, string> = { full: "Full", top: "Top half", bottom: "Bottom half" };
-
-/** Tools for the selected photo or video: place it (full, top or bottom half), crop, delete, done. */
-export function LayerTools({ layer, cropping, onPreset, onCrop, onDelete, onDone }: { layer: ClipLayer; cropping: boolean; onPreset: (p: Preset) => void; onCrop: () => void; onDelete: () => void; onDone: () => void }) {
-  const on = presetOf(layer);
-  const btn = (active: boolean) => `rounded-lg border px-2.5 py-1.5 text-[12.5px] font-semibold ${active ? "border-accent bg-accent-tint text-accent" : "border-line bg-panel text-text hover:border-line-strong"}`;
+/** Where the selected photo or video sits, first in its settings: one of four places, plus Crop. */
+export function LayerPlacement({ layer, cropping, onPlace, onCrop }: { layer: ClipLayer; cropping: boolean; onPlace: (p: Place) => void; onCrop: () => void }) {
+  const on: Place = presetOf(layer) ?? "free";
+  const btn = (active: boolean) => `flex-1 whitespace-nowrap rounded-lg border px-2 py-1.5 text-[12.5px] font-semibold ${active ? "border-accent bg-accent-tint text-accent" : "border-line bg-panel text-text hover:border-line-strong"}`;
   return (
-    <div className="space-y-2 rounded-2xl border border-line bg-panel px-4 pb-3.5 pt-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-[13px] font-semibold text-text">{layer.kind === "image" ? "Photo" : "Video"} on top</span>
-        <span className="flex shrink-0 items-center gap-1">
-          <button type="button" onClick={onDelete} title="Delete it (Delete)" aria-label="Delete it" className="rounded-lg p-1.5 text-muted hover:bg-raised hover:text-text">
-            <Trash2 className="h-4 w-4" />
-          </button>
-          <button type="button" onClick={onDone} className="rounded-lg px-2 py-1 text-[12.5px] font-bold text-accent hover:bg-accent-tint">Done</button>
-        </span>
-      </div>
-      <div className="flex flex-wrap gap-1.5">
-        {(Object.keys(PRESET_LABEL) as Preset[]).map((p) => (
-          <button key={p} type="button" onClick={() => onPreset(p)} className={btn(on === p)} title={p === "full" ? "Fill the whole screen" : `Fill the ${p} half (split screen)`}>
-            {PRESET_LABEL[p]}
+    <div className="space-y-1.5">
+      <div role="group" aria-label="Place" className="flex flex-wrap gap-1.5">
+        {PLACES.map((p) => (
+          <button key={p.id} type="button" aria-pressed={on === p.id && !cropping} onClick={() => onPlace(p.id)} title={p.tip} className={btn(on === p.id && !cropping)}>
+            {p.label}
           </button>
         ))}
-        <button type="button" onClick={onCrop} aria-pressed={cropping} className={`${btn(cropping)} flex items-center gap-1`} title="Drag its sides on the video to cut the edges">
+        <button type="button" onClick={onCrop} aria-pressed={cropping} title="Cut its edges: drag the white bars on its sides" className={`${btn(cropping)} flex items-center justify-center gap-1`}>
           <Crop className="h-3.5 w-3.5" />
           Crop
         </button>
       </div>
-      <p className="text-[12px] text-soft">{cropping ? "Drag the white bars on its sides to cut the edges." : "Drag it to move. Drag a corner to resize."}</p>
+      {cropping && <p className="text-[12px] text-soft">Drag the white bars on its sides to cut the edges.</p>}
     </div>
   );
 }

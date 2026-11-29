@@ -45,6 +45,7 @@ const drag = async (x, y, dx, dy) => { await mouse("mouseMoved", x, y); await mo
 const key = async (k, code, vk) => { await send("Input.dispatchKeyEvent", { type: "keyDown", key: k, code, windowsVirtualKeyCode: vk }); await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, code, windowsVirtualKeyCode: vk }); await sleep(400); };
 const button = (text) => `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()===${JSON.stringify(text)})`;
 const clickText = (text) => ev(`(${button(text)})?.click() ?? "missing"`);
+const CAM = `document.querySelector('[aria-label="Add photos/videos"]')`;
 
 await send("Page.enable"); await send("Runtime.enable"); await send("DOM.enable");
 
@@ -60,22 +61,31 @@ try {
   if (!seen) console.log("page:", (await ev("location.href + ' | ' + document.body.innerText.slice(0, 1500)")).replace(/\n+/g, " / "));
   // Its editor may already be open (a tile click toggles it).
   if (!(await waitFor(`!!document.querySelector('[aria-label="More settings"]')`, 3000))) await ev(`(${tile}).click()`);
-  const has = await waitFor(`!!(${button("Add photos/videos")})`, 30000);
-  check(has, "the clip editor has an Add photos/videos button");
+  const has = await waitFor(`!!(${CAM})`, 30000);
+  check(has, "the clip editor has the camera button");
+  check(await ev(`(${CAM}).title === "Add photos/videos" && (${CAM}).textContent.trim() === "" && !!(${CAM}).querySelector('svg')`), "icon only, its name on hover");
   if (!has) console.log("page:", (await ev("document.body.innerText.slice(0, 2500) + ' || ' + [...document.querySelectorAll('[aria-label]')].map(e=>e.getAttribute('aria-label')).join(',')")).replace(/\n+/g, " / "));
-  check(await ev(`(${button("Add photos/videos")}).parentElement.parentElement === document.querySelector('[aria-label="More settings"]').parentElement`), "it sits right beside the settings button");
+  check(await ev(`(${CAM}).parentElement.parentElement === document.querySelector('[aria-label="More settings"]').parentElement`), "it sits right beside the settings button");
 
-  // 1. From My files.
-  await clickText("Add photos/videos");
-  await clickText("From My files");
-  check(await waitFor(`!!document.querySelector('[role=dialog] button[title="orange.png"]')`), "My files lists the photo");
-  check(await ev(`!!document.querySelector('[role=dialog] button[title="blue.mp4"]')`), "and the video");
-  await ev(`document.querySelector('[role=dialog] button[title="orange.png"]').click()`);
+  // 1. Three ways in; My files opens the real My files panel, on its Uploaded tab.
+  await ev(`(${CAM}).click()`);
+  check(await waitFor(`!!(${button("Computer")}) || [...document.querySelectorAll('label')].some(l=>l.textContent.trim()==='Computer')`, 5000) && await ev(`(()=>{const t=[...(${CAM}).parentElement.querySelectorAll('button,label')].map(b=>b.textContent.trim());return t.includes('Computer')&&t.includes('Phone')&&t.includes('My files')})()`), "the menu: Computer, Phone, My files");
+  // The camera menu's own My files (the page header has one too).
+  await ev(`[...(${CAM}).parentElement.querySelectorAll('button')].find(b=>b.textContent.trim()==='My files').click()`);
+  const card = `[...document.querySelectorAll('[role=dialog] *')].find(e=>e.childElementCount===0&&e.textContent.trim()==='orange.png')?.closest('div:has(button[aria-label="More"])')`;
+  const listed = await waitFor(`!!(${card})`, 30000);
+  check(listed, "My files opens on the right, listing the photo");
+  if (!listed) console.log("dialog:", (await ev(`[...document.querySelectorAll('[role=dialog]')].map(d=>d.innerText.slice(0,800)).join(' || ')`)).replace(/\n+/g, " / "));
+  await ev(`(${card}).querySelector('button[aria-label="More"]').click()`);
+  await sleep(300);
+  await ev(`[...document.querySelectorAll('[role=menuitem]')].find(b=>b.textContent.trim()==='Use').click()`);
   let r = await until((x) => layersOf(x).length === 1, "the picked photo");
   let l = layersOf(r)[0] ?? {};
   check(l.kind === "image" && l.mediaId === O && l.at === 0 && l.end === 600 && l.w === 60 && Math.abs(l.x - 20) < 0.01, `it covers the whole clip (stored as whole, shown to the clip's end), centred, 60% wide (${JSON.stringify(l).slice(0, 200)})`);
-  check(await waitFor(`[...document.querySelectorAll('span')].some(s=>s.textContent.trim()==='Photo on top')`), "it is selected, with its tools");
-  check(await ev(`!document.querySelector('input[aria-label="Speed"]') && !document.querySelector('input[aria-label="Volume"]') && !!document.querySelector('input[aria-label="Exposure"]')`), "its own settings are open: no Speed, no Volume for a photo");
+  check(await waitFor(`document.querySelector('[role=group][aria-label="Place"] button[aria-pressed=true]')?.textContent.trim()==='On top'`), "it is selected: its settings open with On top chosen");
+  check(await ev(`(()=>{const g=document.querySelector('[role=group][aria-label="Place"]');const flip=[...document.querySelectorAll('span')].find(s=>s.textContent.trim()==='Flip');return !!g&&!!flip&&(g.compareDocumentPosition(flip)&Node.DOCUMENT_POSITION_FOLLOWING)&&[...g.querySelectorAll('button')].map(b=>b.textContent.trim()).join('|')==='On top|Full|Top half|Bottom half|Crop'})()`), "On top, Full, Top half, Bottom half, Crop sit first in its settings, above Flip");
+  check(await ev(`!document.querySelector('input[aria-label="Speed"]') && !document.querySelector('input[aria-label="Volume"]') && !!document.querySelector('input[aria-label="Exposure"]') && !!document.querySelector('[aria-label="Delete it"]')`), "its own settings: no Speed, no Volume for a photo, a trash button");
+  check(await ev(`!!document.querySelector('[aria-label^="Photo on top"][class*="bg-[#243142]"]')`), "its timeline row looks like a clip (no purple)");
 
   // 2. Top half (split screen).
   await clickText("Top half");
@@ -103,15 +113,15 @@ try {
   check(Math.abs(a.end - 1.5) < 0.15 && a.end === b.at && b.end === 3, `Cut: two pieces meeting at the playhead (${a.end} / ${b.at})`);
   check(await ev(`document.querySelectorAll('[title^="Click to select. Drag to move. Drag the ends"]').length`) === 2, "each piece has its own row on the timeline");
 
-  // 6. Delete the selected one with the Delete key.
+  // 6. Delete the selected one with the Delete key, whatever has the focus.
   const bar = await rect(`document.querySelectorAll('[title^="Click to select. Drag to move. Drag the ends"]')[1]`);
   await tap(bar.x + bar.w / 2, bar.y + bar.h / 2);
+  await ev(`document.activeElement?.blur()`);
   await key("Delete", "Delete", 46);
   r = await until((x) => layersOf(x).length === 1, "Delete");
 
   // 7. Upload a video: it plays from its start for its own length, with its sound.
-  await clickText("Done");
-  await clickText("Add photos/videos");
+  await ev(`(${CAM}).click()`);
   const doc = await send("DOM.getDocument", { depth: -1, pierce: true });
   const input = await send("DOM.querySelector", { nodeId: doc.result.root.nodeId, selector: 'input[type=file][accept="video/*,image/png,image/jpeg"]' });
   await send("DOM.setFileInputFiles", { nodeId: input.result.nodeId, files: [`${process.cwd()}\\upload.mp4`] });

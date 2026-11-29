@@ -18,7 +18,7 @@ const valid = load('src/lib/server/run-validation.ts', { '@/lib/client': { AVATA
 const VID = '0f8b2c1e-1111-4222-8333-944455556666.mp4';
 const IMG = '0f8b2c1e-1111-4222-8333-944455556667.png';
 
-finish('clip-layers-checks', 66, () => checks, async () => {
+finish('clip-layers-checks', 81, () => checks, async () => {
   // Adding one: over the whole clip, centred, its own shape.
   const land = L.newLayer({ mediaId: VID, kind: 'video', name: 'screen.mp4', ratio: 16 / 9, seconds: 20 }, 4, 'a');
   eq([land.at, land.end, land.from, land.w], [0, 4, 0, 60], 'a video over a 4 s clip: the whole clip, 60% wide');
@@ -96,7 +96,12 @@ finish('clip-layers-checks', 66, () => checks, async () => {
 
   // The button sits right beside the clip's settings button, and a selected layer gets its own settings there.
   const tools = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
-  ok(/\{busy \? "Adding\.\.\." : "Add photos\/videos"\}/.test(fs.readFileSync('src/components/clip-layers.tsx', 'utf8')) && (tools.match(/beside=\{onLayers && live \? <AddLayerButton/g) ?? []).length === 2 && /key=\{`layer:\$\{layer\.id\}`\}[\s\S]{0,80}hide=\{layer\.kind === "image" \? \["speed", "volume"\] : \["speed"\]\}/.test(tools) && /onLayers=\{\(layers\) => liveLayers\("hook", layers\)\}/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')), '"Add photos/videos" beside the settings button on every clip; a selected one has its own settings (no Speed)');
+  const clx = fs.readFileSync('src/components/clip-layers.tsx', 'utf8');
+  ok(/aria-label="Add photos\/videos"\s+title=\{full \? [\s\S]{0,80}: "Add photos\/videos"\}/.test(clx) && /<Camera className/.test(clx) && !/>\s*Add photos\/videos\s*</.test(clx) && (tools.match(/beside=\{addButton\}/g) ?? []).length === 2 && /key=\{`layer:\$\{layer\.id\}`\}[\s\S]{0,80}hide=\{layer\.kind === "image" \? \["speed", "volume"\] : \["speed"\]\}/.test(tools) && /onLayers=\{\(layers\) => liveLayers\("hook", layers\)\}/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')), 'a camera icon (its name on hover) beside the settings button on every clip; a selected one has its own settings (no Speed)');
+  ok(/>\s*Computer\s*</.test(clx.replace(/<[^>]*\/>/g, '')) && /Phone\s*<\/button>/.test(clx) && /My files\s*<\/button>/.test(clx) && /onFiles=\{onLayerFiles\}/.test(tools) && /if \(onTop\) \{\s*void addLayersFrom\(onTop,/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')) && /setLibraryTab\("uploads"\); setLibraryOpen\(true\)/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')), 'three ways in: Computer, Phone, My files (the real My files panel on the right, its picks go on top of that clip)');
+  ok(!/LayerTools/.test(tools + clx) && /top=\{<LayerPlacement /.test(tools) && /\{top\}\s*<div className="flex items-center justify-between">\s*<span className="text-\[13px\] font-medium text-text">Flip<\/span>/.test(tools) && /label: "On top"[\s\S]*label: "Full"[\s\S]*label: "Top half"[\s\S]*label: "Bottom half"[\s\S]*Crop/.test(clx), 'no separate card: On top, Full, Top half, Bottom half and Crop sit first in its settings, above Flip and Volume');
+  ok(/onDelete && \([\s\S]{0,120}aria-label="Delete it"/.test(tools) && /if \(e\.key !== "Delete" && e\.key !== "Backspace"\) return;[\s\S]{0,200}isContentEditable[\s\S]{0,400}deleteRef\.current\(layerSel\)/.test(tools), 'a trash button beside Flip, and the Delete key removes the selected one wherever the focus is (not while typing)');
+  ok(!/#6d28d9|#efe9fe/.test(tools) && /bg-\[#243142\][\s\S]{0,200}style=\{\{ left: pct\(Math\.min\(l\.at, len\)\)/.test(tools) && /<Filmstrip src=\{previewOf\(`\/api\/media\/\$\{l\.mediaId\}`\)\}/.test(tools), 'its timeline row looks like a clip: dark, with its own frames, no purple');
 
   // Codex 2026-11-29 findings.
   const thin = L.newLayer({ mediaId: IMG, kind: 'image', name: 'thin.png', ratio: 0.1 }, 3, 't');
@@ -129,7 +134,7 @@ finish('clip-layers-checks', 66, () => checks, async () => {
   // Codex 2026-11-29, third round.
   eq(edit.remapLayers([{ ...v, at: 0.04, end: 3, from: 0 }], six, { parts: [{ id: 'p0', start: 0.01, end: 6 }], speed: 1 }).map((x) => x.at), [0.03], 'a tiny front trim moves it by exactly that (never snapped a frame early)');
   ok(/setUndoLayers\(\(u\) => \[\.\.\.u\.slice\(-49\), seg\.layers\]\)/.test(tools3) && /if \(lastLayers && onLayers\) \{/.test(tools3), 'Undo of a clip change puts its photos and videos back exactly as they were');
-  ok(/const own = whole \? \{ \.\.\.l, end: l\.kind === "video" && l\.seconds \? l\.seconds : 600 \} : l;/.test(tools3) && (tools3.match(/onAdd=\{addLayer\}/g) ?? []).length === 2, 'a late upload covers the whole clip as it is when it lands');
+  ok(/const own = whole \? \{ \.\.\.l, end: l\.kind === "video" && l\.seconds \? l\.seconds : 600 \} : l;/.test(tools3) && /<AddLayerButton count=\{layers\.length\} clipLen=\{len\} onAdd=\{addLayer\}/.test(tools3), 'a late upload covers the whole clip as it is when it lands');
   eq(L.fitLayers([{ ...tall, end: 600 }], 6)[0].end, 6, 'stored longer, shown to the clip\'s end');
 
   // Codex 2026-11-29, fourth round.
@@ -139,6 +144,24 @@ finish('clip-layers-checks', 66, () => checks, async () => {
   eq([L.fitLayers([{ ...tall, at: 0, end: 0.04 }], 3).length, L.fitLayers([{ ...tall, at: 1, end: 1.001 }], 3).length], [1, 1], 'a 40 ms piece still shows; so does one of exactly 1 ms');
   eq(L.fitLayers([{ ...v, at: 1.0005, end: 1.1, from: 0.101, seconds: 0.102 }], 3), [], 'one that rounds to nothing is not kept');
   eq(L.fitLayers([{ ...tall, at: 0.0005000002, end: 0.0014999997 }], 3), [], 'nor an unchanged one under 1 ms');
+
+  ok(/if \(seenLayers !== layerIds\) \{[\s\S]{0,260}if \(fresh\.length\) \{ setLayerSel\(fresh\[fresh\.length - 1\]\.id\)/.test(tools3), 'one that just arrived (My files, the phone) is selected, its settings open');
+
+  // Codex 2026-11-29, UI rework review.
+  const rv = fs.readFileSync('src/components/run-view.tsx', 'utf8');
+  ok(/if \(!rootRef\.current\?\.offsetParent \|\| \(activeLayerEditor && activeLayerEditor !== editorId\.current\)\) return;/.test(tools3) && /useEffect\(\(\) => \{ if \(layerSel\) activeLayerEditor = editorId\.current; \}, \[layerSel\]\);/.test(tools3) && /const selectLayer = \(lid: string \| null\) => \{[\s\S]{0,140}if \(lid\) activeLayerEditor = editorId\.current;/.test(tools3), 'one Delete press deletes in one editor only: the one on screen whose layer was selected last, however it got selected');
+  const po = fs.readFileSync('src/lib/phone-owner.ts', 'utf8');
+  ok(/if \(layerPhoneOwner\.current\) return placeLayerPhone\(layerPhoneOwner\.current, list\);/.test(rv) && (rv.match(/onClips=\{placePhoneClips\} onShown=\{\(on\) => layerPhoneShown\(/g) ?? []).length === 2 && /detail !== who\) close\(\)/.test(po) && /onOtherPhone\(`layer:\$\{seg\.id\}`, \(\) => setPhoneOpen\(false\)\)/.test(tools3) && /onOtherPhone\("demo", \(\) => \{ setPhoneOpen\(false\); setManyPhone\(false\); \}\)/.test(tools3) && (tools3.match(/claimPhone\("demo"\)/g) ?? []).length === 2, 'only one QR code is ever open (opening one closes the others), so a phone upload always goes where that one points');
+  ok(/const saved = await patchRun\(id, \{ hook: next\.hook, demo: next\.demo/.test(rv) && /if \(!saved\) return null;/.test(rv) && !/const drop = \(r: Run\)/.test(rv) && /if \(!done\) return 0;/.test(rv) && /fresh\.filter\(\(x\) => inVideo\.has\(x\.mediaId\) \|\| done\.placed\.includes\(x\.mediaId\)\)\.forEach\(\(x\) => donePhone\.current\.add\(x\.key\)\)/.test(rv) && !/setTimeout\(r, 400\)/.test(rv), 'the phone inbox is cleared only for notes saved on top or already in the video; one that did not fit, or is still saving, stays');
+  ok(/const take = made\.slice\(0, Math\.max\(0, MAX_LAYERS - list\.length\)\)/.test(rv) && /A clip holds up to \$\{MAX_LAYERS\} photos and videos\./.test(rv) && /return done\.added;/.test(rv) && /typeof went === "number" \? went : json\.clips!\.length/.test(rv) && /\.\.\.\[\.\.\.\(cur0\.hook\.layers \?\? \[\]\)/.test(rv), 'over the limit: only what fits is added and counted (toast and QR panel); a phone video on top is never placed again as a demo clip');
+  ok(/aria-label="Close phone"/.test(tools3) && /reuse=\{Boolean\(layerPick\)\}/.test(rv) && /const inUse = !reuse && usedNow\.has/.test(fs.readFileSync('src/components/history-panel.tsx', 'utf8')) && (rv.match(/setLibraryOpen\(false\)/g) ?? []).length === 1 && /const closeLibrary = \(\) => \{ setLayerPick\(null\); setLibraryOpen\(false\); \};/.test(rv), 'the QR panel has its own close; My files lets a file in use go on top; closing My files forgets the clip it was opened for');
+  ok(/TABS\.filter\(\(t\) => !reuse \|\| t\.id === "uploads"\)/.test(fs.readFileSync('src/components/history-panel.tsx', 'utf8')), 'My files opened for a layer shows only Uploaded (no tab there can replace the demo or the hook)');
+
+  ok(/if \(checking \|\| !root\.current\?\.offsetParent\) return;/.test(rv) && /\/\/ Closed or hidden while it was asking[^\n]*\n\s*if \(!alive \|\| !root\.current\?\.offsetParent\) return;/.test(rv), 'a hidden QR panel takes no upload, and one closed mid-check hands its answer to the next');
+  ok(/const mine = list\.filter\(\(x\) => !layerPhone\.current\.has\(x\.key\) \|\| donePhone\.current\.has\(x\.key\)\);/.test(rv) && /return clear\(mine\.map/.test(rv) && /await clear\(mine\.map\(\(x\) => x\.key\)\);/.test(rv), 'the demo QR never places or clears a phone note taken for a layer and not saved yet');
+  ok(/phoneOpen && phoneSlot === selected\.id && phonePanel/.test(tools3), 'a slot\'s QR code shows only under the slot it fills');
+
+  ok(/if \(!alive \|\| !root\.current\?\.offsetParent\) return;/.test(rv) && /retried\.length && \(await waitRunSaves\(id\)\)\) retried\.forEach\(\(x\) => donePhone\.current\.add\(x\.key\)\)/.test(rv) && /const slot = phoneTarget\.current;[\s\S]{0,1600}placeInSlots\(got, slot\);/.test(rv), 'a panel hidden mid-check takes nothing; a note saved on retry is cleared later; a demo upload fills the slot chosen when it came in');
 
   // The export: on its own clip's frames only, drawn by the browser under the texts, with its sound.
   const render = await import('../render/render.mjs');

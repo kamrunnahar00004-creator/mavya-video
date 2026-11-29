@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import { memo, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 
-import { ArrowLeftRight, Check, ClipboardPaste, Copy, Diamond, Film, FolderOpen, ImagePlus, ListOrdered, Loader2, Magnet, Monitor, Music, Pause, Play, Plus, Redo2, Scissors, SlidersHorizontal, Smartphone, Undo2, Volume1, Volume2, VolumeX, Trash2, Type, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, Check, ClipboardPaste, Copy, Diamond, Film, FolderOpen, ListOrdered, Loader2, Magnet, Monitor, Music, Pause, Play, Plus, Redo2, Scissors, SlidersHorizontal, Smartphone, Undo2, Volume1, Volume2, VolumeX, Trash2, Type, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
 import { frameAt } from "@/lib/filmstrip";
 import { waveform } from "@/lib/waveform";
 
@@ -26,11 +26,15 @@ import { fmtTime, type DemoClip, type Part, type Reference, type SoundPiece, typ
 
 
 import { SegmentVideos, SyncedAudio, TextOverlay, WarmthFilter, claimPlayback, soundAt, usePlaybackClaims } from "@/components/run-preview";
-import { AddLayerButton, ClipLayers, LayerBox, LayerTools, SnapGuides } from "@/components/clip-layers";
-import { type ClipLayer, MAX_LAYERS, cutLayer, layerFileAt, placePreset, retimeLayer } from "@/lib/layers";
+import { AddLayerButton, ClipLayers, LayerBox, LayerPlacement, SnapGuides } from "@/components/clip-layers";
+import { claimPhone, onOtherPhone } from "@/lib/phone-owner";
+import { type ClipLayer, MAX_LAYERS, cutLayer, layerFileAt, placeFree, placePreset, retimeLayer } from "@/lib/layers";
 
 
 
+
+/** The clip editor whose photo or video was selected last: the Delete key acts there only (one press, one delete). */
+let activeLayerEditor: object | null = null;
 
 function magnet(points: number[], tol: number) {
   let stuck: number | null = null;
@@ -44,11 +48,15 @@ function magnet(points: number[], tol: number) {
 const optionBtn = (on: boolean) =>
   `flex items-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-[14px] font-semibold ${on ? "border-accent bg-accent-tint text-accent" : "border-line-strong bg-panel text-text hover:border-accent hover:text-accent"}`;
 
-export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTextPlaceholder = "Text", onRegenerateFirst, onParts, onSplit, onAdjust, onPieceAdjust, onPatch, onAdd, onRemove, onApplyAll, onLayers, onAddLayer }: {
+export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTextPlaceholder = "Text", onRegenerateFirst, onParts, onSplit, onAdjust, onPieceAdjust, onPatch, onAdd, onRemove, onApplyAll, onLayers, onAddLayer, onLayerFiles, layerPhone }: {
   /** The clip's photos and videos on top changed ("Add photos/videos", src/lib/layers.ts). Absent: no button. */
   onLayers?: (layers: ClipLayer[]) => void;
   /** A new one added (Upload or My files): appended to the run's latest list, even if this editor closed meanwhile. */
   onAddLayer?: (layer: ClipLayer) => void;
+  /** "My files" in the camera menu: opens My files to put one on top of this clip. */
+  onLayerFiles?: () => void;
+  /** "Phone" in the camera menu: the phone's QR code, for a video on top of this clip. */
+  layerPhone?: React.ReactNode;
   /** Cut makes a new clip from the rest (unused since 2026-11-03: Cut splits this clip into pieces again). */
   onSplit?: (file: number) => void;
   /** One piece's own settings (a Cut clip): everything but Speed. */
@@ -91,6 +99,15 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   const [layerSel, setLayerSel] = useState<string | null>(null);
   const [cropping, setCropping] = useState(false);
   const [guides, setGuides] = useState<{ v: number | null; h: number | null }>({ v: null, h: null });
+  // One that just arrived (My files, the phone, an upload finishing) is selected, its settings open.
+  const layerIds = seg.layers.map((l) => l.id).join(",");
+  const [seenLayers, setSeenLayers] = useState(layerIds);
+  if (seenLayers !== layerIds) {
+    setSeenLayers(layerIds);
+    const before = new Set(seenLayers.split(","));
+    const fresh = seg.layers.filter((l) => !before.has(l.id));
+    if (fresh.length) { setLayerSel(fresh[fresh.length - 1].id); setCropping(false); setPick(null); }
+  }
   const [undo, setUndo] = useState<Part[][]>([]); // earlier pieces, newest last
   // The photos and videos on top as they were before each of those changes (Undo puts them back exactly; Codex
   // 2026-11-29: remapping them back after a front trim left a video's footage out of step).
@@ -246,7 +263,15 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
     setLayers(layersRef.current.filter((x) => x.id !== lid));
     if (layerSel === lid) { setLayerSel(null); setCropping(false); }
   };
+  const deleteRef = useRef<(lid: string) => void>(() => undefined);
+  const editorId = useRef({});
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { deleteRef.current = deleteLayer; });
+  // Whichever way one got selected (a click, or arriving from My files or the phone), this editor is where Delete acts.
+  useEffect(() => { if (layerSel) activeLayerEditor = editorId.current; }, [layerSel]);
   const selectLayer = (lid: string | null) => {
+    // A click on one already selected also makes this the editor Delete acts in (Codex 2026-11-29).
+    if (lid) activeLayerEditor = editorId.current;
     if (lid !== layerSel) setCropping(false);
     setLayerSel(lid);
     if (lid) setPick(null);
@@ -260,6 +285,27 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
     else if (layersRef.current.length < MAX_LAYERS) setLayers([...layersRef.current, own]);
     selectLayer(l.id);
   };
+  // The phone's QR code, open under the buttons after "Phone".
+  const [phoneOpen, setPhoneOpen] = useState(false);
+  // One QR code open at a time: opening this one closes the others, another opening closes this (src/lib/phone-owner.ts).
+  useEffect(() => onOtherPhone(`layer:${seg.id}`, () => setPhoneOpen(false)), [seg.id]);
+  const togglePhone = () => setPhoneOpen((o) => { if (!o) claimPhone(`layer:${seg.id}`); return !o; });
+  const addButton = onLayers && live ? <AddLayerButton count={layers.length} clipLen={len} onAdd={addLayer} onPhone={layerPhone ? togglePhone : undefined} onFiles={onLayerFiles} /> : undefined;
+  // Delete removes the selected one wherever the focus is (founder 2026-11-29), except while typing.
+  useEffect(() => {
+    if (!layerSel) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Delete" && e.key !== "Backspace") return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      // Only the editor on screen whose layer was picked last (Codex 2026-11-29: a collapsed step's editor deleted too).
+      if (!rootRef.current?.offsetParent || (activeLayerEditor && activeLayerEditor !== editorId.current)) return;
+      e.preventDefault();
+      deleteRef.current(layerSel);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [layerSel]);
   // The selected layer's own file time at the playhead (its zoom keyframes live there).
   const layerT = layer ? layerFileAt(layer, Math.max(layer.at, Math.min(layer.end, t))) : 0;
   // Cut makes one more: not past the most a clip can hold (Codex 2026-11-29: a 7th could not be saved).
@@ -299,7 +345,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   const span: [number, number] = [Math.round(offset * 1000) / 1000, Math.round((offset + len) * 1000) / 1000];
 
   return (
-    <div className="@container space-y-3">
+    <div ref={rootRef} className="@container space-y-3">
       <div className="grid grid-cols-1 items-start gap-4 @min-[600px]:grid-cols-[300px_minmax(0,1fr)]">
         <div className="w-full max-w-[300px] space-y-2">
           <div data-layer-frame className="relative aspect-[9/16] w-full overflow-hidden rounded-2xl border border-line bg-raised [container-type:size]">
@@ -443,16 +489,6 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
         </div>
 
         <div className="flex min-w-0 flex-col gap-3">
-          {layer && (
-            <LayerTools
-              layer={layer}
-              cropping={cropping}
-              onPreset={(p) => patchLayer(placePreset(layer, p))}
-              onCrop={() => setCropping((c) => !c)}
-              onDelete={() => deleteLayer(layer.id)}
-              onDone={() => selectLayer(null)}
-            />
-          )}
           {/* The settings button: the clip's own, or the selected photo's or video's (same settings, no Speed). */}
           {layer ? (
             <AdvancedSettings
@@ -466,7 +502,10 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
               keyOn={keyAt(layer.adjust, layerT) >= 0}
               onMotion={(patch) => { setPlaying(false); const a = setMotion(layer.adjust, layerT, patch); delete (a as Partial<Adjust>).speed; patchLayer({ ...layer, adjust: a }); }}
               onKey={() => { setPlaying(false); const a = toggleKey(layer.adjust, layerT); delete (a as Partial<Adjust>).speed; patchLayer({ ...layer, adjust: a }); }}
-              beside={onLayers && live ? <AddLayerButton count={layers.length} clipLen={len} onAdd={addLayer} /> : undefined}
+              // Where it sits comes first in its settings (founder 2026-11-29: one panel, not a separate card).
+              top={<LayerPlacement layer={layer} cropping={cropping} onPlace={(p) => { setCropping(false); patchLayer(p === "free" ? placeFree(layer) : placePreset(layer, p)); }} onCrop={() => setCropping((c) => !c)} />}
+              onDelete={() => deleteLayer(layer.id)}
+              beside={addButton}
             />
           ) : (
             <AdvancedSettings
@@ -484,8 +523,17 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                 setPlaying(false);
                 setAdj(toggleKey(adj, fileT));
               }}
-              beside={onLayers && live ? <AddLayerButton count={layers.length} clipLen={len} onAdd={addLayer} /> : undefined}
+              beside={addButton}
             />
+          )}
+          {phoneOpen && layerPhone && (
+            <div className="relative">
+              {layerPhone}
+              {/* Its own close, so it never gets stuck open (the camera button greys out at the limit). */}
+              <button type="button" onClick={() => setPhoneOpen(false)} aria-label="Close phone" title="Close" className="absolute right-2 top-2 rounded-lg p-1.5 text-soft hover:bg-raised hover:text-text">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           )}
           {side}
         </div>
@@ -2434,6 +2482,10 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
   const [replaceFor, setReplaceFor] = useState<string | null>(null);
   /** "or upload multiple videos at once": its Phone (QR code) chosen. */
   const [manyPhone, setManyPhone] = useState(false);
+  // The slot the open QR code fills.
+  const [phoneSlot, setPhoneSlot] = useState<string | null>(null);
+  // Another QR code opening (a clip's camera menu) closes this step's ones (src/lib/phone-owner.ts).
+  useEffect(() => onOtherPhone("demo", () => { setPhoneOpen(false); setManyPhone(false); }), []);
 
 
 
@@ -2536,7 +2588,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
         </span>
         <span className="min-w-0 flex-1 text-[14px] font-semibold text-text">or upload multiple videos at once</span>
         <div className="flex items-center gap-2">
-          <button type="button" aria-pressed={manyPhone} onClick={() => { onPhoneFor?.(undefined); setPhoneOpen(false); setManyPhone((o) => !o); }} className={optionBtn(manyPhone)}>
+          <button type="button" aria-pressed={manyPhone} onClick={() => { onPhoneFor?.(undefined); setPhoneOpen(false); if (!manyPhone) claimPhone("demo"); setManyPhone((o) => !o); }} className={optionBtn(manyPhone)}>
             <Smartphone className="h-4 w-4" />
             Phone
           </button>
@@ -2731,7 +2783,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
           </div>
           ) : (
           <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
-            <button type="button" aria-pressed={phoneOpen} onClick={() => { onPhoneFor?.(selected.id); setManyPhone(false); setPhoneOpen((o) => !o); }} className={optionBtn(phoneOpen)}>
+            <button type="button" aria-pressed={phoneOpen && phoneSlot === selected.id} onClick={() => { onPhoneFor?.(selected.id); setManyPhone(false); const opening = !(phoneOpen && phoneSlot === selected.id); if (opening) claimPhone("demo"); setPhoneSlot(selected.id); setPhoneOpen(opening); }} className={optionBtn(phoneOpen && phoneSlot === selected.id)}>
               <Smartphone className="h-4 w-4" />
               Phone
             </button>
@@ -2755,7 +2807,8 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
             </button>
           </div>
           )}
-          {phoneOpen && phonePanel && <div className="px-4 pt-3">{phonePanel}</div>}
+          {/* Only under the slot it fills (Codex 2026-11-29: it showed under another slot while filling the first). */}
+          {phoneOpen && phoneSlot === selected.id && phonePanel && <div className="px-4 pt-3">{phonePanel}</div>}
           {/* What to film and its "Like this" example stay, even once the slot is filled. */}
           {brief && (brief.camera || brief.steps?.length || brief.example) ? (
             <div className="pt-3"><ShotBrief clip={brief} /></div>
@@ -2777,7 +2830,11 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
 }
 
 /** Step 3 Advanced settings: brightness, contrast, saturation, warmth and zoom of the hook clip. */
-function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, onKey, playback, defaultOpen = false, hide = [], beside }: {
+function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, onKey, playback, defaultOpen = false, hide = [], beside, top, onDelete }: {
+  /** First in the panel (where a photo or video on top sits). */
+  top?: React.ReactNode;
+  /** A trash button beside Flip (a photo or video on top). */
+  onDelete?: () => void;
   playback?: { clock: PlaybackClock; seg: Seg; change: (a: Partial<Adjust>) => void };
   /** Rows not shown (a photo or video on top has no Speed; a photo has no Volume). */
   hide?: AdjustRow["key"][];
@@ -2814,8 +2871,10 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
       </div>
       {open && (
         <div className={`space-y-3 rounded-2xl border border-line bg-panel px-4 pb-4 pt-3 ${disabled ? "pointer-events-none opacity-50" : ""}`}>
+          {top}
           <div className="flex items-center justify-between">
             <span className="text-[13px] font-medium text-text">Flip</span>
+            <span className="flex items-center gap-2">
             <button
               type="button"
               role="switch"
@@ -2826,6 +2885,12 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
             >
               <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-[left] ${v.flip ? "left-[18px]" : "left-0.5"}`} />
             </button>
+              {onDelete && (
+                <button type="button" onClick={onDelete} title="Delete it (Delete key)" aria-label="Delete it" className="rounded-lg p-1 text-muted hover:bg-raised hover:text-text">
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              )}
+            </span>
           </div>
           {ADJUST_ROWS.filter((r) => !hide.includes(r.key)).map(r => r.key === "zoom" && playback
             ? <ClockedMotionRow key={r.key} row={r} value={value} playback={playback} />
@@ -3345,26 +3410,40 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                 dragTextBar(e, rect, len, bar, mode, [0, len, t, ...pieces.map((p) => p.at), ...texts.flatMap((o) => [o.start, o.end]), ...layers.filter((o) => o.id !== l.id).flatMap((o) => [o.at, o.end])], onLayerTiming, setGuide);
               };
               return (
-                <div key={l.id} className="relative h-6 overflow-hidden rounded-md bg-raised/70" onPointerDown={(e) => track(e, onSeek)}>
+                <div key={l.id} className="relative h-9 overflow-hidden rounded-md bg-raised/70" onPointerDown={(e) => track(e, onSeek)}>
+                  {/* Like a clip on the timeline (founder 2026-11-29): its own frames, its name, black ends to trim. */}
                   <div
                     role="button"
                     tabIndex={0}
                     aria-pressed={on}
+                    aria-label={`${l.kind === "image" ? "Photo" : "Video"} on top: ${l.name}`}
                     onPointerDown={(e) => { e.currentTarget.focus(); drag(e, "move"); }}
                     onKeyDown={(e) => {
                       if ((e.key === "Delete" || e.key === "Backspace") && onDeleteLayer) { e.preventDefault(); e.stopPropagation(); onDeleteLayer(l.id); }
                     }}
                     title="Click to select. Drag to move. Drag the ends to make it longer or shorter."
-                    className={`group absolute inset-y-0 flex cursor-grab touch-none items-center gap-1 overflow-hidden rounded-md bg-[#efe9fe] px-3.5 text-[10.5px] font-semibold text-[#6d28d9] outline-none active:cursor-grabbing ${on ? "ring-2 ring-inset ring-[#6d28d9]" : ""}`}
+                    className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] px-4 text-[10.5px] font-bold text-white outline-none active:cursor-grabbing ${on ? "ring-2 ring-inset ring-accent" : ""}`}
                     style={{ left: pct(Math.min(l.at, len)), width: pct(Math.max(0, Math.min(l.end, len) - Math.min(l.at, len))) }}
                   >
-                    <ImagePlus className="h-3 w-3 shrink-0" />
-                    <span className="truncate">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
-                    <span aria-label="Start" onPointerDown={(e) => drag(e, "left")} className="absolute inset-y-0 left-0 flex w-2.5 cursor-ew-resize touch-none items-center justify-center rounded-l-md bg-[#6d28d9]">
-                      <span className="h-2.5 w-px rounded-full bg-white" />
+                    {l.kind === "image" ? (
+                      <span aria-hidden className="pointer-events-none absolute inset-0 bg-repeat-x" style={{ backgroundImage: `url(/api/media/${l.mediaId})`, backgroundSize: "auto 100%" }} />
+                    ) : (
+                      (() => {
+                        const FRAME = 28;
+                        const pps = areaW / len;
+                        const shown = Math.max(0, Math.min(l.end, len) - Math.min(l.at, len));
+                        const count = pps > 0 ? Math.min(40, Math.max(1, Math.ceil((shown * pps) / FRAME))) : 0;
+                        const times = Array.from({ length: count }, (_, k) => Math.round(Math.max(0, Math.min((l.seconds ?? 600) - 0.05, l.from + (k * FRAME + FRAME / 2) / pps)) * 2) / 2);
+                        return count > 0 ? <Filmstrip src={previewOf(`/api/media/${l.mediaId}`)} times={times} frame={FRAME} /> : null;
+                      })()
+                    )}
+                    <span className="relative truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
+                    {on && <span aria-hidden className="pointer-events-none absolute inset-0 ring-2 ring-inset ring-accent" />}
+                    <span aria-label="Start" onPointerDown={(e) => drag(e, "left")} className="absolute inset-y-0 left-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center rounded-l-md bg-ink">
+                      <span className="h-3 w-0.5 rounded-full bg-white" />
                     </span>
-                    <span aria-label="End" onPointerDown={(e) => drag(e, "right")} className="absolute inset-y-0 right-0 flex w-2.5 cursor-ew-resize touch-none items-center justify-center rounded-r-md bg-[#6d28d9]">
-                      <span className="h-2.5 w-px rounded-full bg-white" />
+                    <span aria-label="End" onPointerDown={(e) => drag(e, "right")} className="absolute inset-y-0 right-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center rounded-r-md bg-ink">
+                      <span className="h-3 w-0.5 rounded-full bg-white" />
                     </span>
                   </div>
                 </div>

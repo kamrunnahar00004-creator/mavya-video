@@ -157,6 +157,14 @@ export function placePreset(l: ClipLayer, preset: Preset): ClipLayer {
   return out;
 }
 
+/** "On top": back to a free box, uncropped, 60% wide and centred (as it first came in). */
+export function placeFree(l: ClipLayer): ClipLayer {
+  const fresh = newLayer({ mediaId: l.mediaId, kind: l.kind, name: l.name, ratio: l.ratio, seconds: l.seconds }, 1, l.id);
+  const out: ClipLayer = { ...l, x: fresh.x, y: fresh.y, w: fresh.w };
+  delete out.crop;
+  return out;
+}
+
 /** Which preset the layer fills now, if any (the button shows as on). */
 export function presetOf(l: ClipLayer): Preset | null {
   const b = boxOf(l);

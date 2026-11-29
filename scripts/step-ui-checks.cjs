@@ -25,7 +25,7 @@ ok(/Add your website or a description in step 1\./.test(rv) && /Pick a hook firs
 const route = fs.readFileSync('src/app/api/runs/[id]/script/route.ts', 'utf8');
 ok(/run\.product\?\.brief \?\? \(typed \?/.test(route) && /Add your website or a description in step 1\./.test(route), 'a script from the website, the description, or both');
 ok(/const placeInSlots = /.test(rv) && /const slots = target \? \[target, \.\.\.rest\] : rest;/.test(rv) && /else \{\n\s*const seconds = clipSeconds\(c\.length\);\n\s*const count = demoClips/.test(rv), 'clips fill the chosen slot, then empty ones; extras become new slots');
-ok(/placeInSlots\(got, phoneTarget\.current\)/.test(rv) && /placeInSlots\(cs, target\)/.test(rv), 'phone and My files both start at the slot they were opened from');
+ok(/const slot = phoneTarget\.current;[\s\S]{0,1600}placeInSlots\(got, slot\)/.test(rv) && /placeInSlots\(cs, target\)/.test(rv), 'phone and My files both start at the slot they were opened from');
 
 // Founder 2026-11-27: uploading into a slot showed a second tile with the file name ("looks broken").
 ok(/slot: slots\[i\]\?\.id/.test(ed) && /pending\.find\(\(p\) => p\.slot === c\.id\)/.test(ed) && /pending\.filter\(\(p\) => !p\.slot \|\| !clips\.some\(\(c\) => c\.id === p\.slot\)\)/.test(ed), 'an upload shows inside the slot it fills; only extras get their own tile');
