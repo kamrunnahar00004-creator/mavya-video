@@ -18,7 +18,7 @@ const valid = load('src/lib/server/run-validation.ts', { '@/lib/client': { AVATA
 const VID = '0f8b2c1e-1111-4222-8333-944455556666.mp4';
 const IMG = '0f8b2c1e-1111-4222-8333-944455556667.png';
 
-finish('clip-layers-checks', 81, () => checks, async () => {
+finish('clip-layers-checks', 85, () => checks, async () => {
   // Adding one: over the whole clip, centred, its own shape.
   const land = L.newLayer({ mediaId: VID, kind: 'video', name: 'screen.mp4', ratio: 16 / 9, seconds: 20 }, 4, 'a');
   eq([land.at, land.end, land.from, land.w], [0, 4, 0, 60], 'a video over a 4 s clip: the whole clip, 60% wide');
@@ -101,7 +101,7 @@ finish('clip-layers-checks', 81, () => checks, async () => {
   ok(/>\s*Computer\s*</.test(clx.replace(/<[^>]*\/>/g, '')) && /Phone\s*<\/button>/.test(clx) && /My files\s*<\/button>/.test(clx) && /onFiles=\{onLayerFiles\}/.test(tools) && /if \(onTop\) \{\s*void addLayersFrom\(onTop,/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')) && /setLibraryTab\("uploads"\); setLibraryOpen\(true\)/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')), 'three ways in: Computer, Phone, My files (the real My files panel on the right, its picks go on top of that clip)');
   ok(!/LayerTools/.test(tools + clx) && /top=\{<LayerPlacement /.test(tools) && /\{top\}\s*<div className="flex items-center justify-between">\s*<span className="text-\[13px\] font-medium text-text">Flip<\/span>/.test(tools) && /label: "On top"[\s\S]*label: "Full"[\s\S]*label: "Top half"[\s\S]*label: "Bottom half"[\s\S]*Crop/.test(clx), 'no separate card: On top, Full, Top half, Bottom half and Crop sit first in its settings, above Flip and Volume');
   ok(/onDelete && \([\s\S]{0,120}aria-label="Delete it"/.test(tools) && /if \(e\.key !== "Delete" && e\.key !== "Backspace"\) return;[\s\S]{0,200}isContentEditable[\s\S]{0,400}deleteRef\.current\(layerSel\)/.test(tools), 'a trash button beside Flip, and the Delete key removes the selected one wherever the focus is (not while typing)');
-  ok(!/#6d28d9|#efe9fe/.test(tools) && /bg-\[#243142\][\s\S]{0,200}style=\{\{ left: pct\(Math\.min\(l\.at, len\)\)/.test(tools) && /<Filmstrip src=\{previewOf\(`\/api\/media\/\$\{l\.mediaId\}`\)\}/.test(tools), 'its timeline row looks like a clip: dark, with its own frames, no purple');
+  ok(!/#6d28d9|#efe9fe/.test(tools) && /bg-\[#243142\][\s\S]{0,200}style=\{\{ left: pct\(Math\.min\(l\.at, len\)\)/.test(tools) && /<Filmstrip src=\{`\/api\/media\/\$\{l\.mediaId\}`\}/.test(tools), 'its timeline row looks like a clip: dark, with its own frames, no purple');
 
   // Codex 2026-11-29 findings.
   const thin = L.newLayer({ mediaId: IMG, kind: 'image', name: 'thin.png', ratio: 0.1 }, 3, 't');
@@ -162,6 +162,12 @@ finish('clip-layers-checks', 81, () => checks, async () => {
   ok(/phoneOpen && phoneSlot === selected\.id && phonePanel/.test(tools3), 'a slot\'s QR code shows only under the slot it fills');
 
   ok(/if \(!alive \|\| !root\.current\?\.offsetParent\) return;/.test(rv) && /retried\.length && \(await waitRunSaves\(id\)\)\) retried\.forEach\(\(x\) => donePhone\.current\.add\(x\.key\)\)/.test(rv) && /const slot = phoneTarget\.current;[\s\S]{0,1600}placeInSlots\(got, slot\);/.test(rv), 'a panel hidden mid-check takes nothing; a note saved on retry is cleared later; a demo upload fills the slot chosen when it came in');
+
+  const mvx = fs.readFileSync('src/components/media-video.tsx', 'utf8');
+  ok(/const show = \(\) => \{ if \(v\.paused && v\.currentTime < 0\.0005 && v\.readyState >= 2\) v\.currentTime = 0\.001; \};/.test(mvx) && /addEventListener\("loadeddata", show\)/.test(mvx) && /addEventListener\("seeked", show\)/.test(mvx), 'a paused video at 0.0 shows its first frame, not a blank poster (every clip editor and overlay)');
+  ok(/const setRef = useCallback\(\(el: HTMLVideoElement \| null\) => \{[\s\S]{0,200}return \(\) => \{ own\.current = null; if \(typeof undo === "function"\) undo\(\); else ref\(null\); \};[\s\S]{0,300}\}, \[ref\]\);/.test(mvx), 'the video\'s ref stays stable and runs the caller\'s cleanup');
+  ok(/if \(!v \|\| poster\) return;/.test(mvx), 'a poster the caller chose stays until Play');
+  ok(/<Filmstrip src=\{`\/api\/media\/\$\{l\.mediaId\}`\}/.test(tools3) && /window\.addEventListener\("pointerdown", outside, true\)/.test(clx) && /aria-label="Place" className="flex gap-1"/.test(clx), 'overlay rows show their frames; the camera menu closes on any press outside it; the five places fit one row');
 
   // The export: on its own clip's frames only, drawn by the browser under the texts, with its sound.
   const render = await import('../render/render.mjs');

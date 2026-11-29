@@ -223,14 +223,18 @@ export function AddLayerButton({ count, clipLen, onAdd, onPhone, onFiles }: { co
   const [error, setError] = useState<string | null>(null);
   const full = count >= MAX_LAYERS;
   const item = "flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-2 text-[13px] font-semibold text-text hover:bg-raised";
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    // A press anywhere else (the settings button, the video, any other place) closes it (founder 2026-11-29).
+    const outside = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
     window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    window.addEventListener("pointerdown", outside, true);
+    return () => { window.removeEventListener("keydown", close); window.removeEventListener("pointerdown", outside, true); };
   }, [open]);
   return (
-    <div className="relative">
+    <div ref={root} className="relative">
       <button
         type="button"
         disabled={full || busy}
@@ -302,10 +306,11 @@ const PLACES: { id: Place; label: string; tip: string }[] = [
 /** Where the selected photo or video sits, first in its settings: one of four places, plus Crop. */
 export function LayerPlacement({ layer, cropping, onPlace, onCrop }: { layer: ClipLayer; cropping: boolean; onPlace: (p: Place) => void; onCrop: () => void }) {
   const on: Place = presetOf(layer) ?? "free";
-  const btn = (active: boolean) => `flex-1 whitespace-nowrap rounded-lg border px-2 py-1.5 text-[12.5px] font-semibold ${active ? "border-accent bg-accent-tint text-accent" : "border-line bg-panel text-text hover:border-line-strong"}`;
+  // All five on one row (founder 2026-11-29: Crop wrapped onto a line of its own).
+  const btn = (active: boolean) => `min-w-0 flex-1 whitespace-nowrap rounded-lg border px-1.5 py-1.5 text-[12px] font-semibold ${active ? "border-accent bg-accent-tint text-accent" : "border-line bg-panel text-text hover:border-line-strong"}`;
   return (
     <div className="space-y-1.5">
-      <div role="group" aria-label="Place" className="flex flex-wrap gap-1.5">
+      <div role="group" aria-label="Place" className="flex gap-1">
         {PLACES.map((p) => (
           <button key={p.id} type="button" aria-pressed={on === p.id && !cropping} onClick={() => onPlace(p.id)} title={p.tip} className={btn(on === p.id && !cropping)}>
             {p.label}

@@ -1,15 +1,41 @@
 "use client";
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 const posters = new Map<string, string>();
 const empty = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='720' height='1280'/%3E";
 /** Reuse an already decoded frame as a poster; never fetch a second video or post-process a hook. */
-export function MediaVideo({ src, poster, preload = "metadata", onLoadedData, ...props }: ComponentProps<"video">) {
+export function MediaVideo({ src, poster, preload = "metadata", onLoadedData, ref, ...props }: ComponentProps<"video">) {
+  // A paused video at exactly 0 keeps showing its poster (an empty picture here) instead of its first frame, so 0.0
+  // looked blank in every clip editor (founder 2026-11-29; seen in Chrome). Whenever it has a frame and sits paused at
+  // 0, it moves to its first millisecond, which shows that frame. Native listeners: a seek back to 0 later (Undo, the
+  // playhead) is caught too.
+  const own = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => {
+    const v = own.current;
+    // A poster the caller chose stays until Play (Codex 2026-11-29); only the empty stand-in is replaced.
+    if (!v || poster) return;
+    const show = () => { if (v.paused && v.currentTime < 0.0005 && v.readyState >= 2) v.currentTime = 0.001; };
+    show();
+    v.addEventListener("loadeddata", show);
+    v.addEventListener("seeked", show);
+    return () => { v.removeEventListener("loadeddata", show); v.removeEventListener("seeked", show); };
+  }, [src, poster]);
+  // Stable while the caller's ref is, and hands back a cleanup (React 19), so the caller's own cleanup runs and a stable
+  // ref is never reset on a re-render (Codex 2026-11-29).
+  const setRef = useCallback((el: HTMLVideoElement | null) => {
+    own.current = el;
+    if (typeof ref === "function") {
+      const undo = ref(el);
+      return () => { own.current = null; if (typeof undo === "function") undo(); else ref(null); };
+    }
+    if (ref) (ref as React.RefObject<HTMLVideoElement | null>).current = el;
+    return () => { own.current = null; if (ref) (ref as React.RefObject<HTMLVideoElement | null>).current = null; };
+  }, [ref]);
   const [captured, setCaptured] = useState<{src: string; url: string} | null>(null);
   const cleanup = useRef<(() => void) | null>(null);
   useEffect(() => () => { cleanup.current?.(); cleanup.current = null; }, [src]);
   const key = typeof src === "string" ? src : null;
   const cached = key ? posters.get(key) : undefined;
-  return <video {...props} src={src} preload={preload} poster={poster ?? (captured?.src === src ? captured?.url : cached) ?? empty} onLoadedData={event => {
+  return <video {...props} ref={setRef} src={src} preload={preload} poster={poster ?? (captured?.src === src ? captured?.url : cached) ?? empty} onLoadedData={event => {
     onLoadedData?.(event);
     if (poster || !key || posters.has(key)) return;
     const video = event.currentTarget;

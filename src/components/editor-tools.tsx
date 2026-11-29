@@ -3434,7 +3434,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                         const shown = Math.max(0, Math.min(l.end, len) - Math.min(l.at, len));
                         const count = pps > 0 ? Math.min(40, Math.max(1, Math.ceil((shown * pps) / FRAME))) : 0;
                         const times = Array.from({ length: count }, (_, k) => Math.round(Math.max(0, Math.min((l.seconds ?? 600) - 0.05, l.from + (k * FRAME + FRAME / 2) / pps)) * 2) / 2);
-                        return count > 0 ? <Filmstrip src={previewOf(`/api/media/${l.mediaId}`)} times={times} frame={FRAME} /> : null;
+                        return count > 0 ? <Filmstrip src={`/api/media/${l.mediaId}`} times={times} frame={FRAME} /> : null;
                       })()
                     )}
                     <span className="relative truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>

@@ -68,6 +68,13 @@ try {
   check(await ev(`(${CAM}).parentElement.parentElement === document.querySelector('[aria-label="More settings"]').parentElement`), "it sits right beside the settings button");
 
   // 1. Three ways in; My files opens the real My files panel, on its Uploaded tab.
+  // Any press outside the menu closes it.
+  await ev(`(${CAM}).click()`);
+  check(await waitFor(`[...(${CAM}).parentElement.querySelectorAll('button')].some(b=>b.textContent.trim()==='My files')`, 5000), "the camera menu opens");
+  const ms = await rect(`document.querySelector('[aria-label="More settings"]')`);
+  await tap(ms.x + ms.w / 2, ms.y + ms.h / 2);
+  check(await waitFor(`![...(${CAM}).parentElement.querySelectorAll('button')].some(b=>b.textContent.trim()==='My files')`, 3000), "a press on the settings button closes the camera menu");
+  check(await ev(`(()=>{const v=document.querySelector('[data-layer-frame] video');return !!v&&v.paused&&v.currentTime>0&&v.currentTime<0.01})()`), "the clip at 0.0 shows its first frame (moved to its first millisecond)");
   await ev(`(${CAM}).click()`);
   check(await waitFor(`!!(${button("Computer")}) || [...document.querySelectorAll('label')].some(l=>l.textContent.trim()==='Computer')`, 5000) && await ev(`(()=>{const t=[...(${CAM}).parentElement.querySelectorAll('button,label')].map(b=>b.textContent.trim());return t.includes('Computer')&&t.includes('Phone')&&t.includes('My files')})()`), "the menu: Computer, Phone, My files");
   // The camera menu's own My files (the page header has one too).
@@ -86,6 +93,7 @@ try {
   check(await ev(`(()=>{const g=document.querySelector('[role=group][aria-label="Place"]');const flip=[...document.querySelectorAll('span')].find(s=>s.textContent.trim()==='Flip');return !!g&&!!flip&&(g.compareDocumentPosition(flip)&Node.DOCUMENT_POSITION_FOLLOWING)&&[...g.querySelectorAll('button')].map(b=>b.textContent.trim()).join('|')==='On top|Full|Top half|Bottom half|Crop'})()`), "On top, Full, Top half, Bottom half, Crop sit first in its settings, above Flip");
   check(await ev(`!document.querySelector('input[aria-label="Speed"]') && !document.querySelector('input[aria-label="Volume"]') && !!document.querySelector('input[aria-label="Exposure"]') && !!document.querySelector('[aria-label="Delete it"]')`), "its own settings: no Speed, no Volume for a photo, a trash button");
   check(await ev(`!!document.querySelector('[aria-label^="Photo on top"][class*="bg-[#243142]"]')`), "its timeline row looks like a clip (no purple)");
+  check(await waitFor(`!!document.querySelector('[aria-label^="Photo on top"][class*="bg-[#243142]"] span[style*="api/media"]')`, 5000), "its row shows its picture");
 
   // 2. Top half (split screen).
   await clickText("Top half");
