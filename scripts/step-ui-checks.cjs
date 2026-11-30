@@ -17,7 +17,7 @@ ok(!/SuggestedHooks|SuggestedCharacters/.test(rv) && /"Upload a video" : "Descri
 
 const box = ed.slice(ed.indexOf('// One box of choices'), ed.indexOf('// One row of 9:16 tiles'));
 ok(/\n\s*Upload on your own\n/.test(box) && /\n\s*Get viral script\n/.test(box) && !/From My files|Plan it shot by shot|Check library/.test(box), 'Add your demo: 2 buttons, Upload on your own and Get viral script');
-ok(/\{many\}/.test(box) && /or upload multiple videos at once/.test(ed) && (ed.match(/\{many\}/g) || []).length === 2, '"or upload multiple videos at once" ends the card, before and after the slots');
+ok(/\{many && <div className="mt-3">\{many\}<\/div>\}/.test(ed) && /<\/ol>\n\s*\{\/\*[^\n]*\*\/\}\n\s*\{many\}\n/.test(ed) && !/or upload multiple videos at once<\/span>/.test(ed) && (ed.match(/onClick=\{toggleMany\}/g) || []).length === 2 && /Upload several<\/span>/.test(ed), '"Upload several" (founder 2026-12-01): a quiet button before the slots and a tile next to Add clip in both modes, its row only when opened');
 ok(/\n\s*Phone\n/.test(ed) && /\n\s*Computer\n/.test(ed) && /onFilesFor\?\.\(selected\.id\)/.test(ed), 'every slot: Phone, Computer, From My files');
 ok(/\{brief && \(brief\.camera \|\| brief\.steps\?\.length \|\| brief\.example\) \? \(/.test(ed) && ed.indexOf('<ShotBrief clip={brief} />') < ed.indexOf('{clipSrc(selected) && selSeg ? <div className="p-3">{renderEditor(selSeg)}</div>'), 'what to film and Like this stay above the clip once filled');
 ok(/onOwn=\{\(\) => \{ setViralNotice\(null\); save\(\{ demo: \{ \.\.\.run\.demo, mode: "clips", clips: \[\{ id: uid\(\), label: "Clip 1" \}\] \} \}\); \}\}/.test(rv), 'Upload on your own: one empty slot to start, no instructions');
@@ -33,7 +33,7 @@ ok(/>Uploading<\/p>/.test(ed) && !/leading-tight text-muted">\{p\.name\}<\/p>/.t
 ok(/replace\(selected\.id, list\[0\]\)\.then\(\(ok\) => \(ok && list\.length > 1 \? takeMany\(list\.slice\(1\)\) : undefined\)\)/.test(ed) && /try \{ await onUpload\(id, f\); return true; \}/.test(ed), 'Computer on a filled slot replaces its clip');
 ok(/clipSrc\(selected\) && replaceFor !== selected\.id \? \(/.test(ed) && /\n\s*Replace\n/.test(ed) && /setReplaceFor\(selected\.id\)/.test(ed), 'a filled slot shows only Replace; clicking it shows Phone, Computer, From My files');
 ok(/onAddSlot\?\.\(nid\); setOpenId\(nid\)/.test(ed) && /onAddSlot=\{\(nid\) => insertClips\(\[\{ id: nid, label: `Clip \$\{demoClips/.test(rv), '+ Add clip adds an empty slot and opens it (its 3 ways in), not the file picker');
-ok(/\{manyPhone && phonePanel\}/.test(ed) && /border-2 border-dashed px-4 py-3/.test(ed) && /onPhoneFor\?\.\(undefined\)/.test(ed), '"or upload multiple videos at once" opens Phone (QR) or Computer, not the file picker straight away');
+ok(/\{manyPhone && phonePanel\}/.test(ed) && !/border-2 border-dashed px-4 py-3/.test(ed) && /Upload several videos from/.test(ed) && /onPhoneFor\?\.\(undefined\)/.test(ed), '"Upload several" opens Phone (QR) or Computer, not the file picker straight away; no big dashed bar');
 ok(/aria-label="Play the example bigger"/.test(ed) && /<MomentVideo example=\{example\} className="aspect-\[9\/16\] w-full bg-ink object-cover" \/>/.test(ed), 'clicking Like this plays it big, like a character');
 ok(/fallbackExamples\?\.\[at\]/.test(ed) && /fallbackExamples=\{exampleShots\(source\)\}/.test(rv), 'older clips with no saved example take the reel\'s shot at their place');
 // Founder 2026-11-27: at the end of the preview the sound kept playing (clock stuck at 0:09 / 0:09).

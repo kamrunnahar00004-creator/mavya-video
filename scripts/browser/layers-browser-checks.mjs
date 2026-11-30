@@ -212,22 +212,30 @@ try {
   const mbar = await rect(`document.querySelector('.relative.h-12 [role=button]')`);
   await tap(mbar.x + mbar.w * 0.3, mbar.y + mbar.h / 2);
   await shot("main-selected");
-  // Founder 2026-11-30: the main clip trims like a bar on top. Shorter leaves empty space on its timeline (the
-  // timeline stays the whole file), and its end tab drags back out into it.
+  // Founder 2026-11-30: the main clip trims like a bar on top, and its end tab drags back out. Founder 2026-12-01:
+  // after a cut the clip fills its bar again (no empty space); while a tab is dragged the cut-off part shows faded.
   const endOf = (x) => { const c = x.demo.clips[0]; return (c.parts?.length ? c.parts[c.parts.length - 1].end : c.end) ?? 3; };
   const te = await rect(`document.querySelector('[aria-label="Trim end"]')`);
   await drag(te.x + te.w / 2, te.y + te.h / 2, -mbar.w * 0.3, 0);
   r = await until((x) => endOf(x) < 2.5, "the shorter main clip");
   const short = endOf(r);
   const fill = await ev(`(()=>{const row=document.querySelector('.relative.h-12');const p=row.querySelector('[role=button]');return p.getBoundingClientRect().width/row.getBoundingClientRect().width})()`);
-  check(fill < 0.85, `trimmed: the clip's bar leaves empty space on its row (${fill.toFixed(2)} of it)`);
+  check(fill > 0.97, `trimmed: the clip fills its bar again, no empty space (${fill.toFixed(2)} of it)`);
   await shot("main-trimmed");
   // No line beside the trimmed bar (its focus outline drew 2px outside it, in the new empty space).
   check(await ev(`(()=>{const e=document.querySelector('.relative.h-12 [role=button]');e.focus({focusVisible:true});const c=getComputedStyle(e);return c.outlineStyle==='none'||parseFloat(c.outlineOffset)<0})()`), "a focused clip bar draws its outline inside itself, not as a line in the empty space");
   const te2 = await rect(`document.querySelector('[aria-label="Trim end"]')`);
-  await drag(te2.x + te2.w / 2, te2.y + te2.h / 2, mbar.w * 0.5, 0);
+  // Mid-drag: the cut-off part shows faded, with the new length; letting go fills the bar again.
+  await mouse("mouseMoved", te2.x + te2.w / 2, te2.y + te2.h / 2); await mouse("mousePressed", te2.x + te2.w / 2, te2.y + te2.h / 2);
+  await send("Input.dispatchMouseEvent", { type: "mouseMoved", x: te2.x + te2.w / 2 - 4, y: te2.y + te2.h / 2, button: "left", buttons: 1 });
+  check(await waitFor(`!!document.querySelector('.relative.h-12 [class*="opacity-35"]') && /\\d\\.\\d s/.test(document.querySelector('.relative.h-12')?.textContent||'')`, 2000), "while dragging a tab, the cut-off footage shows faded with the new length");
+  await shot("main-trimming");
+  await mouse("mouseReleased", te2.x + te2.w / 2 - 4, te2.y + te2.h / 2); await sleep(600);
+  check(await waitFor(`!document.querySelector('.relative.h-12 [class*="opacity-35"]')`, 2000), "letting go hides the faded part");
+  const te3 = await rect(`document.querySelector('[aria-label="Trim end"]')`);
+  await drag(te3.x + te3.w / 2, te3.y + te3.h / 2, mbar.w * 0.5, 0);
   r = await until((x) => endOf(x) > short + 0.3, "the main clip dragged back out");
-  check(Math.abs(endOf(r) - 3) < 0.05, `its end tab drags back out to the file's end (${short} then ${endOf(r)})`);
+  check(Math.abs(endOf(r) - 3) < 0.05, `its end tab drags back out to the file's end (${endOf(r)})`);
   check(await waitFor(`!!document.querySelector('.relative.h-12 [role=button] [class*="ring-[3px] ring-inset ring-accent"]') && /bg-accent/.test(document.querySelector('[aria-label="Trim start"]')?.className||'') && !document.querySelector('[aria-label^="Video on top"] [class*="ring-[3px] ring-inset ring-accent"]')`, 3000), "a click on the main clip's timeline bar selects it: blue frame, blue trim tabs, the overlay no longer selected");
   await sleep(500);
   check(await waitFor(`${PLACE()}?.value==='full'`, 5000), "the open settings now show the clip's, with Full chosen");
@@ -259,6 +267,16 @@ try {
   } else check(false, "the full editor shows the clips");
   await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Done')?.click()`);
   await sleep(500);
+  // Founder 2026-12-01: "Upload several" is a quiet tile next to "+ Add clip"; its Phone / Computer row opens on a click.
+  const several = `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Upload several')`;
+  check(await waitFor(`!!${several} && !document.body.textContent.includes('Upload several videos from')`, 3000), "the demo step shows a quiet Upload several tile, its choices closed");
+  await ev(`${several}.scrollIntoView({block:'center'})`); await sleep(300);
+  const sv = await rect(several);
+  await tap(sv.x + sv.w / 2, sv.y + sv.h / 2);
+  check(await waitFor(`document.body.textContent.includes('Upload several videos from') && [...document.querySelectorAll('button,label')].some(b=>b.textContent.trim()==='Phone') && [...document.querySelectorAll('label')].some(b=>b.textContent.trim()==='Computer')`, 3000), "clicking it opens Phone and Computer");
+  await shot("upload-several", `${several}.closest('ol')`);
+  await shot("upload-several-row", `[...document.querySelectorAll('span')].find(x=>x.textContent==='Upload several videos from')?.closest('.space-y-3')`);
+  await tap(sv.x + sv.w / 2, sv.y + sv.h / 2);
   check(errors.length === 0, `no page errors (${errors.join(" | ")})`);
 
   // 8. The browser export draws them (measured by layers.sh with ffmpeg).

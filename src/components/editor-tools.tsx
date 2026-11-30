@@ -2930,6 +2930,8 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
   const [replaceFor, setReplaceFor] = useState<string | null>(null);
   /** "or upload multiple videos at once": its Phone (QR code) chosen. */
   const [manyPhone, setManyPhone] = useState(false);
+  // "Upload several" (founder 2026-12-01: the big dashed bar looked like a must): its Phone / Computer row, when open.
+  const [manyOpen, setManyOpen] = useState(false);
   // The slot the open QR code fills.
   const [phoneSlot, setPhoneSlot] = useState<string | null>(null);
   // Another QR code opening (a clip's camera menu) closes this step's ones (src/lib/phone-owner.ts).
@@ -3024,32 +3026,30 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
     </li>
   ));
 
-  // "or upload multiple videos at once" (founder 2026-11-27): always at the end of the card. It opens the same two ways
-  // in: the phone (QR code) or this computer (the file picker); either fills the empty slots in order (dropping videos
-  // anywhere here does the same).
+  // "Upload several" (founder 2026-12-01): a quiet option, a tile next to "+ Add clip" (or a button before slots exist),
+  // not a big dashed bar that looked like a step you must do. It opens a small row with the same two ways in: the phone
+  // (QR code) or this computer (the file picker); either fills the empty slots in order (dropping videos anywhere here
+  // does the same).
   const firstEmpty = clips.find((c) => !clipSrc(c))?.id;
-  const many = (
-    <div className="space-y-3">
-      <div className={`flex flex-wrap items-center gap-3 rounded-xl border-2 border-dashed px-4 py-3 transition-colors ${fileOver ? "border-accent bg-accent-tint/40" : "border-line-strong"}`}>
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center bg-accent-tint text-accent">
-          {busy === "single" || (busy && busy === firstEmpty) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-        </span>
-        <span className="min-w-0 flex-1 text-[14px] font-semibold text-text">or upload multiple videos at once</span>
-        <div className="flex items-center gap-2">
-          <button type="button" aria-pressed={manyPhone} onClick={() => { onPhoneFor?.(undefined); setPhoneOpen(false); if (!manyPhone) claimPhone("demo"); setManyPhone((o) => !o); }} className={optionBtn(manyPhone)}>
-            <Smartphone className="h-4 w-4" />
-            Phone
-          </button>
-          <label className={`${optionBtn(false)} cursor-pointer ${busy ? "pointer-events-none opacity-60" : ""}`}>
-            <Monitor className="h-4 w-4" />
-            Computer
-            <input type="file" accept="video/*" multiple className="hidden" onChange={(e) => void takeMany(e.target.files, mode ? firstEmpty : undefined).then(() => (e.target.value = ""))} />
-          </label>
-        </div>
+  const manyBusy = busy === "single" || (Boolean(busy) && busy === firstEmpty);
+  const many = manyOpen ? (
+    <div className="space-y-3 border border-line bg-panel px-4 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-auto text-[13.5px] font-semibold text-muted">Upload several videos from</span>
+        <button type="button" aria-pressed={manyPhone} onClick={() => { onPhoneFor?.(undefined); setPhoneOpen(false); if (!manyPhone) claimPhone("demo"); setManyPhone((o) => !o); }} className={optionBtn(manyPhone)}>
+          <Smartphone className="h-4 w-4" />
+          Phone
+        </button>
+        <label className={`${optionBtn(false)} cursor-pointer ${busy ? "pointer-events-none opacity-60" : ""}`}>
+          {manyBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Monitor className="h-4 w-4" />}
+          Computer
+          <input type="file" accept="video/*" multiple className="hidden" onChange={(e) => void takeMany(e.target.files, mode ? firstEmpty : undefined).then(() => (e.target.value = ""))} />
+        </label>
       </div>
       {manyPhone && phonePanel}
     </div>
-  );
+  ) : null;
+  const toggleMany = () => { setManyOpen((o) => !o); setManyPhone(false); };
 
   if (!mode) {
     // One box of choices, like step 2: upload, plan it shot by shot, or reuse a demo from My files.
@@ -3065,6 +3065,10 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
             {copying ? <Loader2 className="h-4 w-4 animate-spin" /> : <ListOrdered className="h-4 w-4" />}
             Get viral script
           </button>
+          <button type="button" aria-expanded={manyOpen} onClick={toggleMany} className="ml-auto flex items-center gap-1.5 px-2 py-2 text-[13px] font-semibold text-soft hover:text-accent">
+            <Upload className="h-4 w-4" />
+            Upload several
+          </button>
         </div>
         {notice && <p role="alert" className="mt-3 text-[13.5px] font-semibold text-red-600">{notice}</p>}
         {pending.length > 0 && (
@@ -3076,7 +3080,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
           </>
         )}
         {error && <p role="alert" className="mt-2.5 text-[13px] font-semibold text-red-600">{error}</p>}
-        <div className="mt-3">{many}</div>
+        {many && <div className="mt-3">{many}</div>}
       </div>
     );
   }
@@ -3184,7 +3188,15 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
             <span className="text-[12.5px] font-semibold">Add clip</span>
           </button>
         </li>
+        <li className="w-[96px]">
+          <button type="button" aria-expanded={manyOpen} onClick={toggleMany} className={`flex aspect-[9/16] w-full flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed text-center ${manyOpen ? "border-accent text-accent" : "border-line text-soft hover:border-accent hover:text-accent"}`}>
+            {manyBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
+            <span className="px-1 text-[12.5px] font-semibold leading-tight">Upload several</span>
+          </button>
+        </li>
       </ol>
+      {/* Right under the tiles, so a click on "Upload several" shows its choices next to it (Codex 2026-12-01). */}
+      {many}
       {error && <p role="alert" className="text-[13px] font-semibold text-red-600">{error}</p>}
 
       {selected && (
@@ -3267,7 +3279,6 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
         </div>
       )}
 
-      {many}
       <div className="flex justify-end">
         <button type="button" onClick={() => { stopUploads(); onReset(); }} className="rounded-lg px-2 py-1.5 text-[13px] font-semibold text-soft hover:text-text">
           Start over
@@ -3582,7 +3593,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
   onLayerBegin?: (id: string) => void;
   /** The clip itself is selected (a click on it in the preview): its bar shows it clearly. */
   mainSelected?: boolean;
-  /** The clip's file length (seconds): the timeline shows all of it, what is trimmed off as empty space. */
+  /** The clip's file length (seconds): how far a trimmed piece can grow back. */
   fileLen?: number;
   playing: boolean;
   onPlay: () => void;
@@ -3615,9 +3626,13 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
 }) {
   const area = useRef<HTMLDivElement>(null);
   const [guide, setGuide] = useState<number | null>(null); // snap line while dragging a text
-  // The timeline is the whole clip as filmed (founder 2026-11-30: like a photo or video on top): what is trimmed off
-  // shows as empty space after the pieces, and an end tab drags back into it. The video itself is only the pieces.
-  const scale = Math.max(len, fileLen ? fileLen / speed : len);
+  // The clip fills the bar (founder 2026-12-01: empty space after a cut looked bad). While a trim tab is dragged, the bar
+  // zooms out: the piece's cut-off footage shows faded on both sides (L before it, R after it), so it is clear what is
+  // trimmed and it can be dragged back. Pieces after it wait past the faded part; letting go fills the bar again.
+  const [view, setView] = useState<{ i: number; L: number; R: number; fl: number; ce: number } | null>(null);
+  const scale = view ? len + view.L + view.R : len;
+  /** Where piece j sits on the bar while trimming: after the faded footage of the piece being trimmed. */
+  const off = (j: number) => (!view || j < view.i ? 0 : j === view.i ? view.L : view.L + view.R);
   // Selected like its bar: the one picked, or the clip itself (every piece of it when none is picked).
   const pieceOn = (id: string) => (pieces.length > 1 && id === selected) || (mainSelected && (pieces.length === 1 || id === selected || !selected));
   // Photos and videos on top, packed into rows: the pieces of a Cut stay on one row (founder 2026-11-30).
@@ -3633,21 +3648,34 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  function track(e: React.PointerEvent, on: (sec: number) => void, done?: () => void, min = 0, max = len) {
+  // The drag in progress: ended (not saved) if this unmounts mid-drag.
+  const dragEnd = useRef<(() => void) | null>(null);
+  useEffect(() => () => dragEnd.current?.(), []);
+  /** `done(true)` on the pointer's own release; `done(false)` when the gesture is cancelled or the window loses focus. */
+  function track(e: React.PointerEvent, on: (sec: number) => void, done?: (saved: boolean) => void, min = 0, max = len, span = scale) {
     e.preventDefault();
     e.stopPropagation();
     const rect = area.current?.getBoundingClientRect();
     if (!rect) return;
-    const at = (x: number) => Math.max(min, Math.min(max, ((x - rect.left) / rect.width) * scale));
+    const at = (x: number) => Math.max(min, Math.min(max, ((x - rect.left) / rect.width) * span));
     on(at(e.clientX));
-    const move = (ev: PointerEvent) => on(at(ev.clientX));
-    const up = () => {
+    // Only this pointer; a cancelled gesture or a lost release (window blur) ends it too, so nothing stays zoomed.
+    const id = e.pointerId;
+    const move = (ev: PointerEvent) => { if (ev.pointerId === id) on(at(ev.clientX)); };
+    const up = (ev?: Event) => {
+      if (ev instanceof PointerEvent && ev.pointerId !== id) return;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
-      done?.();
+      window.removeEventListener("pointercancel", up);
+      window.removeEventListener("blur", up);
+      dragEnd.current = null;
+      done?.(ev?.type === "pointerup");
     };
+    dragEnd.current = () => up();
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    window.addEventListener("blur", up);
   }
   // The keyboard's focus outline goes inside the tab (outside, it showed as a stray line in the empty space).
   const handle = "absolute inset-y-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center focus-visible:!outline-offset-[-2px] focus-visible:!outline-white";
@@ -3720,18 +3748,42 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
           ))}
         </div>
         <div className="relative h-12 cursor-pointer overflow-hidden rounded-md bg-raised/70" onPointerDown={(e) => track(e, onSeek)}>
+          {/* While trimming: the piece's whole footage, faded, under it (what is cut off shows, and can come back). */}
+          {view && pieces[view.i] && (() => {
+            const q = pieces[view.i];
+            const w = view.L + q.len + view.R;
+            const qs = q.start ?? 0;
+            const from = qs - view.L * speed;
+            const pps = areaW / scale;
+            // Wider frames than the pieces' (half the decoding), and only from footage this piece can get back.
+            const FRAME = 56;
+            const count = src && pps > 0 ? Math.min(30, Math.max(1, Math.ceil((w * pps) / FRAME))) : 0;
+            const inside = (f: number) => Math.max(view.fl, Math.min(view.ce - 0.05, f));
+            const times = Array.from({ length: count }, (_, k) => inside(Math.floor(inside(from + ((k * FRAME + FRAME / 2) / pps) * speed) * 2) / 2));
+            return (
+              <div aria-hidden className="pointer-events-none absolute inset-y-0 overflow-hidden rounded-md bg-[#243142] opacity-35" style={{ left: pct(q.at), width: pct(w) }}>
+                {src && count > 0 && <Filmstrip src={src} times={times} frame={FRAME} />}
+              </div>
+            );
+          })()}
           {/* the pieces, side by side (one until the clip is Cut) */}
           {pieces.map((p, i) => {
             // While trimming, the piece keeps its start and the pieces after it slide along (no gap).
             const cutBy = draft ? pieces[draft.i].len - (draft.b - draft.a) : 0;
-            const [pa, pb] = draft?.i === i ? [p.at, p.at + draft.b - draft.a] : draft && i > draft.i ? [p.at - cutBy, p.at + p.len - cutBy] : [p.at, p.at + p.len];
+            const [pa, pb] = view ? (draft?.i === i ? [draft.a + view.L, draft.b + view.L] : [p.at + off(i), p.at + p.len + off(i)]) : draft?.i === i ? [p.at, p.at + draft.b - draft.a] : draft && i > draft.i ? [p.at - cutBy, p.at + p.len - cutBy] : [p.at, p.at + p.len];
             const on = pieceOn(p.id);
             const dim = Boolean(selected) && pieces.length > 1 && !on;
             // Frames across the piece (one every 28px) from the part of the file it plays, rounded to 0.5s so they are reused.
             const FRAME = 28;
             const pps = areaW / scale;
-            const count = src && pps > 0 && p.start !== undefined && p.end !== undefined ? Math.min(60, Math.max(1, Math.ceil((p.len * pps) / FRAME))) : 0;
-            const times = Array.from({ length: count }, (_, k) => Math.round(Math.min((p.end ?? 0) - 0.05, (p.start ?? 0) + ((k * FRAME + FRAME / 2) / pps) * speed) * 2) / 2);
+            // While trimming this piece: the frames of what it keeps now (a start trim drops its first frames).
+            const live = Boolean(view && draft?.i === i && p.start !== undefined);
+            const fs = live ? (p.start ?? 0) + (draft!.a - p.at) * speed : p.start ?? 0;
+            const plen = live ? draft!.b - draft!.a : p.len;
+            const fe = live ? fs + plen * speed : p.end ?? 0;
+            const count = src && pps > 0 && p.start !== undefined && p.end !== undefined ? Math.min(60, Math.max(1, Math.ceil((plen * pps) / FRAME))) : 0;
+            // Clamped after rounding, so a frame never comes from footage this piece does not play.
+            const times = Array.from({ length: count }, (_, k) => Math.max(fs, Math.min(fe - 0.05, Math.round(Math.min(fe - 0.05, fs + ((k * FRAME + FRAME / 2) / pps) * speed) * 2) / 2)));
             return (
               <div
                 key={p.id}
@@ -3784,8 +3836,10 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
               first piece can get back its beginning. */}
           {pieces.map((q, i) => {
             const cutBy = draft ? pieces[draft.i].len - (draft.b - draft.a) : 0;
-            const lo = q.at - (draft && i > draft.i ? cutBy : 0);
+            const lo = view ? q.at + off(i) : q.at - (draft && i > draft.i ? cutBy : 0);
             const [a, b] = draft?.i === i ? [draft.a, draft.b] : [q.at, q.at + q.len];
+            // On the bar: the start tab and the end tab (while trimming, this piece sits after its faded start).
+            const tabA = view && view.i === i ? a + view.L : lo, tabB = view && view.i === i ? b + view.L : lo + b - a;
             // It grows back only into footage no other piece plays (else the video would show it twice; Codex
             // 2026-11-30), and never past the file's ends.
             const qs = q.start ?? 0, qe = q.end ?? qs + q.len * speed;
@@ -3796,8 +3850,17 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
             // At least 0.3 s, but a piece already shorter is never pushed the other way by that rule.
             const startMax = Math.max(a, b - 0.3), endMin = Math.min(b, a + 0.3);
             const on = pieceOn(q.id);
+            const zoom = { i, L: Math.max(0, qs - floor) / speed, R: Math.max(0, ceil - qe) / speed, fl: floor, ce: ceil };
+            const span = len + zoom.L + zoom.R;
+            const trimming = view?.i === i && draft?.i === i;
             return (
               <Fragment key={`trim-${q.id}`}>
+                {/* The new length while dragging, above the piece. */}
+                {trimming && (
+                  <span aria-hidden className="pointer-events-none absolute top-1 z-20 -translate-x-1/2 rounded bg-ink px-1.5 py-0.5 text-[10.5px] font-bold tabular-nums text-white" style={{ left: pct((tabA + tabB) / 2) }}>
+                    {(b - a).toFixed(1)} s
+                  </span>
+                )}
                 <span
                   role="slider"
                   tabIndex={0}
@@ -3811,6 +3874,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                     const next = Math.max(minA, Math.min(startMax, round1(a + (e.key === "ArrowRight" ? 0.1 : -0.1))));
                     onTrimEnd(i, [next, b]);
                   }}
+                  title="Drag to trim"
                   onPointerDown={(e) => {
                     onSelect(q.id);
                     let last: [number, number] = [a, b];
@@ -3819,15 +3883,19 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                     track(e, (v) => {
                       from ??= v;
                       if (!moved && v === from) return;
+                      // Zoom out only once it really moves (a press alone changes nothing).
+                      if (!moved) setView(zoom);
                       moved = true;
-                      // The pull is rounded, not the edge, so a small pull never moves it the other way.
-                      const x = Math.max(minA, Math.min(startMax, a + round1(v - from)));
+                      // Left of where it was grabbed, the bar's left edge is the furthest it can grow back, so all of it
+                      // is reachable inside the bar (Codex 2026-12-01); right of it, by how far it is pulled. The pull is
+                      // rounded, not the edge, so a small pull never moves it the other way.
+                      const x = v <= 0 ? minA : Math.max(minA, Math.min(startMax, v < from && from > 0 ? minA + (a - minA) * (v / from) : a + round1(v - from)));
                       last = [x, b];
                       onTrim(i, last, Math.max(lo, x));
-                    }, () => onTrimEnd(i, last), -scale, scale * 2);
+                    }, (saved) => { setView(null); if (moved) onTrimEnd(i, saved ? last : [a, b]); }, 0, span, span);
                   }}
                   className={`${handle} rounded-l-md ${tab(on)}`}
-                  style={{ left: pct(lo) }}
+                  style={{ left: pct(tabA) }}
                 >
                   <span className="h-3.5 w-0.5 rounded-full bg-white" />
                 </span>
@@ -3844,33 +3912,42 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                     const next = Math.min(maxB, Math.max(endMin, round1(b + (e.key === "ArrowRight" ? 0.1 : -0.1))));
                     onTrimEnd(i, [a, next]);
                   }}
+                  title="Drag to trim"
                   onPointerDown={(e) => {
                     onSelect(q.id);
                     let last: [number, number] = [a, b];
                     const rect = area.current?.getBoundingClientRect();
-                    // The end snaps (12px) to the playhead, the pieces and the texts.
-                    const snap = magnet([t, ...pieces.map((o) => o.at), ...texts.flatMap((o) => [o.start, o.end])], rect ? (12 / rect.width) * scale : 0);
+                    // The end snaps (12px) to the playhead, the pieces and the texts, where they are drawn while
+                    // trimming (pieces after this one sit past its faded footage; Codex 2026-12-01).
+                    // Not the playhead: it follows the trim, so it would snap to where it no longer is.
+                    const snap = magnet([...pieces.map((o, j) => o.at + (j < i ? 0 : j === i ? zoom.L : zoom.L + zoom.R)), ...texts.flatMap((o) => [o.start, o.end])], rect ? (12 / rect.width) * span : 0);
                     // By how far it is pulled, like the start: a press alone changes nothing (Codex 2026-11-30).
                     let from: number | null = null;
                     let moved = false;
                     track(e, (v) => {
                       from ??= v;
                       if (!moved && v === from) return;
+                      if (!moved) setView(zoom);
                       moved = true;
-                      const want = b + round1(v - from);
-                      const sn = snap(want);
-                      const x = Math.min(maxB, Math.max(endMin, sn ?? round1(want)));
-                      setGuide(sn !== null && x === sn ? sn : null);
+                      // Right of where it was grabbed, the bar's right edge is the furthest it can grow back (all of it
+                      // reachable inside the bar); left of it, by how far it is pulled.
+                      const want = v > from && span > from ? b + (maxB - b) * ((v - from) / (span - from)) : b + round1(v - from);
+                      // The bar's right edge is exactly all of it (no rounding, no snap cutting the last frames off).
+                      const edge = v >= span - 1e-6;
+                      const sn = edge ? null : snap(want + zoom.L);
+                      const x = edge ? maxB : Math.min(maxB, Math.max(endMin, sn !== null ? sn - zoom.L : round1(want)));
+                      setGuide(sn !== null && Math.abs(x - (sn - zoom.L)) < 1e-9 ? sn : null);
                       last = [a, x];
                       onTrim(i, last, Math.min(x, len));
-                    }, () => {
+                    }, (saved) => {
                       setGuide(null);
-                      onTrimEnd(i, last);
-                    }, -scale, scale * 2);
+                      setView(null);
+                      if (moved) onTrimEnd(i, saved ? last : [a, b]);
+                    }, 0, span, span);
                   }}
                   className={`${handle} rounded-r-md ${tab(on)}`}
                   // Placed by its left edge, not moved back with a transform (that made Chrome draw a stray line).
-                  style={{ left: `calc(${pct(lo + b - a)} - 0.75rem)` }}
+                  style={{ left: `calc(${pct(tabB)} - 0.75rem)` }}
                 >
                   <span className="h-3.5 w-0.5 rounded-full bg-white" />
                 </span>

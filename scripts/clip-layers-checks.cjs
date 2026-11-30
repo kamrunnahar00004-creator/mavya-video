@@ -18,7 +18,7 @@ const valid = load('src/lib/server/run-validation.ts', { '@/lib/client': { AVATA
 const VID = '0f8b2c1e-1111-4222-8333-944455556666.mp4';
 const IMG = '0f8b2c1e-1111-4222-8333-944455556667.png';
 
-finish('clip-layers-checks', 161, () => checks, async () => {
+finish('clip-layers-checks', 166, () => checks, async () => {
   // Adding one: over the whole clip, centred, its own shape.
   const land = L.newLayer({ mediaId: VID, kind: 'video', name: 'screen.mp4', ratio: 16 / 9, seconds: 20 }, 4, 'a');
   eq([land.at, land.end, land.from, land.w], [0, 4, 0, 60], 'a video over a 4 s clip: the whole clip, 60% wide');
@@ -342,13 +342,20 @@ finish('clip-layers-checks', 161, () => checks, async () => {
   // Founder 2026-11-30: the main clip works like a bar on top. Its timeline is the whole file (trimmed off = empty
   // space, the video stays only the pieces), every piece always has trim tabs, and an end drags back out.
   const t17 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
-  ok(/const scale = Math\.max\(len, fileLen \? fileLen \/ speed : len\);/.test(t17) && /const pct = \(v: number\) => `\$\{\(v \/ scale\) \* 100\}%`;/.test(t17) && /fileLen=\{fileLen\}/.test(t17), 'the clip timeline shows the whole file; what is trimmed off is empty space');
+  // Founder 2026-12-01: the empty space looked bad. The clip fills the bar; only while a tab is dragged does the bar
+  // zoom out to show the piece's cut-off footage faded on both sides, with the new length above it.
+  ok(/const scale = view \? len \+ view\.L \+ view\.R : len;/.test(t17) && /const pct = \(v: number\) => `\$\{\(v \/ scale\) \* 100\}%`;/.test(t17) && /fileLen=\{fileLen\}/.test(t17), 'the clip fills the bar; it zooms out only while trimming');
+  ok(/const zoom = \{ i, L: Math\.max\(0, qs - floor\) \/ speed, R: Math\.max\(0, ceil - qe\) \/ speed, fl: floor, ce: ceil \};/.test(t17) && (t17.match(/setView\(zoom\);/g) ?? []).length === 2 && (t17.match(/setView\(null\)/g) ?? []).length === 2 && /bg-\[#243142\] opacity-35/.test(t17), 'dragging a tab shows the cut-off footage faded (only what can come back), letting go fills the bar again');
+  ok((t17.match(/title="Drag to trim"/g) ?? []).length === 2 && /\{\(b - a\)\.toFixed\(1\)\} s/.test(t17) && (t17.match(/\}, 0, span, span\);/g) ?? []).length === 2, 'tabs say Drag to trim; the new length shows while dragging; the drag maps pixels with the zoomed-out bar');
+  ok((t17.match(/if \(!moved\) setView\(zoom\);/g) ?? []).length === 2 && /minA \+ \(a - minA\) \* \(v \/ from\)/.test(t17) && /b \+ \(maxB - b\) \* \(\(v - from\) \/ \(span - from\)\)/.test(t17), 'zoom starts on a real move; all cut-off footage is reachable inside the bar (Codex 2026-12-01)');
+  ok(/window\.addEventListener\("pointercancel", up\)/.test(t17) && /window\.addEventListener\("blur", up\)/.test(t17) && /ev\.pointerId === id/.test(t17) && /done\?\.\(ev\?\.type === "pointerup"\);/.test(t17) && (t17.match(/onTrimEnd\(i, saved \? last : \[a, b\]\)/g) ?? []).length === 2 && /useEffect\(\(\) => \(\) => dragEnd\.current\?\.\(\), \[\]\);/.test(t17), 'a cancelled or lost release never leaves the bar zoomed and saves nothing; unmount ends a drag (Codex 2026-12-01)');
+  ok(/const sn = edge \? null : snap\(want \+ zoom\.L\);/.test(t17) && /const x = edge \? maxB :/.test(t17) && /const x = v <= 0 \? minA :/.test(t17) && /const snap = magnet\(\[\.\.\.pieces\.map\(\(o, j\) =>/.test(t17) && /j === i \? zoom\.L : zoom\.L \+ zoom\.R/.test(t17) && /const inside = \(f: number\) => Math\.max\(view\.fl, Math\.min\(view\.ce - 0\.05, f\)\);/.test(t17) && /Math\.max\(fs, Math\.min\(fe - 0\.05, Math\.round/.test(t17) && /const FRAME = 56;/.test(t17), 'the bar edges give exactly all the footage back; snaps where things are drawn, not to the moving playhead; frames only from footage in play (Codex 2026-12-01)');
   ok(/\{pieces\.map\(\(q, i\) => \{\s*const cutBy/.test(t17) && !/\{sp && \(/.test(t17) && /Trim start of piece \$\{i \+ 1\}/.test(t17), 'every piece always has its trim tabs');
   ok(/const maxB = q\.at \+ q\.len \+ Math\.max\(0, ceil - qe\) \/ speed;/.test(t17) && /const minA = q\.at - Math\.max\(0, qs - floor\) \/ speed;/.test(t17) && /start: Math\.max\(0, r\(p\.start \+ \(a - span\.at\) \* speed\)\), end: Math\.min\(fileLen, r\(/.test(t17) && /if \(Math\.abs\(a - span\.at\) < 0\.01 && Math\.abs\(b - span\.at - span\.len\) < 0\.01\) return;/.test(t17), 'a trimmed piece grows back (end or start), never past the file');
 
   ok((t17.match(/focus-visible:!outline-offset-\[-2px\]/g) ?? []).length >= 4, 'focus outlines on the timeline bars and tabs are drawn inside them (outside they showed as a stray line)');
   ok(/const ceil = Math\.min\(fileLen \?\? qe, \.\.\.pieces\.filter\(\(o\) => o !== q && \(o\.start \?\? -1\) >= qe - 0\.001\)/.test(t17) && /const floor = Math\.max\(0, \.\.\.pieces\.filter/.test(t17), 'a piece grows back only into footage no other piece plays (no repeated seconds in the video)');
-  ok((t17.match(/from \?\?= v;\s*if \(!moved && v === from\) return;\s*moved = true;/g) ?? []).length === 2 && /a \+ round1\(v - from\)/.test(t17) && /aria-valuemax=\{round1\(startMax\)\}/.test(t17) && /const startMax = Math\.max\(a, b - 0\.3\), endMin = Math\.min\(b, a \+ 0\.3\);/.test(t17), 'a press on a tab alone trims nothing; a short piece is never nudged the wrong way');
+  ok((t17.match(/from \?\?= v;\s*if \(!moved && v === from\) return;\s*(?:\/\/[^\n]*\n\s*)?if \(!moved\) setView\(zoom\);\s*moved = true;/g) ?? []).length === 2 && /a \+ round1\(v - from\)/.test(t17) && /aria-valuemax=\{round1\(startMax\)\}/.test(t17) && /const startMax = Math\.max\(a, b - 0\.3\), endMin = Math\.min\(b, a \+ 0\.3\);/.test(t17), 'a press on a tab alone trims nothing; a short piece is never nudged the wrong way');
   // The export: on its own clip's frames only, drawn by the browser under the texts, with its sound.
   const render = await import('../render/render.mjs');
   const spec = { width: 1080, height: 1920, fps: 30, total: 7, segments: [{ gap: 0, speed: 1, pieces: [{ start: 0, end: 3 }] }, { gap: 0, speed: 1, pieces: [{ start: 0, end: 4 }] }], sounds: [], overlays: [] };
