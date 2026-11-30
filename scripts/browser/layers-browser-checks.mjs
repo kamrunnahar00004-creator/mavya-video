@@ -56,7 +56,7 @@ const shot = async (name, sel = `document.querySelector('.relative.h-12')?.close
   const r = await rect(sel);
   // The crop is in page coordinates (the rect is in the window's): add the scroll.
   const sc = await ev(`({x:scrollX,y:scrollY})`);
-  const m = r && (await send("Page.captureScreenshot", { format: "png", clip: { x: r.x + sc.x - 8, y: r.y + sc.y - 8, width: r.w + 16, height: r.h + 16, scale: 1.5 } }));
+  const m = r && (await send("Page.captureScreenshot", { format: "png", clip: { x: r.x + sc.x - 8, y: r.y + sc.y - 8, width: r.w + 16, height: r.h + 16, scale: Number(process.env.SHOT_SCALE ?? 1.5) } }));
   if (m?.result?.data) fs.writeFileSync(`shot-${name}.png`, Buffer.from(m.result.data, "base64"));
   else console.log(`shot ${name}: not taken (${r ? "capture failed" : "timeline not found"})`);
 };
@@ -212,6 +212,22 @@ try {
   const mbar = await rect(`document.querySelector('.relative.h-12 [role=button]')`);
   await tap(mbar.x + mbar.w * 0.3, mbar.y + mbar.h / 2);
   await shot("main-selected");
+  // Founder 2026-11-30: the main clip trims like a bar on top. Shorter leaves empty space on its timeline (the
+  // timeline stays the whole file), and its end tab drags back out into it.
+  const endOf = (x) => { const c = x.demo.clips[0]; return (c.parts?.length ? c.parts[c.parts.length - 1].end : c.end) ?? 3; };
+  const te = await rect(`document.querySelector('[aria-label="Trim end"]')`);
+  await drag(te.x + te.w / 2, te.y + te.h / 2, -mbar.w * 0.3, 0);
+  r = await until((x) => endOf(x) < 2.5, "the shorter main clip");
+  const short = endOf(r);
+  const fill = await ev(`(()=>{const row=document.querySelector('.relative.h-12');const p=row.querySelector('[role=button]');return p.getBoundingClientRect().width/row.getBoundingClientRect().width})()`);
+  check(fill < 0.85, `trimmed: the clip's bar leaves empty space on its row (${fill.toFixed(2)} of it)`);
+  await shot("main-trimmed");
+  // No line beside the trimmed bar (its focus outline drew 2px outside it, in the new empty space).
+  check(await ev(`(()=>{const e=document.querySelector('.relative.h-12 [role=button]');e.focus({focusVisible:true});const c=getComputedStyle(e);return c.outlineStyle==='none'||parseFloat(c.outlineOffset)<0})()`), "a focused clip bar draws its outline inside itself, not as a line in the empty space");
+  const te2 = await rect(`document.querySelector('[aria-label="Trim end"]')`);
+  await drag(te2.x + te2.w / 2, te2.y + te2.h / 2, mbar.w * 0.5, 0);
+  r = await until((x) => endOf(x) > short + 0.3, "the main clip dragged back out");
+  check(Math.abs(endOf(r) - 3) < 0.05, `its end tab drags back out to the file's end (${short} then ${endOf(r)})`);
   check(await waitFor(`!!document.querySelector('.relative.h-12 [role=button] [class*="ring-[3px] ring-inset ring-accent"]') && /bg-accent/.test(document.querySelector('[aria-label="Trim start"]')?.className||'') && !document.querySelector('[aria-label^="Video on top"] [class*="ring-[3px] ring-inset ring-accent"]')`, 3000), "a click on the main clip's timeline bar selects it: blue frame, blue trim tabs, the overlay no longer selected");
   await sleep(500);
   check(await waitFor(`${PLACE()}?.value==='full'`, 5000), "the open settings now show the clip's, with Full chosen");

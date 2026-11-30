@@ -3,7 +3,7 @@ import { MediaVideo } from "@/components/media-video";
 import { previewOf } from "@/lib/media-preview";
 import dynamic from "next/dynamic";
 
-import { memo, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, memo, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 
 import { ArrowLeftRight, Check, ClipboardPaste, Copy, Diamond, Film, FolderOpen, ListOrdered, Maximize2, Loader2, Magnet, Monitor, Music, Pause, Play, Plus, Redo2, Scissors, SlidersHorizontal, Smartphone, Undo2, Volume1, Volume2, VolumeX, Trash2, Type, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
@@ -240,6 +240,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   const fileT = here.file;
   const herePart = seg.parts[here.i];
   const canCut = (fileT - herePart.start) / speed > 0.2 && (herePart.end - fileT) / speed > 0.2;
+  // How long the file is (never shorter than what a piece already plays, if its length was saved wrong).
+  const fileLen = Math.max(seg.seconds, ...seg.parts.map((x) => x.end));
   const change = (next: Part[]) => {
     setHistoryKey(historyKeyFor(next));
     setUndo((u) => [...u.slice(-49), seg.parts]);
@@ -494,9 +496,10 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                 setDraft(null);
                 const p = seg.parts[i];
                 const span = spans[i];
-                if (a <= span.at + 0.01 && b >= span.at + span.len - 0.01) return;
+                if (Math.abs(a - span.at) < 0.01 && Math.abs(b - span.at - span.len) < 0.01) return;
                 const r = (x: number) => Math.round(x * 1000) / 1000;
-                const next = seg.parts.map((x, j) => (j === i ? { ...p, start: r(p.start + (a - span.at) * speed), end: r(p.start + (b - span.at) * speed) } : x));
+                // Shorter, or longer again into what was trimmed off (founder 2026-11-30), never past the file's ends.
+                const next = seg.parts.map((x, j) => (j === i ? { ...p, start: Math.max(0, r(p.start + (a - span.at) * speed)), end: Math.min(fileLen, r(p.start + (b - span.at) * speed)) } : x));
                 change(next);
                 jumpTo(next, i, span.at);
               }}
@@ -527,6 +530,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
               }}
               layers={layers}
               mainSelected={mainSel && !layerSel}
+              fileLen={fileLen}
               selectedLayer={layerSel}
               onSelectLayer={(lid) => { setPlaying(false); selectLayer(lid); }}
               onLayerTiming={(lid, patch) => {
@@ -1463,7 +1467,7 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
                   data-seg={g.id} data-layer={l.id} data-mode="move" onPointerDown={dragLayer}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); edit.onSelectLayer?.(g.id, l.id); } }}
                   title="Click to select. Drag to move. Drag the ends to make it longer or shorter."
-                  className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] text-[10.5px] font-bold text-white outline-none active:cursor-grabbing`}
+                  className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] text-[10.5px] font-bold text-white outline-none focus-visible:!outline-offset-[-2px] active:cursor-grabbing`}
                   style={{ left: pct(a), width: `calc(${pct(b)} - ${pct(a)})` }}
                 >
                   {on && <span aria-hidden className={SELECT_RING} />}
@@ -3564,7 +3568,7 @@ const pieceName = (name: string, i: number) => (/\d$/.test(name) ? `${name}.${i 
 
 /** Player bar under a clip: play/pause, time, ruler, the clip's pieces side by side (Cut splits the piece under
  *  the playhead; the selected piece has trim handles and can be deleted), text bars, keyframes, Undo. */
-function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, selected, onSelect, draft, onTrim, onTrimEnd, onDelete, onSeek, onCut, canCut, cutTitle, texts, onTiming, keys, onKeyMove, canUndo, onUndo, layers = [], selectedLayer = null, onSelectLayer, onLayerTiming, onDeleteLayer, onLayerBegin, mainSelected = false }: {
+function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, selected, onSelect, draft, onTrim, onTrimEnd, onDelete, onSeek, onCut, canCut, cutTitle, texts, onTiming, keys, onKeyMove, canUndo, onUndo, layers = [], selectedLayer = null, onSelectLayer, onLayerTiming, onDeleteLayer, onLayerBegin, mainSelected = false, fileLen }: {
   label: string;
   /** Cut's hover text when it cuts something else than the clip (the selected photo or video). */
   cutTitle?: string;
@@ -3578,6 +3582,8 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
   onLayerBegin?: (id: string) => void;
   /** The clip itself is selected (a click on it in the preview): its bar shows it clearly. */
   mainSelected?: boolean;
+  /** The clip's file length (seconds): the timeline shows all of it, what is trimmed off as empty space. */
+  fileLen?: number;
   playing: boolean;
   onPlay: () => void;
   t: number;
@@ -3609,17 +3615,15 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
 }) {
   const area = useRef<HTMLDivElement>(null);
   const [guide, setGuide] = useState<number | null>(null); // snap line while dragging a text
-  const si = pieces.length === 1 ? 0 : pieces.findIndex((x) => x.id === selected);
-  const sp = pieces[si];
-  // Its trim tabs turn white when it is the selected one.
-  const spOn = Boolean(sp) && ((pieces.length > 1 && sp.id === selected) || mainSelected);
+  // The timeline is the whole clip as filmed (founder 2026-11-30: like a photo or video on top): what is trimmed off
+  // shows as empty space after the pieces, and an end tab drags back into it. The video itself is only the pieces.
+  const scale = Math.max(len, fileLen ? fileLen / speed : len);
+  // Selected like its bar: the one picked, or the clip itself (every piece of it when none is picked).
+  const pieceOn = (id: string) => (pieces.length > 1 && id === selected) || (mainSelected && (pieces.length === 1 || id === selected || !selected));
   // Photos and videos on top, packed into rows: the pieces of a Cut stay on one row (founder 2026-11-30).
   const lanes = layerLanes(layers.map((l) => ({ at: Math.min(l.at, len), end: Math.min(l.end, len) })));
   const laneRows = Array.from({ length: Math.max(0, ...lanes) + (layers.length ? 1 : 0) }, (_, r) => layers.filter((_, k) => lanes[k] === r));
-  const [a, b] = !sp ? [0, 0] : draft?.i === si ? [draft.a, draft.b] : [sp.at, sp.at + sp.len];
-  const lo = sp?.at ?? 0;
-  const hi = sp ? sp.at + sp.len : 0;
-  const pct = (v: number) => `${(v / len) * 100}%`;
+  const pct = (v: number) => `${(v / scale) * 100}%`;
   // The bar's width in pixels: how many frames fit on each piece.
   const [areaW, setAreaW] = useState(0);
   useEffect(() => {
@@ -3629,12 +3633,12 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  function track(e: React.PointerEvent, on: (sec: number) => void, done?: () => void) {
+  function track(e: React.PointerEvent, on: (sec: number) => void, done?: () => void, min = 0, max = len) {
     e.preventDefault();
     e.stopPropagation();
     const rect = area.current?.getBoundingClientRect();
     if (!rect) return;
-    const at = (x: number) => Math.max(0, Math.min(len, ((x - rect.left) / rect.width) * len));
+    const at = (x: number) => Math.max(min, Math.min(max, ((x - rect.left) / rect.width) * scale));
     on(at(e.clientX));
     const move = (ev: PointerEvent) => on(at(ev.clientX));
     const up = () => {
@@ -3645,7 +3649,8 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   }
-  const handle = "absolute inset-y-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center";
+  // The keyboard's focus outline goes inside the tab (outside, it showed as a stray line in the empty space).
+  const handle = "absolute inset-y-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center focus-visible:!outline-offset-[-2px] focus-visible:!outline-white";
   /** Diamond: click = jump there, drag = move it in time. */
   function dragKey(e: React.PointerEvent, k: { i: number; at: number }) {
     e.preventDefault();
@@ -3657,7 +3662,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
     const move = (ev: PointerEvent) => {
       if (!moved && Math.abs(ev.clientX - sx) < 3) return;
       moved = true;
-      const at = Math.max(0, Math.min(len, k.at + ((ev.clientX - sx) / rect.width) * len));
+      const at = Math.max(0, Math.min(len, k.at + ((ev.clientX - sx) / rect.width) * scale));
       onKeyMove(k.i, at);
       onSeek(at);
     };
@@ -3674,7 +3679,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
     const rect = area.current?.getBoundingClientRect();
     if (!rect) return;
     // Snap to the clip's start and end, the pieces, the playhead, and other texts' edges.
-    dragTextBar(e, rect, len, x, mode, [0, len, t, ...pieces.map((p) => p.at), ...texts.filter((o) => o.id !== x.id).flatMap((o) => [o.start, o.end])], onTiming, setGuide);
+    dragTextBar(e, rect, len, x, mode, [0, len, t, ...pieces.map((p) => p.at), ...texts.filter((o) => o.id !== x.id).flatMap((o) => [o.start, o.end])], onTiming, setGuide, undefined, scale);
   }
   return (
     <div className="w-full rounded-2xl border border-line bg-panel p-3">
@@ -3710,21 +3715,21 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
 
       <div ref={area} className="relative select-none">
         <div className="relative h-4 cursor-pointer" onPointerDown={(e) => track(e, onSeek)}>
-          {Array.from({ length: Math.floor(len * 2) + 1 }, (_, i) => (
+          {Array.from({ length: Math.floor(scale * 2) + 1 }, (_, i) => (
             <span key={i} className={`absolute top-0 w-px bg-line ${i % 2 ? "h-1" : "h-1.5"}`} style={{ left: pct(i / 2) }} />
           ))}
         </div>
-        <div className="relative h-12 cursor-pointer overflow-hidden rounded-md bg-[repeating-linear-gradient(135deg,var(--raised),var(--raised)_4px,var(--line)_4px,var(--line)_6px)]" onPointerDown={(e) => track(e, onSeek)}>
+        <div className="relative h-12 cursor-pointer overflow-hidden rounded-md bg-raised/70" onPointerDown={(e) => track(e, onSeek)}>
           {/* the pieces, side by side (one until the clip is Cut) */}
           {pieces.map((p, i) => {
             // While trimming, the piece keeps its start and the pieces after it slide along (no gap).
             const cutBy = draft ? pieces[draft.i].len - (draft.b - draft.a) : 0;
             const [pa, pb] = draft?.i === i ? [p.at, p.at + draft.b - draft.a] : draft && i > draft.i ? [p.at - cutBy, p.at + p.len - cutBy] : [p.at, p.at + p.len];
-            const on = (pieces.length > 1 && p.id === selected) || (mainSelected && (pieces.length === 1 || p.id === selected || !selected));
+            const on = pieceOn(p.id);
             const dim = Boolean(selected) && pieces.length > 1 && !on;
             // Frames across the piece (one every 28px) from the part of the file it plays, rounded to 0.5s so they are reused.
             const FRAME = 28;
-            const pps = areaW / len;
+            const pps = areaW / scale;
             const count = src && pps > 0 && p.start !== undefined && p.end !== undefined ? Math.min(60, Math.max(1, Math.ceil((p.len * pps) / FRAME))) : 0;
             const times = Array.from({ length: count }, (_, k) => Math.round(Math.min((p.end ?? 0) - 0.05, (p.start ?? 0) + ((k * FRAME + FRAME / 2) / pps) * speed) * 2) / 2);
             return (
@@ -3747,13 +3752,13 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                     onDelete();
                   }
                 }}
-                className={`absolute inset-y-0 flex items-center overflow-hidden px-4 text-[10.5px] font-bold text-white outline-none ${dim && !count ? "bg-[#647487]" : "bg-[#243142]"} ${i > 0 ? "border-l-2 border-panel" : ""}`}
+                className={`absolute inset-y-0 flex items-center overflow-hidden rounded-md text-[10.5px] font-bold text-white outline-none focus-visible:!outline-offset-[-2px] ${dim && !count ? "bg-[#647487]" : "bg-[#243142]"} ${i > 0 ? "border-l-2 border-panel" : ""}`}
                 style={{ left: pct(pa), width: `calc(${pct(pb)} - ${pct(pa)})` }}
               >
                 {src && count > 0 && <Filmstrip src={src} times={times} frame={FRAME} />}
                 {/* Not selected while another piece is: lighter. */}
                 {dim && count > 0 && <span aria-hidden className="pointer-events-none absolute inset-0 bg-white/55" />}
-                <span className={`relative truncate ${count > 0 ? "rounded bg-black/60 px-1.5 py-0.5" : ""}`}>{pieces.length > 1 ? pieceName(label, i) : label}</span>
+                <span className={`relative mx-4 min-w-0 truncate ${count > 0 ? "rounded bg-black/60 px-1.5 py-0.5" : ""}`}>{pieces.length > 1 ? pieceName(label, i) : label}</span>
                 {on && <span aria-hidden className={SELECT_RING} />}
               </div>
             );
@@ -3774,66 +3779,104 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
               style={{ left: pct(k.at) }}
             />
           ))}
-          {sp && (
-            <>
-              <span
-                role="slider"
-                tabIndex={0}
-                aria-label="Trim start"
-                aria-valuemin={lo}
-                aria-valuemax={hi}
-                aria-valuenow={a}
-                onKeyDown={(e) => {
-                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-                  e.preventDefault(); e.stopPropagation();
-                  const next = Math.max(lo, Math.min(b - 0.3, round1(a + (e.key === "ArrowRight" ? 0.1 : -0.1))));
-                  onTrimEnd(si, [next, b]);
-                }}
-                onPointerDown={(e) => {
-                  let last: [number, number] = [a, b];
-                  track(e, (v) => { const x = Math.max(lo, Math.min(b - 0.3, round1(v))); last = [x, b]; onTrim(si, last, x); }, () => onTrimEnd(si, last));
-                }}
-                className={`${handle} rounded-l-md ${tab(spOn)}`}
-                style={{ left: pct(lo) }}
-              >
-                <span className={`h-3.5 w-0.5 rounded-full bg-white`} />
-              </span>
-              <span
-                role="slider"
-                tabIndex={0}
-                aria-label="Trim end"
-                aria-valuemin={lo}
-                aria-valuemax={hi}
-                aria-valuenow={b}
-                onKeyDown={(e) => {
-                  if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-                  e.preventDefault(); e.stopPropagation();
-                  const next = Math.min(hi, Math.max(a + 0.3, round1(b + (e.key === "ArrowRight" ? 0.1 : -0.1))));
-                  onTrimEnd(si, [a, next]);
-                }}
-                onPointerDown={(e) => {
-                  let last: [number, number] = [a, b];
-                  const rect = area.current?.getBoundingClientRect();
-                  // The end snaps (12px) to the playhead, the pieces and the texts.
-                  const snap = magnet([t, ...pieces.map((q) => q.at), ...texts.flatMap((o) => [o.start, o.end])], rect ? (12 / rect.width) * len : 0);
-                  track(e, (v) => {
-                    const sn = snap(v);
-                    const x = Math.min(hi, Math.max(a + 0.3, sn ?? round1(v)));
-                    setGuide(sn !== null && x === sn ? sn : null);
-                    last = [a, x];
-                    onTrim(si, last, x);
-                  }, () => {
-                    setGuide(null);
-                    onTrimEnd(si, last);
-                  });
-                }}
-                className={`${handle} -translate-x-full rounded-r-md ${tab(spOn)}`}
-                style={{ left: pct(lo + b - a) }}
-              >
-                <span className={`h-3.5 w-0.5 rounded-full bg-white`} />
-              </span>
-            </>
-          )}
+          {/* Trim tabs on every piece, always (founder 2026-11-30: like a photo or video on top). An end drags back
+              out into what was trimmed off (as far as the file goes); a start drags by how far it is pulled, so even the
+              first piece can get back its beginning. */}
+          {pieces.map((q, i) => {
+            const cutBy = draft ? pieces[draft.i].len - (draft.b - draft.a) : 0;
+            const lo = q.at - (draft && i > draft.i ? cutBy : 0);
+            const [a, b] = draft?.i === i ? [draft.a, draft.b] : [q.at, q.at + q.len];
+            // It grows back only into footage no other piece plays (else the video would show it twice; Codex
+            // 2026-11-30), and never past the file's ends.
+            const qs = q.start ?? 0, qe = q.end ?? qs + q.len * speed;
+            const floor = Math.max(0, ...pieces.filter((o) => o !== q && (o.end ?? Infinity) <= qs + 0.001).map((o) => o.end ?? 0));
+            const ceil = Math.min(fileLen ?? qe, ...pieces.filter((o) => o !== q && (o.start ?? -1) >= qe - 0.001).map((o) => o.start ?? Infinity));
+            const minA = q.at - Math.max(0, qs - floor) / speed;
+            const maxB = q.at + q.len + Math.max(0, ceil - qe) / speed;
+            // At least 0.3 s, but a piece already shorter is never pushed the other way by that rule.
+            const startMax = Math.max(a, b - 0.3), endMin = Math.min(b, a + 0.3);
+            const on = pieceOn(q.id);
+            return (
+              <Fragment key={`trim-${q.id}`}>
+                <span
+                  role="slider"
+                  tabIndex={0}
+                  aria-label={pieces.length > 1 ? `Trim start of piece ${i + 1}` : "Trim start"}
+                  aria-valuemin={round1(minA)}
+                  aria-valuemax={round1(startMax)}
+                  aria-valuenow={a}
+                  onKeyDown={(e) => {
+                    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                    e.preventDefault(); e.stopPropagation();
+                    const next = Math.max(minA, Math.min(startMax, round1(a + (e.key === "ArrowRight" ? 0.1 : -0.1))));
+                    onTrimEnd(i, [next, b]);
+                  }}
+                  onPointerDown={(e) => {
+                    onSelect(q.id);
+                    let last: [number, number] = [a, b];
+                    let from: number | null = null;
+                    let moved = false;
+                    track(e, (v) => {
+                      from ??= v;
+                      if (!moved && v === from) return;
+                      moved = true;
+                      // The pull is rounded, not the edge, so a small pull never moves it the other way.
+                      const x = Math.max(minA, Math.min(startMax, a + round1(v - from)));
+                      last = [x, b];
+                      onTrim(i, last, Math.max(lo, x));
+                    }, () => onTrimEnd(i, last), -scale, scale * 2);
+                  }}
+                  className={`${handle} rounded-l-md ${tab(on)}`}
+                  style={{ left: pct(lo) }}
+                >
+                  <span className="h-3.5 w-0.5 rounded-full bg-white" />
+                </span>
+                <span
+                  role="slider"
+                  tabIndex={0}
+                  aria-label={pieces.length > 1 ? `Trim end of piece ${i + 1}` : "Trim end"}
+                  aria-valuemin={round1(endMin)}
+                  aria-valuemax={round1(maxB)}
+                  aria-valuenow={b}
+                  onKeyDown={(e) => {
+                    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                    e.preventDefault(); e.stopPropagation();
+                    const next = Math.min(maxB, Math.max(endMin, round1(b + (e.key === "ArrowRight" ? 0.1 : -0.1))));
+                    onTrimEnd(i, [a, next]);
+                  }}
+                  onPointerDown={(e) => {
+                    onSelect(q.id);
+                    let last: [number, number] = [a, b];
+                    const rect = area.current?.getBoundingClientRect();
+                    // The end snaps (12px) to the playhead, the pieces and the texts.
+                    const snap = magnet([t, ...pieces.map((o) => o.at), ...texts.flatMap((o) => [o.start, o.end])], rect ? (12 / rect.width) * scale : 0);
+                    // By how far it is pulled, like the start: a press alone changes nothing (Codex 2026-11-30).
+                    let from: number | null = null;
+                    let moved = false;
+                    track(e, (v) => {
+                      from ??= v;
+                      if (!moved && v === from) return;
+                      moved = true;
+                      const want = b + round1(v - from);
+                      const sn = snap(want);
+                      const x = Math.min(maxB, Math.max(endMin, sn ?? round1(want)));
+                      setGuide(sn !== null && x === sn ? sn : null);
+                      last = [a, x];
+                      onTrim(i, last, Math.min(x, len));
+                    }, () => {
+                      setGuide(null);
+                      onTrimEnd(i, last);
+                    }, -scale, scale * 2);
+                  }}
+                  className={`${handle} rounded-r-md ${tab(on)}`}
+                  // Placed by its left edge, not moved back with a transform (that made Chrome draw a stray line).
+                  style={{ left: `calc(${pct(lo + b - a)} - 0.75rem)` }}
+                >
+                  <span className="h-3.5 w-0.5 rounded-full bg-white" />
+                </span>
+              </Fragment>
+            );
+          })}
         </div>
         {texts.length > 0 && (
           <div className="mt-1 space-y-1">
@@ -3872,7 +3915,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                 if (!rect || !onLayerTiming) return;
                 onSelectLayer?.(l.id);
                 // Snaps to the clip's ends, the pieces, the playhead, the texts and the other layers.
-                dragTextBar(e, rect, len, bar, mode, [0, len, t, ...pieces.map((p) => p.at), ...texts.flatMap((o) => [o.start, o.end]), ...layers.filter((o) => o.id !== l.id).flatMap((o) => [o.at, o.end])], onLayerTiming, setGuide, () => onLayerBegin?.(l.id));
+                dragTextBar(e, rect, len, bar, mode, [0, len, t, ...pieces.map((p) => p.at), ...texts.flatMap((o) => [o.start, o.end]), ...layers.filter((o) => o.id !== l.id).flatMap((o) => [o.at, o.end])], onLayerTiming, setGuide, () => onLayerBegin?.(l.id), scale);
               };
               return (
                   /* Like a clip on the timeline (founder 2026-11-29): its own frames, its name, ends to trim. */
@@ -3887,7 +3930,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                       if ((e.key === "Delete" || e.key === "Backspace") && onDeleteLayer) { e.preventDefault(); e.stopPropagation(); onDeleteLayer(l.id); }
                     }}
                     title="Click to select. Drag to move. Drag the ends to make it longer or shorter."
-                    className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] text-[10.5px] font-bold text-white outline-none active:cursor-grabbing`}
+                    className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] text-[10.5px] font-bold text-white outline-none focus-visible:!outline-offset-[-2px] active:cursor-grabbing`}
                     style={{ left: pct(Math.min(l.at, len)), width: pct(Math.max(0, Math.min(l.end, len) - Math.min(l.at, len))) }}
                   >
                     {l.kind === "image" ? (
@@ -3895,7 +3938,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                     ) : (
                       (() => {
                         const FRAME = 28;
-                        const pps = areaW / len;
+                        const pps = areaW / scale;
                         const shown = Math.max(0, Math.min(l.end, len) - Math.min(l.at, len));
                         const count = pps > 0 ? Math.min(40, Math.max(1, Math.ceil((shown * pps) / FRAME))) : 0;
                         const times = Array.from({ length: count }, (_, k) => Math.round(Math.max(0, Math.min((l.seconds ?? 600) - 0.05, l.from + ((k * FRAME + FRAME / 2) / pps) * layerSpeed(l))) * 2) / 2);

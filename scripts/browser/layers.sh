@@ -64,7 +64,7 @@ ready=0; for i in $(seq 1 180); do
 done
 if [ "$ready" != 1 ]; then echo "layers: the local server never started (see $WORK/dev.log)"; tail -20 "$WORK/dev.log"; exit 1; fi
 rm -rf "$WIN_TMP" && mkdir -p "$WIN_TMP" && cp "$ROOT/scripts/browser/layers-browser-checks.mjs" "$WIN_TMP/" && cp "$M/$B.mp4" "$WIN_TMP/upload.mp4"
-(cd "$WIN_TMP" && cmd.exe /c "set MAVYA_URL=http://localhost:$PORT&& set SHOTS=${SHOTS:-}&& node layers-browser-checks.mjs")
+(cd "$WIN_TMP" && cmd.exe /c "set MAVYA_URL=http://localhost:$PORT&& set SHOTS=${SHOTS:-}&& set SHOT_SCALE=${SHOT_SCALE:-1.5}&& node layers-browser-checks.mjs")
 
 # The exported file, measured here: green clip, orange photo top half from 1 s to 2 s, blue video in the bottom right
 # the whole time, and the tone from the video.

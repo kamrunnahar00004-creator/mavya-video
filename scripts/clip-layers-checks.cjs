@@ -18,7 +18,7 @@ const valid = load('src/lib/server/run-validation.ts', { '@/lib/client': { AVATA
 const VID = '0f8b2c1e-1111-4222-8333-944455556666.mp4';
 const IMG = '0f8b2c1e-1111-4222-8333-944455556667.png';
 
-finish('clip-layers-checks', 155, () => checks, async () => {
+finish('clip-layers-checks', 161, () => checks, async () => {
   // Adding one: over the whole clip, centred, its own shape.
   const land = L.newLayer({ mediaId: VID, kind: 'video', name: 'screen.mp4', ratio: 16 / 9, seconds: 20 }, 4, 'a');
   eq([land.at, land.end, land.from, land.w], [0, 4, 0, 60], 'a video over a 4 s clip: the whole clip, 60% wide');
@@ -184,7 +184,7 @@ finish('clip-layers-checks', 155, () => checks, async () => {
   eq(edit.timeline({ ...run, demo: { ...run.demo, clips: [{ ...run.demo.clips[0], layers: [{ ...v, end: 9 }] }] } }, null)[1].storedLayers[0].end, 9, 'the timeline keeps the saved overlay beside the one cut to the clip');
   ok(/const r = retimeLayer\(shown, patch, len\);[\s\S]{0,400}moved \? \{ \.\.\.r, end: Math\.round\(\(r\.at \+ \(saved\.end - saved\.at\)\) \* 1000\) \/ 1000 \}/.test(tools3), 'dragging an overlay that runs past the clip moves it by the drag (clamped on what shows), keeping its saved length');
   ok(/\(patch\.end \?\? 0\) >= len - 0\.0005 \? \{ \.\.\.r, end: Math\.max\(saved\.end, r\.end\) \} : r;/.test(tools3), 'an end dragged to the clip\'s edge keeps the hidden tail; a trim short of it does not');
-  ok(/const saved = dragBase\.current\.get\(lid\) \?\? layersRef\.current\.find/.test(tools3) && /if \(l\) dragBase\.current\.set\(lid, l\);/.test(tools3) && /onLayerTiming, setGuide, \(\) => onLayerBegin\?\.\(l\.id\)\);/.test(tools3), 'a drag in and back out keeps the tail (each step starts from the layer as it was when the drag began)');
+  ok(/const saved = dragBase\.current\.get\(lid\) \?\? layersRef\.current\.find/.test(tools3) && /if \(l\) dragBase\.current\.set\(lid, l\);/.test(tools3) && /onLayerTiming, setGuide, \(\) => onLayerBegin\?\.\(l\.id\), scale\);/.test(tools3), 'a drag in and back out keeps the tail (each step starts from the layer as it was when the drag began)');
 
   // The main clip's own place (founder 2026-11-29: every clip the same; Full by default, black around it otherwise).
   eq(L.placeClip(16 / 9, 'full'), undefined, 'Full is the default: no place saved, the clip covers the frame as always');
@@ -336,9 +336,19 @@ finish('clip-layers-checks', 155, () => checks, async () => {
   const t15 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
   ok(/onSelect=\{\(pid\) => \{ setPick\(pid\); selectLayer\(null\); setMainSel\(true\); \}\}/.test(t15), 'a click on the main clip\'s timeline bar selects the clip');
   ok(/laneRows\.map\(\(row, r\) =>/.test(t15) && /segLanes\.get\(g\.id\)\?\.\[k\] === row/.test(t15), 'both editors put photos and videos on top in packed rows');
-  ok(!/ring-inset ring-accent`|"z-10 ring-2 ring-inset ring-accent"|\$\{on \? "ring-\[3px\] ring-inset ring-accent" : ""\}/.test(t15) && /tab\(spOn\)/.test(t15) && (t15.match(/\$\{tab\(on\)\}/g) ?? []).length === 4, 'selected bars: one blue frame with blue tabs (founder 2026-11-30: not white)');
+  ok(!/ring-inset ring-accent`|"z-10 ring-2 ring-inset ring-accent"|\$\{on \? "ring-\[3px\] ring-inset ring-accent" : ""\}/.test(t15) && (t15.match(/\$\{tab\(on\)\}/g) ?? []).length === 6, 'selected bars: one blue frame with blue tabs (founder 2026-11-30: not white)');
   ok(/const tab = \(on: boolean\) => \(on \? "bg-accent" : "bg-ink"\);/.test(t15) && !/bg-white"\s*:\s*"bg-ink"|on \? "bg-white"/.test(t15), 'no white selection tabs or frames');
 
+  // Founder 2026-11-30: the main clip works like a bar on top. Its timeline is the whole file (trimmed off = empty
+  // space, the video stays only the pieces), every piece always has trim tabs, and an end drags back out.
+  const t17 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  ok(/const scale = Math\.max\(len, fileLen \? fileLen \/ speed : len\);/.test(t17) && /const pct = \(v: number\) => `\$\{\(v \/ scale\) \* 100\}%`;/.test(t17) && /fileLen=\{fileLen\}/.test(t17), 'the clip timeline shows the whole file; what is trimmed off is empty space');
+  ok(/\{pieces\.map\(\(q, i\) => \{\s*const cutBy/.test(t17) && !/\{sp && \(/.test(t17) && /Trim start of piece \$\{i \+ 1\}/.test(t17), 'every piece always has its trim tabs');
+  ok(/const maxB = q\.at \+ q\.len \+ Math\.max\(0, ceil - qe\) \/ speed;/.test(t17) && /const minA = q\.at - Math\.max\(0, qs - floor\) \/ speed;/.test(t17) && /start: Math\.max\(0, r\(p\.start \+ \(a - span\.at\) \* speed\)\), end: Math\.min\(fileLen, r\(/.test(t17) && /if \(Math\.abs\(a - span\.at\) < 0\.01 && Math\.abs\(b - span\.at - span\.len\) < 0\.01\) return;/.test(t17), 'a trimmed piece grows back (end or start), never past the file');
+
+  ok((t17.match(/focus-visible:!outline-offset-\[-2px\]/g) ?? []).length >= 4, 'focus outlines on the timeline bars and tabs are drawn inside them (outside they showed as a stray line)');
+  ok(/const ceil = Math\.min\(fileLen \?\? qe, \.\.\.pieces\.filter\(\(o\) => o !== q && \(o\.start \?\? -1\) >= qe - 0\.001\)/.test(t17) && /const floor = Math\.max\(0, \.\.\.pieces\.filter/.test(t17), 'a piece grows back only into footage no other piece plays (no repeated seconds in the video)');
+  ok((t17.match(/from \?\?= v;\s*if \(!moved && v === from\) return;\s*moved = true;/g) ?? []).length === 2 && /a \+ round1\(v - from\)/.test(t17) && /aria-valuemax=\{round1\(startMax\)\}/.test(t17) && /const startMax = Math\.max\(a, b - 0\.3\), endMin = Math\.min\(b, a \+ 0\.3\);/.test(t17), 'a press on a tab alone trims nothing; a short piece is never nudged the wrong way');
   // The export: on its own clip's frames only, drawn by the browser under the texts, with its sound.
   const render = await import('../render/render.mjs');
   const spec = { width: 1080, height: 1920, fps: 30, total: 7, segments: [{ gap: 0, speed: 1, pieces: [{ start: 0, end: 3 }] }, { gap: 0, speed: 1, pieces: [{ start: 0, end: 4 }] }], sounds: [], overlays: [] };
