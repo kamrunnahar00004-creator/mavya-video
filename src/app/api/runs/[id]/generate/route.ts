@@ -23,7 +23,11 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/g
     // A deleted video (Delete video only hides it) takes no new generation: no quota used, no paid work started.
     if (!(await getRun(id, who))) return Response.json({ error: "Not found" }, { status: 404 });
     const reserved = await reserveGeneration(who, id, body.key, typeof body.note === "string" ? body.note.slice(0, 300) : undefined);
-    if (reserved.error === "quota") return Response.json({ error: reserved.allowance?.limit === 0 ? "Choose a plan to make AI hooks." : "You've used this month's AI hooks. Upgrade for more.", needsPlan: true }, { status: 402 });
+    if (reserved.error === "quota") {
+      // reason: "plan" (no plan: the pricing page), "trial" or "limit" (out of hooks: the upgrade popup).
+      const reason = !reserved.allowance?.limit ? "plan" : reserved.allowance.trial ? "trial" : "limit";
+      return Response.json({ error: reason === "plan" ? "Choose a plan to make AI hooks." : "You've used this month's AI hooks. Upgrade for more.", needsPlan: true, reason }, { status: 402 });
+    }
     if (reserved.error === "attempts") return Response.json({ error: "Too many failed tries today. Try again tomorrow or contact us." }, { status: 429 });
     if (!reserved.job) return Response.json({ error: "Not found" }, { status: reserved.error === "conflict" ? 409 : 404 });
     continueJob(who, reserved.job.id);

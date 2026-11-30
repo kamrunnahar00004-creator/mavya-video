@@ -35,12 +35,12 @@ export async function reserveGeneration(who: string, run: string, key: string, n
       if (replay.error) throw replay.error;
       const existing = replay.data ?? await generationJob(who, run);
       if (existing) return { job: existing };
-      return { error: "attempts" } as { job?: GenerationJob; error?: string; allowance?: { limit: number } };
+      return { error: "attempts" } as { job?: GenerationJob; error?: string; allowance?: { limit: number | null; trial?: boolean } };
     }
   }
   const { data, error } = await db().rpc("mavya_reserve_generation", { p_user: who, p_run: run, p_key: key, p_note: note ?? null, p_admin: admin });
   if (error || !data) throw error ?? new Error("Reservation unavailable");
-  return data as { job?: GenerationJob; error?: string; allowance?: { limit: number } };
+  return data as { job?: GenerationJob; error?: string; allowance?: { limit: number | null; trial?: boolean } };
 }
 export async function generationJob(who: string, run: string, id?: string): Promise<GenerationJob | null> {
   let query = db().from("generations").select("*").eq("user_id", who).eq("run_id", run);

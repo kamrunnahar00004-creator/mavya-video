@@ -19,6 +19,6 @@ async function readGET() {
   const trial = !a.plan && !a.admin && !billing?.stripe_subscription_id ? await trialEligible(who).catch(() => false) : false;
   return Response.json({
     ...a, billingStatus: billing?.status ?? null, trialEligible: trial,
-    subscription: sub ? { plan: sub.plan, status: sub.status, periodEnd: sub.current_period_end, cancelAtPeriodEnd: sub.cancel_at_period_end } : null,
+    subscription: sub ? { plan: sub.plan, cycle: sub.cycle, status: sub.status, periodEnd: sub.current_period_end, cancelAtPeriodEnd: sub.cancel_at_period_end } : null,
   });
 }

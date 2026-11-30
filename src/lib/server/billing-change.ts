@@ -64,3 +64,31 @@ export async function changeSubscription(sub: Stripe.Subscription, plan: PlanId,
  if (fresh.status !== "active" || fresh.items.data[0]?.price.id !== price) throw new Error("Upgrade state changed");
  return { sub: fresh, scheduled: false };
 }
+/**
+ * "Start now" (founder 2026-12-01): a trial that ran out of its free hooks starts the paid plan at once. Stripe ends
+ * the trial, charges the plan's first payment now (nothing is prorated: nothing was paid) and starts a new period, so
+ * the plan's full hook quota is there right away. A failed card leaves the trial as it was (error_if_incomplete). A
+ * cancelled trial is resumed: pressing "Start" is a clear yes. No idempotency key: Stripe would replay a declined card
+ * for 24 hours after the card is fixed. A double charge is impossible anyway: the route holds the billing lock and only
+ * a subscription still trialing is started (a trial ends once).
+ */
+export async function startTrialNow(sub: Stripe.Subscription, user: string) {
+ const item = sub.items.data[0];
+ if (sub.status !== "trialing" || !planOfPrice(item?.price.id) || sub.items.data.length !== 1 || item.quantity !== 1 || sub.pending_update || sub.pause_collection || sub.collection_method !== "charge_automatically") throw new Error("This subscription needs support to change.");
+ if (!sub.trial_end || sub.trial_end <= Date.now() / 1000) throw new Error("Trial period needs recovery");
+ await clearPendingChange(sub);
+ const updated = await stripe().subscriptions.update(sub.id, {
+  trial_end: "now", proration_behavior: "none", payment_behavior: "error_if_incomplete",
+  cancel_at_period_end: false, cancel_at: "", metadata: { user_id: user },
+ });
+ if (updated.status !== "active") throw new Error("Start payment needs recovery");
+ const fresh = await stripe().subscriptions.retrieve(sub.id, { expand: ["latest_invoice"] });
+ if (!startedAndPaid(fresh)) throw new Error("Start state changed");
+ return fresh;
+}
+/** A trial that has really become a paid plan: active, no trial left, and its latest invoice paid (Codex 2026-12-01:
+ *  hooks unlock only after the money is in). */
+export function startedAndPaid(sub: Stripe.Subscription): boolean {
+ const invoice = sub.latest_invoice as Stripe.Invoice | string | null;
+ return sub.status === "active" && !(sub.trial_end && sub.trial_end > Date.now() / 1000) && typeof invoice === "object" && invoice?.status === "paid";
+}

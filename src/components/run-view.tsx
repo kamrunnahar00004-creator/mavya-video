@@ -40,6 +40,8 @@ const HistoryPanel = dynamic(() => loadHistoryPanel().then(m => m.HistoryPanel))
 const warmFiles = () => { void loadHistoryPanel(); void loadFiles().catch(() => undefined); };
 import { ProductStep, newHookLines, readProduct, writeScript } from "@/components/product-step";
 import { RunPreview, claimPlayback } from "@/components/run-preview";
+import { LowHooksBar, OutOfHooksDialog } from "@/components/out-of-hooks";
+import type { HookAccount } from "@/lib/out-of-hooks";
 
 const ClipEditor = dynamic(() => import("@/components/editor-tools").then(m => m.ClipEditor));
 const SoundStep = dynamic(() => import("@/components/editor-tools").then(m => m.SoundStep));
@@ -350,6 +352,9 @@ export function RunView() {
     if (awaitingGeneration.current) { awaitingGeneration.current = null; setLoadKey((k) => k + 1); }
   }, []);
   const gen = useHookGeneration(id, onGenerated, onGenerateFailed);
+  // The "running low" popup, and a counter that makes the low-hooks bar read usage again after a plan change.
+  const [lowOpen, setLowOpen] = useState<HookAccount | null>(null);
+  const [hooksSeen, setHooksSeen] = useState(0);
   const generating = useRef(false);
   useEffect(() => { generating.current = gen.busy; }, [gen.busy]);
   // The video changed in another tab or window: this copy is out of date, so load the latest instead of saving over it.
@@ -1332,6 +1337,10 @@ export function RunView() {
               />
             </Block>
 
+            {gen.outOfHooks && (
+              <OutOfHooksDialog mode="out" onClose={gen.closeOutOfHooks} onDone={() => { const note = gen.outOfHooks?.note; gen.closeOutOfHooks(); setHooksSeen((k) => k + 1); startGenerate(note); }} />
+            )}
+            {lowOpen && <OutOfHooksDialog mode="low" initial={lowOpen} onClose={() => setLowOpen(null)} onDone={() => { setLowOpen(null); setHooksSeen((k) => k + 1); }} />}
             <Block n={4} title="Generate your hook" done={stepDone[3]} pending={stepPending[3]} open={openSteps.includes(4)} summary={stepSummary[3]} onToggle={() => toggleStep(4)}>
               {hook.removed ? (
                 <div className="space-y-3 text-[13px]">
@@ -1339,6 +1348,8 @@ export function RunView() {
                   <button type="button" onClick={restoreHook} className="btn-primary px-4 py-2 text-[13px]">Put the hook back</button>
                 </div>
               ) : (
+              <>
+              <LowHooksBar refresh={`${hook.generated?.at ?? ""}:${hooksSeen}`} onOpen={setLowOpen} />
               <GenerateStep
                 run={run}
                 source={source}
@@ -1376,6 +1387,7 @@ export function RunView() {
                 onApplyAll={applyTextToAll}
                 onRemove={removeText}
               />
+              </>
               )}
             </Block>
 
@@ -1973,6 +1985,8 @@ function useHookGeneration(runId: string, onGenerated: (updated: Run) => void, o
   const [genError, setGenError] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState(0);
   const [jobId, setJobId] = useState<string | null>(null);
+  // Out of hooks (founder 2026-12-01): the upgrade popup opens; the note is kept so it can start the same generation.
+  const [outOfHooks, setOutOfHooks] = useState<{ note?: string } | null>(null);
   const submitting = useRef(false);
   const requestKey = useRef<string | null>(null);
   const callbacks = useRef({ onGenerated, onFailed });
@@ -2044,11 +2058,15 @@ function useHookGeneration(runId: string, onGenerated: (updated: Run) => void, o
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ key: requestKey.current, note }),
       });
-      const started = await response.json().catch(() => null) as { job?: string; error?: string; needsPlan?: boolean } | null;
+      const started = await response.json().catch(() => null) as { job?: string; error?: string; needsPlan?: boolean; reason?: string } | null;
       if (response.status === 402 && started?.needsPlan) {
         setBusy(false);
         requestKey.current = null;
         try { sessionStorage.removeItem(storageKey); } catch { /* Storage can be unavailable. */ }
+        if (started.reason === "limit" || started.reason === "trial") {
+          setOutOfHooks({ note });
+          return;
+        }
         window.dispatchEvent(new CustomEvent("mavya:navigate", { detail: "/settings/plans" }));
         router.push("/settings/plans");
         return;
@@ -2064,7 +2082,8 @@ function useHookGeneration(runId: string, onGenerated: (updated: Run) => void, o
     }
   }
 
-  return { busy, error: genError, startedAt, generate };
+  const closeOutOfHooks = useCallback(() => setOutOfHooks(null), []);
+  return { busy, error: genError, startedAt, generate, outOfHooks, closeOutOfHooks };
 }
 
 /** Step 4: the hook clip, in the shared clip editor. Before generating, the video box shows the inputs and a Generate button.

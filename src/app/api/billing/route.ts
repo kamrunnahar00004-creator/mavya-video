@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import type Stripe from "stripe";
 import { PLANS, type BillingCycle } from "@/lib/plans";
 import { planOfPrice, stripe, stripeEnabled } from "@/lib/server/stripe";
-import { changeSubscription, clearPendingChange } from "@/lib/server/billing-change";
+import { changeSubscription, clearPendingChange, startTrialNow, startedAndPaid } from "@/lib/server/billing-change";
 import { getSessionUser } from "@/lib/supabase/server";
 import { applyBillingAction, BillingBusy, billingRow, pendingCheckout, trialEligible, withBillingLock, type BillingRow } from "@/lib/server/billing-state";
 
@@ -14,6 +14,7 @@ export const maxDuration = 120;
  * POST {action}:
  *   "checkout" {plan, cycle}  -> {url}  Stripe Checkout for a first plan (a free trial for an account that never had one)
  *   "change"   {plan, cycle}  -> {ok}   collect same-cycle upgrades; schedule other changes at renewal
+ *   "start"                   -> {ok}   end a free trial now: charge the plan and give its full hooks (out-of-hooks popup)
  *   "cancel"                  -> {ok}   ends at the period end; access stays until then
  *   "resume"                  -> {ok}   undo a cancel before it ends
  *   "card"                    -> {url}  Stripe's page to update the card
@@ -80,7 +81,7 @@ export async function POST(request: Request) {
   if (!stripeEnabled()) return Response.json({ error: "Checkout is not connected yet." }, { status: 503 });
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Sign in first." }, { status: 401 });
-  const body = (await request.json().catch(() => null)) as { action?: unknown; plan?: unknown; cycle?: unknown; expect?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { action?: unknown; plan?: unknown; cycle?: unknown; expect?: unknown; from?: unknown } | null;
   const origin = new URL(request.url).origin;
   const plan = PLANS.find((p) => p.id === body?.plan)?.id;
   const cycle: BillingCycle = body?.cycle === "annual" ? "annual" : "monthly";
@@ -99,9 +100,27 @@ export async function POST(request: Request) {
           const sub = await stripe().subscriptions.retrieve(row!.stripe_subscription_id!);
           // Confirmed as a free trial switch, but the trial ended meanwhile: never charge on that confirmation.
           if (body.expect === "trialing" && sub.status !== "trialing") return Response.json({ error: "Your trial has ended. Review the change again." }, { status: 409 });
+          // From the out-of-hooks popup: the plan it showed must still be the plan (a stale offer never charges).
+          // Same cycle too: a popup upgrade always collects now and is never scheduled for later (Codex 2026-12-01).
+          if (body.from !== undefined && (body.from !== planOfPrice(sub.items.data[0]?.price.id)?.plan || planOfPrice(sub.items.data[0]?.price.id)?.cycle !== cycle || body.from !== row!.plan || sub.status !== "active")) return Response.json({ error: "Your plan changed. Have a look again.", stale: true }, { status: 409 });
           const changed = await changeSubscription(sub, plan, cycle, user.id);
           if (!changed.scheduled) await applyBillingAction(user.id, token, row!, changed.sub);
           return Response.json({ ok: true, scheduled: changed.scheduled });
+      }
+      case "start": {
+          if (!live(row)) return Response.json({ error: "No plan to start." }, { status: 400 });
+          const sub = await stripe().subscriptions.retrieve(row!.stripe_subscription_id!, { expand: ["latest_invoice"] });
+          // The plan and cycle the popup showed (its price) must still be the subscription's (Codex 2026-12-01).
+          const shown = planOfPrice(sub.items.data[0]?.price.id);
+          if (!shown || shown.plan !== plan || shown.cycle !== cycle) return Response.json({ error: "Your plan changed. Have a look again.", stale: true }, { status: 409 });
+          // Already started (an earlier press reached Stripe but not our database): record it, no second charge.
+          if (sub.status !== "trialing") {
+            if (!startedAndPaid(sub)) return Response.json({ error: "Your plan has already started." }, { status: 409 });
+            await applyBillingAction(user.id, token, row!, sub);
+            return Response.json({ ok: true });
+          }
+          await applyBillingAction(user.id, token, row!, await startTrialNow(sub, user.id));
+          return Response.json({ ok: true });
       }
       case "cancel":
       case "resume": {
