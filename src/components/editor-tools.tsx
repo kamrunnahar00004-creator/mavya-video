@@ -28,7 +28,7 @@ import { fmtTime, type DemoClip, type Part, type Reference, type SoundPiece, typ
 import { SegmentVideos, SyncedAudio, TextOverlay, WarmthFilter, claimPlayback, soundAt, usePlaybackClaims } from "@/components/run-preview";
 import { AddLayerButton, BoxFrame, ClipLayers, LayerBox, LayerPlacement, SnapGuides, cropPlacement } from "@/components/clip-layers";
 import { claimPhone, onOtherPhone } from "@/lib/phone-owner";
-import { type ClipLayer, type Place, MAX_LAYERS, MIN_LAYER, boxOf, cutLayer, fullPlace, placeClip, layerFileAt, layerSpeed, placeFree, placePreset, retimeLayer, speedLayer } from "@/lib/layers";
+import { type ClipLayer, type Place, MAX_LAYERS, MIN_LAYER, boxOf, cutLayer, layerLanes, fullPlace, placeClip, layerFileAt, layerSpeed, placeFree, placePreset, retimeLayer, speedLayer } from "@/lib/layers";
 
 
 
@@ -41,7 +41,11 @@ const layerFileEnd = (l: ClipLayer) => Math.max(l.from + 0.001, layerFileAt(l, l
 
 /** A selected bar on a timeline: a thick accent border with a white inner line, drawn over its frames so it shows on
  *  dark and bright frames alike (founder 2026-11-29: the selected main clip was hard to see). */
-const SELECT_RING = "pointer-events-none absolute inset-0 z-[5] rounded-[inherit] ring-[3px] ring-inset ring-accent shadow-[inset_0_0_0_4px_rgba(255,255,255,0.9)]";
+// A selected bar on a timeline (founder 2026-11-30: "like CapCut"): a solid white frame over its frames, with a thin
+// dark line inside so it also shows on light bars, and white end tabs (tab/grip). Unselected bars have no frame.
+const SELECT_RING = "pointer-events-none absolute inset-0 z-[5] rounded-[inherit] shadow-[inset_0_0_0_3px_#fff,inset_0_0_0_4px_rgba(0,0,0,0.35)]";
+const tab = (on: boolean) => (on ? "bg-white" : "bg-ink");
+const grip = (on: boolean) => (on ? "bg-ink" : "bg-white");
 
 /** The whole frame, as a box (a clip at Full). */
 const FULL_BOX = { x: 0, y: 0, w: 100, ratio: 9 / 16 };
@@ -249,6 +253,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
     const next = seg.parts.filter((x) => x.id !== picked);
     change(next);
     setPick(null);
+    // Nothing stays selected (else every remaining piece would show the frame; Codex 2026-11-30).
+    setMainSel(false);
     jumpTo(next, 0, 0);
   };
   // Settings belong to one piece of a Cut clip: the selected one, else the one at the playhead (Speed stays the
@@ -477,7 +483,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
               speed={speed}
               pieces={seg.parts.map((x, i) => ({ id: x.id, at: spans[i].at, len: spans[i].len, start: x.start, end: x.end }))}
               selected={picked}
-              onSelect={(pid) => { setPick(pid); selectLayer(null); }}
+              onSelect={(pid) => { setPick(pid); selectLayer(null); setMainSel(true); }}
               draft={draft}
               onTrim={(i, v, edge) => {
                 setDraft({ i, a: v[0], b: v[1] });
@@ -1210,8 +1216,9 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
     edit.onSelectText(x.id);
     dragTextBar(e, rect, total, x, mode, [0, total, Math.min(playback.get(), total - 0.001), ...segs.map((g) => g.offset), ...texts.filter((o) => o.id !== x.id).flatMap((o) => [o.start, o.end])], edit.onTextTiming, setGuide, edit.onTextBegin, width);
   }
-  /** One row per photo or video a clip can have on top (row i holds each clip's i-th one). */
-  const layerRows = [...Array(Math.max(0, ...segs.map((g) => g.layers.length))).keys()];
+  /** Each clip's photos and videos on top, packed into rows per clip (a Cut's pieces stay on one row; founder 2026-11-30). */
+  const segLanes = new Map(segs.map((g) => [g.id, layerLanes(g.layers)]));
+  const layerRows = [...Array(Math.max(0, ...segs.map((g) => (g.layers.length ? Math.max(...(segLanes.get(g.id) ?? [0])) + 1 : 0)))).keys()];
   /** Press on a photo's or video's bar (data-seg, data-layer, data-mode): move it, or stretch / shrink an end. */
   function dragLayer(e: React.PointerEvent<HTMLElement>) {
     const { seg: segId, layer: id, mode } = e.currentTarget.dataset;
@@ -1342,7 +1349,7 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
                 // Trim handles only on a single selection.
                 const handles = edit.selClip === key && !edit.selKeys.size;
                 const moving = Boolean(clipMove && (clipMove.whole ? clipMove.seg === x.id : clipMove.key === key));
-                const handle = "absolute inset-y-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center bg-ink";
+                const handle = "absolute inset-y-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center bg-white";
                 // Frames across the piece, one every 32px, from the part of the file it plays (rounded to 0.5s so they are reused).
                 const FRAME = 32;
                 const pps = areaW / width;
@@ -1361,7 +1368,7 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
                       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); edit.onSelectClip(x.id, part.id); }
                     }}
                     title={x.id === "hook" && x.parts.length === 1 ? undefined : "Drag to move"}
-                    className={`absolute inset-y-0 flex items-center gap-1 overflow-hidden px-3.5 text-[10.5px] font-bold outline-none ${x.id === "hook" && x.parts.length === 1 ? "" : "cursor-grab active:cursor-grabbing"} ${si || pi ? "border-l-2 border-panel" : "rounded-l-md"} ${x.id === "hook" ? "bg-[#243142] text-white" : si % 2 ? "bg-[#dfe5ec] text-text" : "bg-[#d0d8e1] text-text"} ${on ? "z-10 ring-2 ring-inset ring-accent" : ""} ${moving ? "z-30 opacity-80 shadow-lg" : ""}`}
+                    className={`absolute inset-y-0 flex items-center gap-1 overflow-hidden px-3.5 text-[10.5px] font-bold outline-none ${x.id === "hook" && x.parts.length === 1 ? "" : "cursor-grab active:cursor-grabbing"} ${si || pi ? "border-l-2 border-panel" : "rounded-l-md"} ${x.id === "hook" ? "bg-[#243142] text-white" : si % 2 ? "bg-[#dfe5ec] text-text" : "bg-[#d0d8e1] text-text"} ${on ? "z-10" : ""} ${moving ? "z-30 opacity-80 shadow-lg" : ""}`}
                     style={{ left: pct(a), width: `calc(${pct(b)} - ${pct(a)})`, transform: moving && clipMove ? `translateX(${clipMove.dx}px)` : undefined }}
                   >
                     {x.src && count > 0 && <Filmstrip src={x.src} times={times} frame={FRAME} />}
@@ -1374,10 +1381,10 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
                     {handles && x.editable && (
                       <>
                         <span aria-label="Trim clip start" onPointerDown={(e) => trimClip(e, x.id, pi, key, lo, hi, "left")} className={`${handle} left-0`}>
-                          <span className="h-3.5 w-0.5 rounded-full bg-white" />
+                          <span className="h-3.5 w-0.5 rounded-full bg-ink" />
                         </span>
                         <span aria-label="Trim clip end" onPointerDown={(e) => trimClip(e, x.id, pi, key, lo, hi, "right")} className={`${handle} right-0`}>
-                          <span className="h-3.5 w-0.5 rounded-full bg-white" />
+                          <span className="h-3.5 w-0.5 rounded-full bg-ink" />
                         </span>
                       </>
                     )}
@@ -1443,7 +1450,7 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
         {/* 2b. photos and videos on top (founder 2026-11-29): row i holds each clip's i-th one, on its clip's time */}
         {edit?.onSelectLayer && layerRows.map((row) => (
           <div key={`layers-${row}`} className="relative mt-1 h-7 rounded-md bg-raised/70" onPointerDown={seek}>
-            {segs.flatMap((g) => (g.layers[row] ? [g.layers[row]] : []).map((l) => {
+            {segs.flatMap((g) => g.layers.filter((_, k) => segLanes.get(g.id)?.[k] === row).map((l) => {
               const key = `${g.id}:${l.id}`;
               const on = edit.selLayer === key;
               const a = g.offset + l.at, b = g.offset + l.end;
@@ -1457,13 +1464,13 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
                   data-seg={g.id} data-layer={l.id} data-mode="move" onPointerDown={dragLayer}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); edit.onSelectLayer?.(g.id, l.id); } }}
                   title="Click to select. Drag to move. Drag the ends to make it longer or shorter."
-                  className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] px-3.5 text-[10.5px] font-bold text-white outline-none active:cursor-grabbing ${on ? "ring-[3px] ring-inset ring-accent" : ""}`}
+                  className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] text-[10.5px] font-bold text-white outline-none active:cursor-grabbing`}
                   style={{ left: pct(a), width: `calc(${pct(b)} - ${pct(a)})` }}
                 >
                   {on && <span aria-hidden className={SELECT_RING} />}
-                  <span className="relative truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
-                  <span aria-label="Start" data-seg={g.id} data-layer={l.id} data-mode="left" onPointerDown={dragLayer} className="absolute inset-y-0 left-0 z-10 flex w-2.5 cursor-ew-resize touch-none items-center justify-center rounded-l-md bg-ink"><span className="h-2.5 w-0.5 rounded-full bg-white" /></span>
-                  <span aria-label="End" data-seg={g.id} data-layer={l.id} data-mode="right" onPointerDown={dragLayer} className="absolute inset-y-0 right-0 z-10 flex w-2.5 cursor-ew-resize touch-none items-center justify-center rounded-r-md bg-ink"><span className="h-2.5 w-0.5 rounded-full bg-white" /></span>
+                  <span className="relative mx-4 min-w-0 truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
+                  <span aria-label="Start" data-seg={g.id} data-layer={l.id} data-mode="left" onPointerDown={dragLayer} className={`absolute inset-y-0 left-0 z-10 flex w-2.5 max-w-[33%] cursor-ew-resize touch-none items-center justify-center rounded-l-md ${tab(on)}`}><span className={`h-2.5 w-0.5 rounded-full ${grip(on)}`} /></span>
+                  <span aria-label="End" data-seg={g.id} data-layer={l.id} data-mode="right" onPointerDown={dragLayer} className={`absolute inset-y-0 right-0 z-10 flex w-2.5 max-w-[33%] cursor-ew-resize touch-none items-center justify-center rounded-r-md ${tab(on)}`}><span className={`h-2.5 w-0.5 rounded-full ${grip(on)}`} /></span>
                 </div>
               );
             }))}
@@ -3605,6 +3612,11 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
   const [guide, setGuide] = useState<number | null>(null); // snap line while dragging a text
   const si = pieces.length === 1 ? 0 : pieces.findIndex((x) => x.id === selected);
   const sp = pieces[si];
+  // Its trim tabs turn white when it is the selected one.
+  const spOn = Boolean(sp) && ((pieces.length > 1 && sp.id === selected) || mainSelected);
+  // Photos and videos on top, packed into rows: the pieces of a Cut stay on one row (founder 2026-11-30).
+  const lanes = layerLanes(layers.map((l) => ({ at: Math.min(l.at, len), end: Math.min(l.end, len) })));
+  const laneRows = Array.from({ length: Math.max(0, ...lanes) + (layers.length ? 1 : 0) }, (_, r) => layers.filter((_, k) => lanes[k] === r));
   const [a, b] = !sp ? [0, 0] : draft?.i === si ? [draft.a, draft.b] : [sp.at, sp.at + sp.len];
   const lo = sp?.at ?? 0;
   const hi = sp ? sp.at + sp.len : 0;
@@ -3634,7 +3646,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   }
-  const handle = "absolute inset-y-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center bg-ink";
+  const handle = "absolute inset-y-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center";
   /** Diamond: click = jump there, drag = move it in time. */
   function dragKey(e: React.PointerEvent, k: { i: number; at: number }) {
     e.preventDefault();
@@ -3736,7 +3748,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                     onDelete();
                   }
                 }}
-                className={`absolute inset-y-0 flex items-center overflow-hidden px-4 text-[10.5px] font-bold text-white outline-none ${dim && !count ? "bg-[#647487]" : "bg-[#243142]"} ${i > 0 ? "border-l-2 border-panel" : ""} ${on ? "ring-2 ring-inset ring-accent" : ""}`}
+                className={`absolute inset-y-0 flex items-center overflow-hidden px-4 text-[10.5px] font-bold text-white outline-none ${dim && !count ? "bg-[#647487]" : "bg-[#243142]"} ${i > 0 ? "border-l-2 border-panel" : ""}`}
                 style={{ left: pct(pa), width: `calc(${pct(pb)} - ${pct(pa)})` }}
               >
                 {src && count > 0 && <Filmstrip src={src} times={times} frame={FRAME} />}
@@ -3782,10 +3794,10 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                   let last: [number, number] = [a, b];
                   track(e, (v) => { const x = Math.max(lo, Math.min(b - 0.3, round1(v))); last = [x, b]; onTrim(si, last, x); }, () => onTrimEnd(si, last));
                 }}
-                className={`${handle} rounded-l-md`}
+                className={`${handle} rounded-l-md ${tab(spOn)}`}
                 style={{ left: pct(lo) }}
               >
-                <span className="h-3.5 w-0.5 rounded-full bg-white" />
+                <span className={`h-3.5 w-0.5 rounded-full ${grip(spOn)}`} />
               </span>
               <span
                 role="slider"
@@ -3816,10 +3828,10 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                     onTrimEnd(si, last);
                   });
                 }}
-                className={`${handle} -translate-x-full rounded-r-md`}
+                className={`${handle} -translate-x-full rounded-r-md ${tab(spOn)}`}
                 style={{ left: pct(lo + b - a) }}
               >
-                <span className="h-3.5 w-0.5 rounded-full bg-white" />
+                <span className={`h-3.5 w-0.5 rounded-full ${grip(spOn)}`} />
               </span>
             </>
           )}
@@ -3851,7 +3863,9 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
         )}
         {layers.length > 0 && (
           <div className="mt-1 space-y-1">
-            {layers.map((l) => {
+            {laneRows.map((row, r) => (
+            <div key={`row-${r}`} className="relative h-9 overflow-hidden rounded-md bg-raised/70" onPointerDown={(e) => track(e, onSeek)}>
+            {row.map((l) => {
               const on = l.id === selectedLayer;
               const bar = { id: l.id, start: l.at, end: l.end };
               const drag = (e: React.PointerEvent, mode: "move" | "left" | "right") => {
@@ -3862,9 +3876,9 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                 dragTextBar(e, rect, len, bar, mode, [0, len, t, ...pieces.map((p) => p.at), ...texts.flatMap((o) => [o.start, o.end]), ...layers.filter((o) => o.id !== l.id).flatMap((o) => [o.at, o.end])], onLayerTiming, setGuide, () => onLayerBegin?.(l.id));
               };
               return (
-                <div key={l.id} className="relative h-9 overflow-hidden rounded-md bg-raised/70" onPointerDown={(e) => track(e, onSeek)}>
-                  {/* Like a clip on the timeline (founder 2026-11-29): its own frames, its name, black ends to trim. */}
+                  /* Like a clip on the timeline (founder 2026-11-29): its own frames, its name, ends to trim. */
                   <div
+                    key={l.id}
                     role="button"
                     tabIndex={0}
                     aria-pressed={on}
@@ -3874,7 +3888,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                       if ((e.key === "Delete" || e.key === "Backspace") && onDeleteLayer) { e.preventDefault(); e.stopPropagation(); onDeleteLayer(l.id); }
                     }}
                     title="Click to select. Drag to move. Drag the ends to make it longer or shorter."
-                    className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] px-4 text-[10.5px] font-bold text-white outline-none active:cursor-grabbing ${on ? "ring-[3px] ring-inset ring-accent" : ""}`}
+                    className={`absolute inset-y-0 flex cursor-grab touch-none items-center overflow-hidden rounded-md bg-[#243142] text-[10.5px] font-bold text-white outline-none active:cursor-grabbing`}
                     style={{ left: pct(Math.min(l.at, len)), width: pct(Math.max(0, Math.min(l.end, len) - Math.min(l.at, len))) }}
                   >
                     {l.kind === "image" ? (
@@ -3889,18 +3903,19 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                         return count > 0 ? <Filmstrip src={`/api/media/${l.mediaId}`} times={times} frame={FRAME} /> : null;
                       })()
                     )}
-                    <span className="relative truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
+                    <span className="relative mx-4 min-w-0 truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
                     {on && <span aria-hidden className={SELECT_RING} />}
-                    <span aria-label="Start" onPointerDown={(e) => drag(e, "left")} className="absolute inset-y-0 left-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center rounded-l-md bg-ink">
-                      <span className="h-3 w-0.5 rounded-full bg-white" />
+                    <span aria-label="Start" onPointerDown={(e) => drag(e, "left")} className={`absolute inset-y-0 left-0 z-10 flex w-3 max-w-[33%] cursor-ew-resize touch-none items-center justify-center rounded-l-md ${tab(on)}`}>
+                      <span className={`h-3 w-0.5 rounded-full ${grip(on)}`} />
                     </span>
-                    <span aria-label="End" onPointerDown={(e) => drag(e, "right")} className="absolute inset-y-0 right-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center rounded-r-md bg-ink">
-                      <span className="h-3 w-0.5 rounded-full bg-white" />
+                    <span aria-label="End" onPointerDown={(e) => drag(e, "right")} className={`absolute inset-y-0 right-0 z-10 flex w-3 max-w-[33%] cursor-ew-resize touch-none items-center justify-center rounded-r-md ${tab(on)}`}>
+                      <span className={`h-3 w-0.5 rounded-full ${grip(on)}`} />
                     </span>
                   </div>
-                </div>
               );
             })}
+            </div>
+            ))}
           </div>
         )}
         <div className="pointer-events-none absolute bottom-0 top-0 z-20 w-0.5 rounded bg-text" style={{ left: pct(t) }} />

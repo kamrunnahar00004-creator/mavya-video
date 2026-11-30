@@ -106,6 +106,30 @@ export function fitLayers(layers: ClipLayer[] | undefined, len: number): ClipLay
 /** Whether a layer shows at clip time `rel` (end exclusive, like texts). */
 export const layerShows = (l: Pick<ClipLayer, "at" | "end">, rel: number) => rel >= l.at - 0.001 && rel < l.end - 0.001;
 
+/**
+ * The timeline row of each layer (founder 2026-11-30: a Cut piece stays on its row, like CapCut). Layers next to each
+ * other in the list that touch end to start (what a Cut makes) move as one: a Cut never changes any row (Codex
+ * 2026-11-30: placed one by one, its halves could split). Each group goes on the first row where it overlaps nothing
+ * in time, else a new row, so two that play at the same moment never share one.
+ */
+export function layerLanes(layers: Pick<ClipLayer, "at" | "end">[]): number[] {
+  const groups: { at: number; end: number; items: number[] }[] = [];
+  layers.forEach((l, i) => {
+    const g = groups[groups.length - 1];
+    if (g && i > 0 && Math.abs(layers[i - 1].end - l.at) < 0.002) { g.items.push(i); g.at = Math.min(g.at, l.at); g.end = Math.max(g.end, l.end); }
+    else groups.push({ at: l.at, end: l.end, items: [i] });
+  });
+  const rows: { at: number; end: number }[][] = [];
+  const lanes: number[] = new Array(layers.length);
+  for (const g of groups) {
+    let row = rows.findIndex((r) => r.every((o) => g.end <= o.at + 0.001 || g.at >= o.end - 0.001));
+    if (row < 0) row = rows.push([]) - 1;
+    rows[row].push(g);
+    for (const i of g.items) lanes[i] = row;
+  }
+  return lanes;
+}
+
 /** The video's file time at clip time `rel`. */
 export function layerFileAt(l: Pick<ClipLayer, "at" | "from" | "seconds"> & Partial<Pick<ClipLayer, "kind" | "adjust">>, rel: number): number {
   const t = l.from + Math.max(0, rel - l.at) * layerSpeed(l as ClipLayer);

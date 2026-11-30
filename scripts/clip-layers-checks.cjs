@@ -18,7 +18,7 @@ const valid = load('src/lib/server/run-validation.ts', { '@/lib/client': { AVATA
 const VID = '0f8b2c1e-1111-4222-8333-944455556666.mp4';
 const IMG = '0f8b2c1e-1111-4222-8333-944455556667.png';
 
-finish('clip-layers-checks', 144, () => checks, async () => {
+finish('clip-layers-checks', 154, () => checks, async () => {
   // Adding one: over the whole clip, centred, its own shape.
   const land = L.newLayer({ mediaId: VID, kind: 'video', name: 'screen.mp4', ratio: 16 / 9, seconds: 20 }, 4, 'a');
   eq([land.at, land.end, land.from, land.w], [0, 4, 0, 60], 'a video over a 4 s clip: the whole clip, 60% wide');
@@ -321,7 +321,22 @@ finish('clip-layers-checks', 144, () => checks, async () => {
   ok(/adjustPieceAt\(i, setMotion\(base, at, panBy/.test(t13) && (t13.match(/window\.addEventListener\("pointercancel", up\);/g) ?? []).length >= 2 && /setTimeout\(\(\) => \{ panned\.current = false; \}, 0\);/.test(t13) && /onRestore=\{\(x\) => \{ dropQueuedLayers\(\); save\(/.test(r13) && /if \(e\.persisted && runRef\.current\) setRun\(runRef\.current\);/.test(r13), 'every grab changes the piece on screen; a grab released elsewhere swallows no later click; Undo is never undone by a queued change; back from the cache the page shows what was saved');
 
   const t14 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
-  ok(/const SELECT_RING = "pointer-events-none absolute inset-0 z-\[5\] rounded-\[inherit\] ring-\[3px\] ring-inset ring-accent/.test(t14) && (t14.match(/\{on && <span aria-hidden className=\{SELECT_RING\} \/>\}/g) ?? []).length === 4 && /mainSelected=\{mainSel && !layerSel\}/.test(t14) && /setPick\(null\);\s*setMainSel\(false\);/.test(t14), 'a selected bar (the main clip, a piece, an overlay; both editors) has a thick border over its frames');
+  ok(/const SELECT_RING = "pointer-events-none absolute inset-0 z-\[5\] rounded-\[inherit\] shadow-\[inset_0_0_0_3px_#fff/.test(t14) && (t14.match(/\{on && <span aria-hidden className=\{SELECT_RING\} \/>\}/g) ?? []).length === 4 && /mainSelected=\{mainSel && !layerSel\}/.test(t14) && /setPick\(null\);\s*setMainSel\(false\);/.test(t14), 'a selected bar (the main clip, a piece, an overlay; both editors) has a thick border over its frames');
+
+  // Founder 2026-11-30: a Cut's pieces stay on one row (they went to a new row); the main clip's bar selects it;
+  // selected looks like CapCut (white frame, white tabs; no blue ring on timeline bars).
+  eq(L.layerLanes([{ at: 0, end: 1.5 }, { at: 1.5, end: 3 }]), [0, 0], 'the two pieces of a Cut share a row');
+  eq(L.layerLanes([{ at: 0, end: 2 }, { at: 1, end: 3 }, { at: 2, end: 3 }, { at: 0, end: 0.5 }]), [0, 1, 0, 1], 'overlapping ones go to another row; each takes the first free row');
+  eq(L.layerLanes([]), [], 'no layers, no rows');
+  eq(L.layerLanes([{ at: 0, end: 2 }, { at: 1, end: 2 }, { at: 2, end: 3 }]), [0, 1, 1], 'a Cut of an overlay on the second row keeps both pieces there');
+  eq(L.layerLanes([{ at: 2, end: 4 }, { at: 0, end: 2 }, { at: 2, end: 4 }]), [0, 1, 1], 'a Cut never moves a half to another row (it stays where the whole one was)');
+  ok((fs.readFileSync('src/components/editor-tools.tsx', 'utf8').match(/max-w-\[33%\] cursor-ew-resize/g) ?? []).length === 4, 'a very short bar can still be grabbed in the middle (its tabs take at most a third each)');
+  const t16 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  ok(/setPick\(null\);\s*\/\/ Nothing stays selected[^\n]*\n\s*setMainSel\(false\);\s*jumpTo\(next, 0, 0\);/.test(t16) && (t16.match(/className="relative mx-4 min-w-0 truncate rounded bg-black\/60/g) ?? []).length === 2 && !/bg-\[#243142\] px-(4|3\.5) text-\[10\.5px\] font-bold text-white outline-none active:cursor-grabbing/.test(t16), 'deleting a piece leaves nothing selected; an overlay bar is as narrow as its time');
+  const t15 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+  ok(/onSelect=\{\(pid\) => \{ setPick\(pid\); selectLayer\(null\); setMainSel\(true\); \}\}/.test(t15), 'a click on the main clip\'s timeline bar selects the clip');
+  ok(/laneRows\.map\(\(row, r\) =>/.test(t15) && /segLanes\.get\(g\.id\)\?\.\[k\] === row/.test(t15), 'both editors put photos and videos on top in packed rows');
+  ok(!/ring-inset ring-accent`|"z-10 ring-2 ring-inset ring-accent"|\$\{on \? "ring-\[3px\] ring-inset ring-accent" : ""\}/.test(t15) && /tab\(spOn\)/.test(t15) && (t15.match(/\$\{tab\(on\)\}/g) ?? []).length === 4, 'selected bars: white frame and white tabs, no blue ring on timeline bars');
 
   // The export: on its own clip's frames only, drawn by the browser under the texts, with its sound.
   const render = await import('../render/render.mjs');

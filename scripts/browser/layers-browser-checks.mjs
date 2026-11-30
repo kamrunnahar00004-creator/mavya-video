@@ -162,8 +162,9 @@ try {
   r = await until((x) => layersOf(x).length === 2, "Cut");
   const [a, b] = layersOf(r);
   check(Math.abs(a.end - 1.5) < 0.15 && a.end === b.at && b.end >= 3, `Cut: two pieces meeting at the playhead (${a.end} / ${b.at})`);
-  const rowsN = await ev(`document.querySelectorAll('[aria-label^="Photo on top"][class*="bg-[#243142]"]').length`);
-  check(rowsN === 2, `each piece has its own row on the timeline (${rowsN})`);
+  // Founder 2026-11-30: a Cut's two pieces stay on the same row, like CapCut (it went to a new row).
+  const rowsN = await ev(`(()=>{const bars=[...document.querySelectorAll('[aria-label^="Photo on top"][class*="bg-[#243142]"]')];return bars.length+':'+new Set(bars.map(b=>b.parentElement)).size})()`);
+  check(rowsN === "2:1", `the two pieces of a Cut share one row on the timeline (bars:rows ${rowsN})`);
 
   // 6. Delete the selected one with the Delete key, whatever has the focus.
   const bar = await rect(`document.querySelectorAll('[aria-label^="Photo on top"][class*="bg-[#243142]"]')[1]`);
@@ -190,7 +191,14 @@ try {
   // A click on the clip selects it (a clear border), never full screen; the settings stay open and now show the clip's.
   await ev(`document.querySelector('[data-layer-frame] [aria-label$="(the clip)"]').click()`);
   check(await waitFor(`!!document.querySelector('[data-layer-frame] [class*="ring-[3px]"]')`, 3000) && !(await ev(`!!document.querySelector('[role=dialog][aria-modal=true] video')`)), "a click on the clip selects it with a thick border, and does not open full screen");
-  check(await ev(`[...document.querySelectorAll('[role=button]')].some(b=>!b.closest('[data-layer-frame]')&&b.querySelector('[class*="shadow-[inset_0_0_0_4px"]')&&!/on top/.test(b.getAttribute('aria-label')||''))`), "the selected clip's timeline bar shows a thick border too");
+  check(await ev(`[...document.querySelectorAll('[role=button]')].some(b=>!b.closest('[data-layer-frame]')&&b.querySelector('[class*="shadow-[inset_0_0_0_3px_#fff"]')&&!/on top/.test(b.getAttribute('aria-label')||''))`), "the selected clip's timeline bar shows a thick border too");
+  // Founder 2026-11-30: a click on the main clip's own timeline bar selects it too (it only picked a piece): white
+  // frame and white trim tabs, like CapCut.
+  const vbar = await rect(`document.querySelector('[aria-label^="Video on top"][class*="bg-[#243142]"]')`);
+  await tap(vbar.x + vbar.w / 2, vbar.y + vbar.h / 2);
+  const mbar = await rect(`document.querySelector('.relative.h-12 [role=button]')`);
+  await tap(mbar.x + mbar.w * 0.3, mbar.y + mbar.h / 2);
+  check(await waitFor(`!!document.querySelector('.relative.h-12 [role=button] [class*="shadow-[inset_0_0_0_3px_#fff"]') && /bg-white/.test(document.querySelector('[aria-label="Trim start"]')?.className||'') && !document.querySelector('[aria-label^="Video on top"] [class*="shadow-[inset_0_0_0_3px_#fff"]')`, 3000), "a click on the main clip's timeline bar selects it: white frame, white trim tabs, the overlay no longer selected");
   await sleep(500);
   check(await waitFor(`${PLACE()}?.value==='full'`, 5000), "the open settings now show the clip's, with Full chosen");
   await place("top");
