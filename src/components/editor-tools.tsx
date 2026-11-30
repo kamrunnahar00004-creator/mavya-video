@@ -41,11 +41,10 @@ const layerFileEnd = (l: ClipLayer) => Math.max(l.from + 0.001, layerFileAt(l, l
 
 /** A selected bar on a timeline: a thick accent border with a white inner line, drawn over its frames so it shows on
  *  dark and bright frames alike (founder 2026-11-29: the selected main clip was hard to see). */
-// A selected bar on a timeline (founder 2026-11-30: "like CapCut"): a solid white frame over its frames, with a thin
-// dark line inside so it also shows on light bars, and white end tabs (tab/grip). Unselected bars have no frame.
-const SELECT_RING = "pointer-events-none absolute inset-0 z-[5] rounded-[inherit] shadow-[inset_0_0_0_3px_#fff,inset_0_0_0_4px_rgba(0,0,0,0.35)]";
-const tab = (on: boolean) => (on ? "bg-white" : "bg-ink");
-const grip = (on: boolean) => (on ? "bg-ink" : "bg-white");
+// A selected bar on a timeline: one solid blue frame, its end tabs blue too, so the bar reads as one selected shape
+// (founder 2026-11-30: white "looks bad"; a thin ring was hard to see). Unselected bars: no frame, black tabs.
+const SELECT_RING = "pointer-events-none absolute inset-0 z-[5] rounded-[inherit] ring-[3px] ring-inset ring-accent";
+const tab = (on: boolean) => (on ? "bg-accent" : "bg-ink");
 
 /** The whole frame, as a box (a clip at Full). */
 const FULL_BOX = { x: 0, y: 0, w: 100, ratio: 9 / 16 };
@@ -1349,7 +1348,7 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
                 // Trim handles only on a single selection.
                 const handles = edit.selClip === key && !edit.selKeys.size;
                 const moving = Boolean(clipMove && (clipMove.whole ? clipMove.seg === x.id : clipMove.key === key));
-                const handle = "absolute inset-y-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center bg-white";
+                const handle = "absolute inset-y-0 z-10 flex w-3 cursor-ew-resize touch-none items-center justify-center bg-accent";
                 // Frames across the piece, one every 32px, from the part of the file it plays (rounded to 0.5s so they are reused).
                 const FRAME = 32;
                 const pps = areaW / width;
@@ -1381,10 +1380,10 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
                     {handles && x.editable && (
                       <>
                         <span aria-label="Trim clip start" onPointerDown={(e) => trimClip(e, x.id, pi, key, lo, hi, "left")} className={`${handle} left-0`}>
-                          <span className="h-3.5 w-0.5 rounded-full bg-ink" />
+                          <span className="h-3.5 w-0.5 rounded-full bg-white" />
                         </span>
                         <span aria-label="Trim clip end" onPointerDown={(e) => trimClip(e, x.id, pi, key, lo, hi, "right")} className={`${handle} right-0`}>
-                          <span className="h-3.5 w-0.5 rounded-full bg-ink" />
+                          <span className="h-3.5 w-0.5 rounded-full bg-white" />
                         </span>
                       </>
                     )}
@@ -1469,8 +1468,8 @@ function WholeControls({ segs, texts, pieces, selected, total, playback, playing
                 >
                   {on && <span aria-hidden className={SELECT_RING} />}
                   <span className="relative mx-4 min-w-0 truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
-                  <span aria-label="Start" data-seg={g.id} data-layer={l.id} data-mode="left" onPointerDown={dragLayer} className={`absolute inset-y-0 left-0 z-10 flex w-2.5 max-w-[33%] cursor-ew-resize touch-none items-center justify-center rounded-l-md ${tab(on)}`}><span className={`h-2.5 w-0.5 rounded-full ${grip(on)}`} /></span>
-                  <span aria-label="End" data-seg={g.id} data-layer={l.id} data-mode="right" onPointerDown={dragLayer} className={`absolute inset-y-0 right-0 z-10 flex w-2.5 max-w-[33%] cursor-ew-resize touch-none items-center justify-center rounded-r-md ${tab(on)}`}><span className={`h-2.5 w-0.5 rounded-full ${grip(on)}`} /></span>
+                  <span aria-label="Start" data-seg={g.id} data-layer={l.id} data-mode="left" onPointerDown={dragLayer} className={`absolute inset-y-0 left-0 z-10 flex w-2.5 max-w-[33%] cursor-ew-resize touch-none items-center justify-center rounded-l-md ${tab(on)}`}><span className={`h-2.5 w-0.5 rounded-full bg-white`} /></span>
+                  <span aria-label="End" data-seg={g.id} data-layer={l.id} data-mode="right" onPointerDown={dragLayer} className={`absolute inset-y-0 right-0 z-10 flex w-2.5 max-w-[33%] cursor-ew-resize touch-none items-center justify-center rounded-r-md ${tab(on)}`}><span className={`h-2.5 w-0.5 rounded-full bg-white`} /></span>
                 </div>
               );
             }))}
@@ -3797,7 +3796,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                 className={`${handle} rounded-l-md ${tab(spOn)}`}
                 style={{ left: pct(lo) }}
               >
-                <span className={`h-3.5 w-0.5 rounded-full ${grip(spOn)}`} />
+                <span className={`h-3.5 w-0.5 rounded-full bg-white`} />
               </span>
               <span
                 role="slider"
@@ -3831,7 +3830,7 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                 className={`${handle} -translate-x-full rounded-r-md ${tab(spOn)}`}
                 style={{ left: pct(lo + b - a) }}
               >
-                <span className={`h-3.5 w-0.5 rounded-full ${grip(spOn)}`} />
+                <span className={`h-3.5 w-0.5 rounded-full bg-white`} />
               </span>
             </>
           )}
@@ -3906,10 +3905,10 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
                     <span className="relative mx-4 min-w-0 truncate rounded bg-black/60 px-1.5 py-0.5">{l.name || (l.kind === "image" ? "Photo" : "Video")}</span>
                     {on && <span aria-hidden className={SELECT_RING} />}
                     <span aria-label="Start" onPointerDown={(e) => drag(e, "left")} className={`absolute inset-y-0 left-0 z-10 flex w-3 max-w-[33%] cursor-ew-resize touch-none items-center justify-center rounded-l-md ${tab(on)}`}>
-                      <span className={`h-3 w-0.5 rounded-full ${grip(on)}`} />
+                      <span className={`h-3 w-0.5 rounded-full bg-white`} />
                     </span>
                     <span aria-label="End" onPointerDown={(e) => drag(e, "right")} className={`absolute inset-y-0 right-0 z-10 flex w-3 max-w-[33%] cursor-ew-resize touch-none items-center justify-center rounded-r-md ${tab(on)}`}>
-                      <span className={`h-3 w-0.5 rounded-full ${grip(on)}`} />
+                      <span className={`h-3 w-0.5 rounded-full bg-white`} />
                     </span>
                   </div>
               );

@@ -50,6 +50,16 @@ const CAM = `document.querySelector('[aria-label="Add photos/videos"]')`;
 const PLACE = (scope = "") => `document.querySelector('${scope} select[aria-label="Place"]')`;
 const place = (value, scope = "") => ev(`(()=>{const s=${PLACE(scope)};const set=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set;set.call(s,${JSON.stringify(value)});s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
 
+// SHOTS=1: pictures of the clip editor's timeline at key steps (shot-<name>.png), to look at the real UI.
+const shot = async (name, sel = `document.querySelector('.relative.h-12')?.closest('.rounded-2xl')`) => {
+  if (!process.env.SHOTS) return;
+  const r = await rect(sel);
+  // The crop is in page coordinates (the rect is in the window's): add the scroll.
+  const sc = await ev(`({x:scrollX,y:scrollY})`);
+  const m = r && (await send("Page.captureScreenshot", { format: "png", clip: { x: r.x + sc.x - 8, y: r.y + sc.y - 8, width: r.w + 16, height: r.h + 16, scale: 1.5 } }));
+  if (m?.result?.data) fs.writeFileSync(`shot-${name}.png`, Buffer.from(m.result.data, "base64"));
+  else console.log(`shot ${name}: not taken (${r ? "capture failed" : "timeline not found"})`);
+};
 await send("Page.enable"); await send("Runtime.enable"); await send("DOM.enable");
 
 try {
@@ -156,10 +166,12 @@ try {
     await until((x) => (layersOf(x)[0]?.adjust?.zoom ?? 0) === 0, "zoom back to 0");
   }
   // 5. Cut it at the playhead (middle of the clip): two pieces on the timeline.
+  await shot("before-cut");
   const ruler = await rect(`document.querySelector('.relative.h-4.cursor-pointer')`);
   await tap(ruler.x + ruler.w / 2, ruler.y + ruler.h / 2);
   await ev(`(${`[...document.querySelectorAll('button')].find(b=>b.title==='Cut the photo or video in two here')`}).click()`);
   r = await until((x) => layersOf(x).length === 2, "Cut");
+  await shot("after-cut");
   const [a, b] = layersOf(r);
   check(Math.abs(a.end - 1.5) < 0.15 && a.end === b.at && b.end >= 3, `Cut: two pieces meeting at the playhead (${a.end} / ${b.at})`);
   // Founder 2026-11-30: a Cut's two pieces stay on the same row, like CapCut (it went to a new row).
@@ -179,6 +191,7 @@ try {
   const input = await send("DOM.querySelector", { nodeId: doc.result.root.nodeId, selector: 'input[type=file][accept="video/*,image/png,image/jpeg"]' });
   await send("DOM.setFileInputFiles", { nodeId: input.result.nodeId, files: [`${process.cwd()}\\upload.mp4`] });
   r = await until((x) => layersOf(x).length === 2, "the uploaded video");
+  await shot("after-upload");
   const up = layersOf(r)[1] ?? {};
   check(up.kind === "video" && Math.abs((up.seconds ?? 0) - 3) < 0.1 && up.end === 3 && Math.abs(up.ratio - 16 / 9) < 0.01, `the uploaded video: its own length and shape (${JSON.stringify(up).slice(0, 200)})`);
   check(await ev(`!!document.querySelector('input[aria-label="Volume"]') && !!document.querySelector('input[aria-label="Speed"]')`), "a video's settings have Volume and Speed, like a clip");
@@ -191,14 +204,15 @@ try {
   // A click on the clip selects it (a clear border), never full screen; the settings stay open and now show the clip's.
   await ev(`document.querySelector('[data-layer-frame] [aria-label$="(the clip)"]').click()`);
   check(await waitFor(`!!document.querySelector('[data-layer-frame] [class*="ring-[3px]"]')`, 3000) && !(await ev(`!!document.querySelector('[role=dialog][aria-modal=true] video')`)), "a click on the clip selects it with a thick border, and does not open full screen");
-  check(await ev(`[...document.querySelectorAll('[role=button]')].some(b=>!b.closest('[data-layer-frame]')&&b.querySelector('[class*="shadow-[inset_0_0_0_3px_#fff"]')&&!/on top/.test(b.getAttribute('aria-label')||''))`), "the selected clip's timeline bar shows a thick border too");
+  check(await ev(`[...document.querySelectorAll('[role=button]')].some(b=>!b.closest('[data-layer-frame]')&&b.querySelector('[class*="ring-[3px] ring-inset ring-accent"]')&&!/on top/.test(b.getAttribute('aria-label')||''))`), "the selected clip's timeline bar shows a thick border too");
   // Founder 2026-11-30: a click on the main clip's own timeline bar selects it too (it only picked a piece): white
   // frame and white trim tabs, like CapCut.
   const vbar = await rect(`document.querySelector('[aria-label^="Video on top"][class*="bg-[#243142]"]')`);
   await tap(vbar.x + vbar.w / 2, vbar.y + vbar.h / 2);
   const mbar = await rect(`document.querySelector('.relative.h-12 [role=button]')`);
   await tap(mbar.x + mbar.w * 0.3, mbar.y + mbar.h / 2);
-  check(await waitFor(`!!document.querySelector('.relative.h-12 [role=button] [class*="shadow-[inset_0_0_0_3px_#fff"]') && /bg-white/.test(document.querySelector('[aria-label="Trim start"]')?.className||'') && !document.querySelector('[aria-label^="Video on top"] [class*="shadow-[inset_0_0_0_3px_#fff"]')`, 3000), "a click on the main clip's timeline bar selects it: white frame, white trim tabs, the overlay no longer selected");
+  await shot("main-selected");
+  check(await waitFor(`!!document.querySelector('.relative.h-12 [role=button] [class*="ring-[3px] ring-inset ring-accent"]') && /bg-accent/.test(document.querySelector('[aria-label="Trim start"]')?.className||'') && !document.querySelector('[aria-label^="Video on top"] [class*="ring-[3px] ring-inset ring-accent"]')`, 3000), "a click on the main clip's timeline bar selects it: blue frame, blue trim tabs, the overlay no longer selected");
   await sleep(500);
   check(await waitFor(`${PLACE()}?.value==='full'`, 5000), "the open settings now show the clip's, with Full chosen");
   await place("top");
