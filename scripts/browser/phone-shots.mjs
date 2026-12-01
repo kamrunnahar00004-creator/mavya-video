@@ -17,8 +17,10 @@ const PAGES = [
   ["step4", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Generate your hook"],
   ["step2", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Steal a hook that already works"],
   ["step5", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Add your demo"],
+  ["hook-preview", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Steal a hook that already works", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse hooks')`, `[...document.querySelectorAll('[role=dialog] button')].find(b=>b.querySelector('img'))`]],
   ["files", "/files"],
   ["calendar", "/posts"],
+  ["calendar-add", "/posts", "Add videos"],
 ].filter(([name]) => !process.env.PAGES || process.env.PAGES.split(",").includes(name));
 
 const chrome = spawn(CHROME, ["--headless=new", "--no-sandbox", "--remote-debugging-port=9343", `--user-data-dir=${PROFILE}`, "--window-size=390,844", "about:blank"], { stdio: "ignore" });
@@ -34,17 +36,35 @@ const send = (method, params = {}) => new Promise((res) => { const i = ++n; pend
 const ev = async (expr) => (await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
 
 await send("Page.enable"); await send("Runtime.enable");
+// The calendar needs an account; the local copy has none. Its API answers here with sample data instead.
+const thumbs = ["lib-DWp_8nwCPSF", "lib-DZQq5b8y5-X", "lib-Da9dDfqC3a2", "lib-DZAiMMTP2YQ", "lib-Da3jXHJvp0K", "lib-DZzQN_uKt5o", "lib-Da8y1bfqG4V"];
+const FAKE = {
+  "/api/posts/templates": { templates: { instagram: "{hook}", tiktok: "{hook}", youtube: "{hook}", facebook: "{hook}" }, app: { url: "", domain: "", hashtags: [] }, rev: "r1" },
+  "/api/posts/exports": { exports: thumbs.map((t, i) => ({ mediaId: `${t}.mp4`, title: i % 3 ? "Untitled video" : "Budget app reel", hook: "", at: "2026-12-01T10:00:00Z", seconds: 11, src: `/landing/${t}.jpg` })) },
+  "/api/posts": { posts: [] },
+};
+ws.addEventListener("message", (e) => {
+  const m = JSON.parse(e.data);
+  if (m.method !== "Fetch.requestPaused") return;
+  const path = new URL(m.params.request.url).pathname;
+  const body = FAKE[path];
+  if (body) send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
+  else send("Fetch.continueRequest", { requestId: m.params.requestId });
+});
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/posts*" }] });
 await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await send("Emulation.setUserAgentOverride", { userAgent: UA, platform: "iPhone" });
 await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 
 try {
-  for (const [name, path, open] of PAGES) {
+  for (const [name, path, open, then] of PAGES) {
     await send("Page.navigate", { url: B + path });
     // Settled: the document loaded and nothing is still showing a spinner or skeleton.
     for (let i = 0; i < 120; i++) { if (await ev(`document.readyState==="complete" && !document.querySelector('.shimmer,.animate-spin')`)) break; await sleep(250); }
     // A step to open first (its heading button).
     if (open) { await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(open)}))?.click()`); await sleep(1500); await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(open)}))?.scrollIntoView({block:"start"})`); }
+    // Then one more tap, by selector (a card inside the opened dialog).
+    for (const sel of [then ?? []].flat()) { for (let i = 0; i < 40 && !(await ev(`Boolean(${sel})`)); i++) await sleep(250); await ev(`(${sel})?.click()`); await sleep(2500); }
     await sleep(1500);
     const wide = await ev(`document.documentElement.scrollWidth - innerWidth`);
     if (wide > 0) console.log(`phone: ${name} scrolls sideways by ${wide}px`);

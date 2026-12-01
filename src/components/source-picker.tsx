@@ -315,12 +315,20 @@ export function HookPreview({ r, onClose, onUse }: { r: Reference; onClose: () =
   ].filter((s) => s.value);
 
   return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4" onClick={onClose}>
-      <div className="fade-in flex max-h-[94vh] w-full max-w-[880px] overflow-hidden rounded-2xl bg-panel shadow-[0_24px_64px_rgba(0,0,0,0.35)]" onClick={(e) => e.stopPropagation()}>
-        <div className="flex w-[400px] shrink-0 justify-center bg-raised">
-          <iframe src={embedUrl(r) ?? undefined} title={r.title} className="h-[min(760px,94vh)] w-[400px] border-0" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-2 md:p-4" onClick={onClose}>
+      {/* Phones (founder 2026-12-01: it was stuck on the video, the buttons off screen): the video on top, the details
+          and Use this hook below in one scrolling card, a close bar on top and Use pinned at the bottom. */}
+      <div className="fade-in relative flex max-h-[calc(100dvh-16px)] w-full max-w-[880px] flex-col overflow-y-auto rounded-2xl bg-panel shadow-[0_24px_64px_rgba(0,0,0,0.35)] md:max-h-[94vh] md:flex-row md:overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-line bg-panel py-1.5 pl-4 pr-2 md:hidden">
+          <span className="text-[14px] font-bold">Hook</span>
+          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-soft hover:bg-raised hover:text-text" aria-label="Close">
+            <X className="h-5 w-5" />
+          </button>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col p-6">
+        <div className="flex w-full shrink-0 justify-center bg-raised md:w-[400px]">
+          <iframe src={embedUrl(r) ?? undefined} title={r.title} className="h-[58vh] w-full border-0 md:h-[min(760px,94vh)] md:w-[400px]" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col p-4 md:p-6">
           <div className="flex items-start justify-between gap-3">
             {r.author && (
               <a href={`https://www.instagram.com/${r.author}/`} target="_blank" rel="noreferrer" className="text-[13.5px] text-muted hover:text-text">
@@ -328,7 +336,7 @@ export function HookPreview({ r, onClose, onUse }: { r: Reference; onClose: () =
                 {r.followers != null && <span> · {fmtViews(r.followers)} followers</span>}
               </a>
             )}
-            <button type="button" onClick={onClose} className="-mr-2 -mt-2 ml-auto rounded-lg p-1.5 text-soft hover:bg-raised hover:text-text" aria-label="Close">
+            <button type="button" onClick={onClose} className="-mr-2 -mt-2 ml-auto rounded-lg p-1.5 text-soft hover:bg-raised hover:text-text max-md:hidden" aria-label="Close">
               <X className="h-5 w-5" />
             </button>
           </div>
@@ -347,7 +355,7 @@ export function HookPreview({ r, onClose, onUse }: { r: Reference; onClose: () =
           )}
 
           {stats.length > 0 && (
-            <dl className="mt-8 grid grid-cols-3 gap-x-8 gap-y-7">
+            <dl className="mt-5 grid grid-cols-3 gap-x-4 gap-y-5 md:mt-8 md:gap-x-8 md:gap-y-7">
               {stats.map((s) => (
                 <div key={s.label}>
                   <dt className="text-[12.5px] font-semibold text-soft">{s.label}</dt>
@@ -374,7 +382,7 @@ export function HookPreview({ r, onClose, onUse }: { r: Reference; onClose: () =
               </div>
             )}
             {onUse ? (
-              <button type="button" onClick={onUse} className="btn-primary w-full py-3 text-[15px]">
+              <button type="button" onClick={onUse} className="btn-primary w-full py-3 text-[15px] max-md:hidden">
                 Use this hook
               </button>
             ) : (
@@ -385,6 +393,14 @@ export function HookPreview({ r, onClose, onUse }: { r: Reference; onClose: () =
             </a>
           </div>
         </div>
+        {/* Phones: always on screen at the bottom of the card, even while the video fills it. */}
+        {onUse && (
+          <div className="sticky bottom-0 z-10 shrink-0 border-t border-line bg-panel p-3 md:hidden">
+            <button type="button" onClick={onUse} className="btn-primary w-full py-3 text-[15px]">
+              Use this hook
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -87,18 +87,20 @@ export function ScheduledPostsView() {
 
   return (
     <div className="card flex h-full flex-col overflow-hidden">
-      <header className="flex flex-wrap items-center gap-3 border-b border-line bg-panel px-6 py-4">
+      {/* Phones (founder 2026-12-01: "looks too dirty"): title and counts on one line, the week on the next, then the two
+          buttons side by side at full width. Desktop keeps its single row. */}
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line bg-panel px-4 py-3 md:gap-3 md:px-6 md:py-4">
         <h1 className="text-[20px] font-extrabold tracking-tight">Content calendar</h1>
-        <div className="ml-2 flex items-center gap-1">
+        <div className="flex items-center gap-1 max-md:order-2 max-md:-ml-2 max-md:w-full md:ml-2">
           <button type="button" aria-label="Previous week" onClick={() => goWeek(addDays(week, -7))} className="flex h-8 w-8 cursor-pointer items-center justify-center text-muted hover:bg-raised hover:text-text"><ChevronLeft className="h-4 w-4" /></button>
           <button type="button" onClick={() => goWeek(weekStart(Date.now()))} className="h-8 cursor-pointer px-2 text-[13px] font-semibold text-muted hover:bg-raised hover:text-text">This week</button>
           <button type="button" aria-label="Next week" onClick={() => goWeek(addDays(week, 7))} className="flex h-8 w-8 cursor-pointer items-center justify-center text-muted hover:bg-raised hover:text-text"><ChevronRight className="h-4 w-4" /></button>
-          <span className="ml-2 text-[14px] font-semibold">{new Date(week).toLocaleDateString([], { month: "short", day: "numeric" })} to {new Date(addDays(week, 6)).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}</span>
+          <span className="ml-2 text-[14px] font-semibold max-md:ml-auto">{new Date(week).toLocaleDateString([], { month: "short", day: "numeric" })} to {new Date(addDays(week, 6)).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" })}</span>
         </div>
-        <p className="text-[13px] text-soft">{planned} planned · {posted} posted{views ? ` · ${compact(views)} views` : ""}</p>
-        <div className="ml-auto flex items-center gap-2">
+        <p className="whitespace-nowrap text-[13px] text-soft max-md:order-1 max-md:ml-auto max-md:text-[12.5px]">{planned} planned · {posted} posted{views ? ` · ${compact(views)} views` : ""}</p>
+        <div className="flex items-center gap-2 max-md:order-3 max-md:grid max-md:w-full max-md:grid-cols-2 md:ml-auto">
           <button type="button" disabled={!app} onClick={() => setSetup(true)} className="h-9 cursor-pointer border border-line-strong px-3 text-[13px] font-semibold hover:bg-raised disabled:cursor-default disabled:opacity-50">Your app & captions</button>
-          <button type="button" onClick={() => setAdding(Math.max(Date.now(), week))} className="btn-primary px-3 py-1.5 text-[13px]"><Plus className="h-4 w-4" />Add videos</button>
+          <button type="button" onClick={() => setAdding(Math.max(Date.now(), week))} className="btn-primary h-9 px-3 py-1.5 text-[13px]"><Plus className="h-4 w-4" />Add videos</button>
         </div>
       </header>
       {app && !app.domain && (
@@ -126,13 +128,13 @@ export function ScheduledPostsView() {
           const list = byDay(d);
           return (
             <section key={d} className={`${i === shownDay ? "flex" : "hidden"} min-w-0 flex-col md:flex ${sameDay(d, now) ? "md:bg-accent-tint" : ""}`}>
-              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-panel/95 px-2 py-2">
+              <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-panel/95 px-2 py-2 max-md:hidden">
                 <span className="text-[12.5px] font-bold">{new Date(d).toLocaleDateString([], { weekday: "short", day: "numeric" })}</span>
                 <button type="button" aria-label="Add videos on this day" onClick={() => setAdding(d)} className="flex h-6 w-6 cursor-pointer items-center justify-center text-soft hover:bg-raised hover:text-text"><Plus className="h-3.5 w-3.5" /></button>
               </div>
-              <div className="space-y-1.5 p-1.5">
+              <div className="space-y-1.5 p-1.5 max-md:space-y-2 max-md:p-3">
                 {posts === null ? <div className="h-24 animate-pulse bg-raised" /> : list.map((p) => <PostCard key={p.id} post={p} onOpen={setEditing} />)}
-                {posts !== null && !list.length && addDays(d, 1) > now && <button type="button" onClick={() => setAdding(Math.max(d, Date.now()))} className="w-full cursor-pointer border border-dashed border-line-strong py-3 text-[12px] text-soft hover:bg-raised hover:text-text">+ Add</button>}
+                {posts !== null && addDays(d, 1) > now && <button type="button" onClick={() => setAdding(Math.max(d, Date.now()))} className={`${list.length ? "md:hidden " : ""}w-full cursor-pointer border border-dashed border-line-strong py-3 text-[12px] text-soft hover:bg-raised hover:text-text`}>+ Add</button>}
               </div>
             </section>
           );
@@ -189,7 +191,7 @@ function Dialog({ title, onClose, wide, medium, children }: { title: string; onC
     return () => window.removeEventListener("keydown", key);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c2633]/50 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1c2633]/50 p-2 md:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div role="dialog" aria-modal="true" aria-label={title} className={`relative flex max-h-full w-full flex-col bg-panel text-text shadow-[0_24px_64px_-16px_rgba(21,18,31,0.45)] ${wide ? "max-w-[1040px]" : medium ? "max-w-[780px]" : "max-w-[620px]"}`}>
         <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
           <h2 className="text-[17px] font-bold">{title}</h2>
@@ -394,11 +396,12 @@ function AddDialog({ day, templates, app, onClose, onDone }: { day: number; temp
         <div className="border-b border-line p-4 md:border-b-0 md:border-r">
           <p className="mb-2 text-[13px] text-muted">Pick exported videos in the order you&apos;ll post them. {picked.length ? <b className="text-text">{picked.length} picked</b> : null}</p>
           {exports === null ? (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2">{Array.from({ length: 10 }, (_, i) => <div key={i} className="aspect-[9/16] animate-pulse bg-raised" />)}</div>
+            <div className="grid grid-cols-3 gap-2 md:grid-cols-[repeat(auto-fill,minmax(110px,1fr))]">{Array.from({ length: 10 }, (_, i) => <div key={i} className="aspect-[9/16] animate-pulse bg-raised" />)}</div>
           ) : !exports.length ? (
             <p className="py-10 text-center text-[14px] text-muted">No exported videos yet. Export a video first.</p>
           ) : (
-            <div className="grid max-h-[60vh] grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2 overflow-y-auto">
+            // Phones: three small videos per row and no scroll inside the scroll (founder 2026-12-01: it felt endless).
+            <div className="grid grid-cols-3 gap-2 md:max-h-[60vh] md:grid-cols-[repeat(auto-fill,minmax(110px,1fr))] md:overflow-y-auto">
               {exports.map((e) => {
                 const n = picked.indexOf(e.mediaId);
                 const state = used.get(e.mediaId);
@@ -433,7 +436,7 @@ function AddDialog({ day, templates, app, onClose, onDone }: { day: number; temp
                 <label className="block text-[12.5px] font-semibold">Latest<input type="time" value={to} onChange={(e) => setTo(e.target.value)} className={`${field} mt-1`} /></label>
               </div>
               <p className="text-[11.5px] text-soft">Spread 1.5 to 2 hours apart. What doesn&apos;t fit goes to the next day.</p>
-              <div className="max-h-[260px] space-y-1.5 overflow-y-auto border border-line bg-raised p-2 text-[12px]">
+              <div className="space-y-1.5 border border-line bg-raised p-2 text-[12px] md:max-h-[260px] md:overflow-y-auto">
                 <div className="flex items-center justify-between">
                   <p className="text-[11px] text-soft">Change any time if you want.</p>
                   <button type="button" onClick={() => { setOwn({}); setSeed(Math.floor(Math.random() * 2 ** 31)); }} className="cursor-pointer text-[11px] font-semibold text-accent hover:underline">Shuffle times</button>
@@ -457,7 +460,14 @@ function AddDialog({ day, templates, app, onClose, onDone }: { day: number; temp
           {picked.length > 0 && <p className="text-[11.5px] text-soft">Times in {zone}.</p>}
           {!app.domain && picked.length > 0 && <p className="text-[11.5px] text-soft">Tip: add your app under Your app &amp; captions, so captions get your link and hashtags.</p>}
           {error && <p role="alert" className="text-[13px] font-semibold text-red-600">{error}</p>}
-          <button type="button" disabled={!picked.length || !targets.length || saving || missing} onClick={review} className="btn-primary w-full px-4 py-2.5 text-[14px]">
+          <button type="button" disabled={!picked.length || !targets.length || saving || missing} onClick={review} className="btn-primary w-full px-4 py-2.5 text-[14px] max-md:hidden">
+            Next
+          </button>
+        </div>
+        {/* Phones: Next always on screen at the bottom, with how many are picked. */}
+        <div className="sticky bottom-0 z-10 flex items-center gap-3 border-t border-line bg-panel px-4 py-3 md:hidden">
+          <span className="text-[13px] text-muted">{picked.length ? <><b className="text-text">{picked.length}</b> picked</> : "Pick a video"}</span>
+          <button type="button" disabled={!picked.length || !targets.length || saving || missing} onClick={review} className="btn-primary ml-auto px-6 py-2.5 text-[14px]">
             Next
           </button>
         </div>

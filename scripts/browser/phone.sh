@@ -25,7 +25,7 @@ D=22222222-bbbb-4bbb-8bbb-000000000002
 NOW="2026-12-01T10:00:00Z"
 BRIEF='{"name":"Budget Buddy","oneLiner":"Track every dollar in 10 seconds a day","audience":"Young adults","problem":"Money disappears","features":["Snap receipts"],"wowMoment":"Receipt to chart","demoFlow":["Home","Snap"]}'
 cat > "$WORK/.data/db.json" <<JSON
-{"references":[],"assets":[{"mediaId":"$D.mp4","name":"demo-1.mov","kind":"video","createdAt":"2026-11-30T00:00:01Z"}],
+{"references":[{"id":"ref-ig-1","title":"Been living paycheck to paycheck","platform":"instagram","sourceUrl":"https://www.instagram.com/reel/DZAiMMTP2YQ/","views":5600000,"likes":34700,"comments":126,"author":"maya.builds","mediaId":"","mime":"","createdAt":"2026-11-30T00:00:00Z","analysis":null,"owner":"curated","thumbUrl":"/landing/lib-DZAiMMTP2YQ.jpg","summary":"A shocked reaction to a money app."}],"assets":[{"mediaId":"$D.mp4","name":"demo-1.mov","kind":"video","createdAt":"2026-11-30T00:00:01Z"}],
 "runs":[
 {"id":"aaaaaaaa-1111-4111-8111-111111111111","title":"Budget app hook","createdAt":"$NOW","updatedAt":"$NOW","sourceRefId":null,
  "product":{"url":"https://budget.example","brief":$BRIEF,"at":"$NOW"},

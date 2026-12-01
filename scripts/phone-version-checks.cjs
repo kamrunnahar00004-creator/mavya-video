@@ -126,6 +126,17 @@ ok(/if \(sentFor\.has\(runId\) \|\| tried\.has\(runId\)\) return;/.test(next) &&
   ok(/<div className="px-5 pt-3 md:px-3">/.test(chrome) && /rounded-xl border border-line bg-panel\/85 px-3 py-2\.5 md:px-5/.test(chrome), 'phones: the top bar lines up with the page (20px in, like the content and its boxes)');
   ok(/<div className="flex w-full flex-wrap items-center gap-4 sm:ml-auto sm:w-auto">\s*<span>© 2026 Mavya<\/span>/.test(chrome), 'phones: the footer links move to their own line together (Privacy never alone)');
   ok(/w-full text-\[13px\] sm:min-w-\[760px\]/.test(pricing) && /w-\[62px\] px-1 py-4/.test(pricing) && /text-\[11\.5px\] tabular-nums sm:px-4/.test(pricing), 'phones: Compare plans shows all three plans on screen, no sideways scroll');
-  assert.equal(checks, 76);
+  // The hook preview popup on a phone (founder 2026-12-01: stuck on the video, buttons off screen).
+  const sp = read('src/components/source-picker.tsx');
+  ok(/flex-col overflow-y-auto rounded-2xl bg-panel[^"]*md:flex-row md:overflow-hidden/.test(sp) && /h-\[58vh\] w-full border-0 md:h-\[min\(760px,94vh\)\] md:w-\[400px\]/.test(sp), 'phones: the video on top, the details below, one scrolling card');
+  ok(/sticky top-0 z-10 flex shrink-0 items-center justify-between[^"]*md:hidden/.test(sp) && /sticky bottom-0 z-10 shrink-0 border-t border-line bg-panel p-3 md:hidden/.test(sp), 'phones: a close bar on top and Use this hook pinned at the bottom, always on screen');
+  ok(/max-h-\[calc\(100dvh-16px\)\]/.test(sp), 'phones: the preview fits the visible screen (browser bars too), so its close and Use stay on screen (Codex)');
+  // Calendar on a phone (founder 2026-12-01: "looks too dirty", Add videos "feels like endless scroll", Next not seen).
+  ok(/max-md:order-3 max-md:grid max-md:w-full max-md:grid-cols-2 md:ml-auto/.test(cal) && /max-md:order-1 max-md:ml-auto/.test(cal) && /max-md:order-2 max-md:-ml-2 max-md:w-full md:ml-2/.test(cal), 'phones: title and counts, then the week, then two equal buttons');
+  ok(/bg-panel\/95 px-2 py-2 max-md:hidden/.test(cal), 'phones: no day header with a second + (the day strip names the day)');
+  ok(/className=\{`\$\{list\.length \? "md:hidden " : ""\}w-full cursor-pointer border border-dashed/.test(cal), 'phones: a day that has posts still gets its own + Add (the header + is hidden there) (Codex)');
+  ok(/grid grid-cols-3 gap-2 md:max-h-\[60vh\] md:grid-cols-\[repeat\(auto-fill,minmax\(110px,1fr\)\)\] md:overflow-y-auto/.test(cal) && /space-y-1\.5 border border-line bg-raised p-2 text-\[12px\] md:max-h-\[260px\] md:overflow-y-auto/.test(cal), 'Add videos on a phone: three per row, no scroll inside the scroll');
+  ok(/sticky bottom-0 z-10 flex items-center gap-3 border-t border-line bg-panel px-4 py-3 md:hidden/.test(cal) && /btn-primary w-full px-4 py-2\.5 text-\[14px\] max-md:hidden/.test(cal), 'Add videos on a phone: Next always on screen at the bottom');
+  assert.equal(checks, 84);
   console.log(`phone-version-checks: ${checks} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });
