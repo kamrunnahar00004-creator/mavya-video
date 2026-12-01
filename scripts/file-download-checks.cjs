@@ -22,7 +22,7 @@ ok(/actions\(x\.key, `Demo · \$\{fmtTime\(demo\.seconds\)\}`, demo\.src\)/.test
 ok(/actions\(x\.key, x\.value\.name, src\)/.test(b),'Uploaded clips can be downloaded');
 ok(/actions\(x\.key, x\.value\.name, x\.value\.kind === "upload" \? x\.value\.src : undefined\)/.test(b),'Music: only sounds the user uploaded, never library songs (stored as copies too)');
 ok(/downloadName=\{`\$\{exportFileName\(x\.hookText, x\.value\.at\)\}\.mp4`\}/.test(b),'Exported keeps its .mp4 name');
-ok(/download=\{downloadName \?\? true\}/.test(b)&&/\{onUse && !inUse && [^\n]*Use<\/button>\}\s*\{download && [^\n]*Download<\/a>\}\s*<button[^\n]*Delete<\/button>/.test(b),'the menu: Use, Download, Delete, in that order');
+ok(/download=\{downloadName \?\? true\}/.test(b)&&/\{onUse && !inUse && [^\n]*Use<\/button>\}\s*\{download && phone && [^\n]*Save to phone<\/button>\}\s*\{download && !phone && [^\n]*Download<\/a>\}\s*<button[^\n]*Delete<\/button>/.test(b),'the menu: Use, Save to phone (phones) or Download, Delete, in that order');
 ok(/<ItemMenu dark=\{false\} onUse=\{onUse\} inUse=\{inUse\} download=\{download\} downloadName=\{downloadName\} onDelete=\{onDelete\} \/>/.test(b),'sound rows pass Download to their menu');
 if(checks!==21)throw Error(`file-download-checks: ${checks} checks ran, expected 21`);
 console.log(`file-download-checks: ${checks} checks pass`);

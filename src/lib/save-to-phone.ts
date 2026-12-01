@@ -1,0 +1,79 @@
+/**
+ * "Save to phone" (founder 2026-12-01): on a phone, a video goes straight to Photos through the phone's own share
+ * sheet (Save Video), ready for Instagram or TikTok. A plain download lands in the Files app, where people lose it.
+ *
+ * iPhone only opens the share sheet straight from a tap, so the video is fetched ahead (`prepare`, when the button
+ * shows or the menu opens) and shared at once on the tap. Not ready yet, or no share sheet (desktop, some in-app
+ * browsers): the normal download instead.
+ */
+
+const ready = new Map<string, { done: Promise<Blob | null>; stop: AbortController }>();
+const blobs = new Map<string, Blob>();
+
+/** A phone with a share sheet that takes video files. Desktop browsers answer false (they download instead). */
+export function canSaveToPhone(): boolean {
+  try {
+    if (typeof navigator === "undefined" || typeof navigator.canShare !== "function") return false;
+    if (!window.matchMedia("(pointer: coarse)").matches) return false;
+    return navigator.canShare({ files: [new File([], "video.mp4", { type: "video/mp4" })] });
+  } catch {
+    return false;
+  }
+}
+
+/** Starts fetching the video so a later tap can share it at once. Cheap to call again; nothing off phones. */
+export function prepare(href: string): void {
+  if (ready.has(href) || !canSaveToPhone()) return;
+  const stop = new AbortController();
+  const entry = { stop, done: Promise.resolve<Blob | null>(null) };
+  entry.done = fetch(href, { signal: stop.signal })
+    .then((r) => (r.ok ? r.blob() : null))
+    .then((b) => {
+      // Kept only while this is still the current entry: one evicted meanwhile never comes back (Codex 2026-12-01).
+      if (b && ready.get(href) === entry) blobs.set(href, b);
+      else if (!b && ready.get(href) === entry) ready.delete(href); // a failed load can be tried again
+      return b;
+    })
+    .catch(() => { if (ready.get(href) === entry) ready.delete(href); return null; });
+  ready.set(href, entry);
+  // Only the latest few stay in memory (videos are megabytes each); an evicted load is stopped.
+  if (ready.size > 4) {
+    const oldest = ready.keys().next().value as string;
+    ready.get(oldest)?.stop.abort();
+    ready.delete(oldest);
+    blobs.delete(oldest);
+  }
+}
+
+/** A normal download (desktop, or no share sheet). */
+export function download(href: string, file: string): void {
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = file;
+  a.rel = "noopener";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/**
+ * Saves the video: the share sheet with the video when it is ready (Save Video puts it in Photos), else a download.
+ * "cancelled" when they closed the sheet. Must run straight from a tap.
+ */
+export async function saveToPhone(href: string, file: string): Promise<"shared" | "downloaded" | "cancelled"> {
+  const blob = blobs.get(href);
+  if (!blob || !canSaveToPhone()) {
+    prepare(href);
+    download(href, file);
+    return "downloaded";
+  }
+  const name = /\.[a-z0-9]{2,4}$/i.test(file) ? file : `${file}.mp4`;
+  try {
+    await navigator.share({ files: [new File([blob], name, { type: blob.type || "video/mp4" })] });
+    return "shared";
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") return "cancelled";
+    download(href, file);
+    return "downloaded";
+  }
+}

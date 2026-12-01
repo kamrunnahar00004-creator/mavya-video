@@ -1,0 +1,66 @@
+// Phone pictures of the real app, run by scripts/browser/phone.sh (seeded local copy, no accounts). iPhone 15 size,
+// touch, mobile Safari's user agent. Each page: phone-<name>.png (the screen) and phone-<name>-full.png (whole page).
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+
+const B = process.env.MAVYA_URL ?? "http://localhost:3213";
+const CHROME = process.env.CHROME ?? "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const PROFILE = `${process.env.TEMP ?? "/tmp"}/mavya-phone-${Date.now()}`;
+const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const PAGES = [
+  ["videos", "/studio"],
+  ["hook-ready", "/studio/aaaaaaaa-1111-4111-8111-111111111111"],
+  ["new-video", "/studio/aaaaaaaa-2222-4222-8222-222222222222"],
+  ["step4", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Generate your hook"],
+  ["step2", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Steal a hook that already works"],
+  ["step5", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Add your demo"],
+  ["files", "/files"],
+  ["calendar", "/posts"],
+].filter(([name]) => !process.env.PAGES || process.env.PAGES.split(",").includes(name));
+
+const chrome = spawn(CHROME, ["--headless=new", "--no-sandbox", "--remote-debugging-port=9343", `--user-data-dir=${PROFILE}`, "--window-size=390,844", "about:blank"], { stdio: "ignore" });
+const watchdog = setTimeout(() => { console.error("phone: did not finish within 6 min"); chrome.kill(); process.exit(1); }, 6 * 60_000);
+let tabs;
+for (let i = 0; i < 100; i++) { try { tabs = await (await fetch("http://127.0.0.1:9343/json")).json(); if (tabs.some((t) => t.type === "page")) break; } catch {} await sleep(200); }
+const ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
+await new Promise((r) => (ws.onopen = r));
+let n = 0;
+const pend = new Map();
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { pend.get(m.id)(m); pend.delete(m.id); } };
+const send = (method, params = {}) => new Promise((res) => { const i = ++n; pend.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async (expr) => (await send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true })).result?.result?.value;
+
+await send("Page.enable"); await send("Runtime.enable");
+await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await send("Emulation.setUserAgentOverride", { userAgent: UA, platform: "iPhone" });
+await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+
+try {
+  for (const [name, path, open] of PAGES) {
+    await send("Page.navigate", { url: B + path });
+    // Settled: the document loaded and nothing is still showing a spinner or skeleton.
+    for (let i = 0; i < 120; i++) { if (await ev(`document.readyState==="complete" && !document.querySelector('.shimmer,.animate-spin')`)) break; await sleep(250); }
+    // A step to open first (its heading button).
+    if (open) { await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(open)}))?.click()`); await sleep(1500); await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(open)}))?.scrollIntoView({block:"start"})`); }
+    await sleep(1500);
+    const wide = await ev(`document.documentElement.scrollWidth - innerWidth`);
+    if (wide > 0) console.log(`phone: ${name} scrolls sideways by ${wide}px`);
+    const screen = await send("Page.captureScreenshot", { format: "png" });
+    fs.writeFileSync(`phone-${name}.png`, Buffer.from(screen.result.data, "base64"));
+    // The whole page: the scrolling box (the app scrolls inside a card, not the window) laid out at full height.
+    const h = await ev(`Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll('*')].filter(e=>{const s=getComputedStyle(e);return /(auto|scroll)/.test(s.overflowY)&&e.scrollHeight>e.clientHeight+4}).map(e=>e.scrollHeight+e.getBoundingClientRect().top))`);
+    if (h > 900) {
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: Math.min(Math.ceil(h) + 40, 6000), deviceScaleFactor: 1, mobile: true });
+      await sleep(800);
+      const full = await send("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(`phone-${name}-full.png`, Buffer.from(full.result.data, "base64"));
+      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    }
+    console.log(`phone: ${name} done`);
+  }
+} finally {
+  clearTimeout(watchdog);
+  chrome.kill();
+}
+process.exit(0);

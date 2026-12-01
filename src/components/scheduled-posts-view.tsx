@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "
 import { Check, ChevronLeft, ChevronRight, CircleCheck, Copy, Download, ExternalLink, Eye, LoaderCircle, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { ThumbImg } from "@/components/thumb-img";
 import { fileDownload } from "@/lib/export-name";
+import { canSaveToPhone, prepare, saveToPhone } from "@/lib/save-to-phone";
 import { CAPTION_MAX, captionFor, DEFAULT_TEMPLATES, tagList, draftCaptions, type Drafts, finalTimes, HASHTAGS, MAX_BATCH, NAMES, NO_APP, randomSlots, seeded, slotMoments, TARGETS, TITLE_MAX, totalViews, type AppProfile, type Post, type Target, type Templates } from "@/lib/scheduled-posts";
 
 type ExportChoice = { mediaId: string; title: string; hook: string; at: string; seconds: number; src: string };
@@ -249,11 +250,13 @@ function Targets({ value, onChange }: { value: Target[]; onChange: (t: Target[])
 
 /** Copies a caption; shows "Copied" for a moment. */
 function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
-  const [done, setDone] = useState(false);
-  useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(false), 1500); return () => clearTimeout(t); }, [done]);
+  const [done, setDone] = useState<"copied" | "failed" | null>(null);
+  useEffect(() => { if (!done) return; const t = setTimeout(() => setDone(null), done === "failed" ? 3000 : 1500); return () => clearTimeout(t); }, [done]);
+  // A failed copy says so (Codex 2026-12-01: it was silent, some in-app browsers block the clipboard).
+  const copy = () => { try { void navigator.clipboard.writeText(text).then(() => setDone("copied"), () => setDone("failed")); } catch { setDone("failed"); } };
   return (
-    <button type="button" onClick={() => void navigator.clipboard.writeText(text).then(() => setDone(true), () => undefined)} className="flex cursor-pointer items-center gap-1 px-1.5 py-0.5 text-[12px] font-semibold text-accent hover:bg-raised">
-      {done ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{done ? "Copied" : label}
+    <button type="button" onClick={copy} className={`flex cursor-pointer items-center gap-1 px-1.5 py-0.5 text-[12px] font-semibold hover:bg-raised ${done === "failed" ? "text-red-700" : "text-accent"}`}>
+      {done === "copied" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}{done === "copied" ? "Copied" : done === "failed" ? "Couldn't copy. Select the text and copy it" : label}
     </button>
   );
 }
@@ -485,6 +488,13 @@ function PostDialog({ post, templates, app, onStale, onClose, onSaved }: { post:
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const download = fileDownload(`/api/media/${post.mediaId}`, post.title || "video");
+  // Phones: Save to phone (the share sheet puts it in Photos, ready to post) instead of a download into Files.
+  const [phone, setPhone] = useState(false);
+  useEffect(() => {
+    const yes = canSaveToPhone();
+    if (yes && download) prepare(download.href);
+    queueMicrotask(() => setPhone(yes));
+  }, [download?.href]); // eslint-disable-line react-hooks/exhaustive-deps
   const tooLong = targets.some((x) => (captions[x] ?? "").length > CAPTION_MAX);
 
   async function save() {
@@ -526,8 +536,10 @@ function PostDialog({ post, templates, app, onStale, onClose, onSaved }: { post:
       <fieldset disabled={saving} className="min-w-0 border-0 p-0">
         <div className="flex flex-col gap-6 p-6 md:flex-row">
           <div className="shrink-0 space-y-3 md:w-[200px]">
-            <video src={`/api/media/${post.mediaId}`} poster={`/api/media/${post.mediaId}/thumb`} preload="none" controls playsInline className="aspect-[9/16] w-full bg-ink object-cover" />
-            {download && <a href={download.href} download={download.file} className="flex w-full items-center justify-center gap-1.5 border border-line-strong py-2 text-[13px] font-semibold hover:bg-raised"><Download className="h-4 w-4" />Download video</a>}
+            {/* Phones: a smaller video, so the captions show without scrolling far (Codex 2026-12-01). */}
+            <video src={`/api/media/${post.mediaId}`} poster={`/api/media/${post.mediaId}/thumb`} preload="none" controls playsInline className="aspect-[9/16] w-full bg-ink object-cover max-md:mx-auto max-md:w-44" />
+            {download && phone && <button type="button" onClick={() => void saveToPhone(download.href, download.file)} className="btn-primary w-full py-2.5 text-[14px]"><Download className="h-4 w-4" />Save to phone</button>}
+            {download && !phone && <a href={download.href} download={download.file} className="flex w-full items-center justify-center gap-1.5 border border-line-strong py-2 text-[13px] font-semibold hover:bg-raised"><Download className="h-4 w-4" />Download video</a>}
             <label className="block text-[12.5px] font-semibold">When
               <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} className={`${field} mt-1 px-2 text-[13px]`} />
             </label>

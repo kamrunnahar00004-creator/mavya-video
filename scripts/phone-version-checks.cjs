@@ -1,0 +1,126 @@
+// Phone version (founder 2026-12-01): a phone does three things (make a hook, My files, Content calendar); everything
+// that edits happens on a computer. Save to phone uses the share sheet (Photos), the finish link is emailed.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { load } = require('./check-module.cjs');
+let checks = 0;
+const ok = (v, m) => { assert.ok(v, m); checks++; };
+const eq = (a, b, m) => { assert.equal(a, b, m); checks++; };
+const read = (f) => fs.readFileSync(f, 'utf8');
+
+(async () => {
+  // Save to phone: share sheet with the fetched video on a phone; a download everywhere else.
+  {
+    const shared = [], downloads = [];
+    let coarse = true, canShare = true, shareError = null;
+    const doc = { body: { appendChild() {} }, createElement: () => { const a = { click() { downloads.push([a.href, a.download]); }, remove() {} }; return a; } };
+    const nav = { canShare: () => canShare, share: async (d) => { if (shareError) throw shareError; shared.push(d.files[0].name); } };
+    const g = { navigator: nav, document: doc, window: { matchMedia: () => ({ matches: coarse }) }, fetch: async () => ({ ok: true, blob: async () => new Blob(['x'], { type: 'video/mp4' }) }), File: class { constructor(parts, name) { this.name = name; } }, DOMException, AbortController };
+    const s = load('src/lib/save-to-phone.ts', {}, {}, g);
+    eq(s.canSaveToPhone(), true, 'a phone with a share sheet for videos: Save to phone');
+    coarse = false; eq(s.canSaveToPhone(), false, 'a mouse (desktop): download instead'); coarse = true;
+    canShare = false; eq(s.canSaveToPhone(), false, 'no file sharing (some in-app browsers): download instead'); canShare = true;
+    eq(await s.saveToPhone('/api/media/a.mp4', 'Hook.mp4'), 'downloaded', 'not fetched yet: downloads at once (the tap must not wait)');
+    eq(downloads.at(-1)[0], '/api/media/a.mp4', 'the download is the same file');
+    await new Promise((r) => setTimeout(r, 10));
+    eq(await s.saveToPhone('/api/media/a.mp4', 'Hook.mp4'), 'shared', 'fetched ahead: the share sheet opens with the video');
+    eq(shared.at(-1), 'Hook.mp4', 'shared under its own name');
+    s.prepare('/api/media/b.mp4'); await new Promise((r) => setTimeout(r, 10));
+    eq(await s.saveToPhone('/api/media/b.mp4', 'My hook'), 'shared', 'a name without an ending');
+    eq(shared.at(-1), 'My hook.mp4', 'gets .mp4');
+    shareError = new DOMException('closed', 'AbortError');
+    eq(await s.saveToPhone('/api/media/b.mp4', 'My hook'), 'cancelled', 'closing the sheet is a cancel, no download');
+    shareError = new Error('blocked');
+    const before = downloads.length;
+    eq(await s.saveToPhone('/api/media/b.mp4', 'My hook'), 'downloaded', 'a share that fails falls back to a download');
+    eq(downloads.length, before + 1, 'exactly one download');
+  }
+
+  // The finish-on-your-computer email.
+  {
+    const h = load('src/lib/server/handoff-email.ts', { '@/lib/server/welcome-email': { firstName: (m) => (m?.full_name ?? '').split(' ')[0] } });
+    const mail = h.handoffEmail('Sam', 'Budget app hook', 'https://mavya.app/studio/r1');
+    ok(/Your hook is ready/.test(mail.subject) && /computer/.test(mail.subject), 'subject: hook ready, finish on your computer');
+    ok(mail.text.includes('https://mavya.app/studio/r1') && mail.html.includes('href="https://mavya.app/studio/r1"'), 'the link to this video, in text and HTML');
+    ok(mail.text.includes('"Budget app hook"'), 'names the video');
+    ok(h.handoffEmail('', 'Untitled video', 'x').text.includes('your video') && h.handoffEmail('', '', 'x').text.startsWith('Hey there,'), 'no title or name: plain words');
+    ok(!/[—–]/.test(mail.subject + mail.text + mail.html + read('src/lib/server/handoff-email.ts') + read('src/components/phone-next.tsx')), 'no em or en dashes');
+    ok(h.handoffEmail('<b>', '<script>', 'x').html.includes('&#60;script&#62;') && !h.handoffEmail('<b>', '<script>', 'x').html.includes('<script>'), 'HTML is escaped');
+    const sent = [];
+    const fetcher = async (url, init) => { sent.push(init); return { ok: true, status: 200 }; };
+    eq(await h.sendHandoff({ id: 'u1', email: 'sam@x.com', user_metadata: { full_name: 'Sam Lee' } }, { id: 'r1', title: 'T' }, { RESEND_API_KEY: 'k' }, fetcher), true, 'sends with a key and an email');
+    ok(new RegExp('^handoff/u1/r1/\\d{4}-\\d{2}-\\d{2}$').test(sent[0].headers['idempotency-key']), 'one per video per day (Resend idempotency key)');
+    eq(JSON.parse(sent[0].body).to[0], 'sam@x.com', 'to the account email only');
+    eq(await h.sendHandoff({ id: 'u1', email: 'sam@x.com' }, { id: 'r1', title: 'T' }, {}, fetcher), false, 'no key: nothing sent');
+    eq(await h.sendHandoff({ id: 'u1', email: 'not-an-email' }, { id: 'r1', title: 'T' }, { RESEND_API_KEY: 'k' }, fetcher), false, 'no valid email: nothing sent');
+    let calls = 0;
+    eq(await h.sendHandoff({ id: 'u1', email: 'sam@x.com' }, { id: 'r1', title: 'T' }, { RESEND_API_KEY: 'k' }, async () => { calls++; return { ok: calls > 1, status: 503 }; }, 0), true, 'a 503 is retried once');
+    let n409 = 0;
+    eq(await h.sendHandoff({ id: 'u1', email: 'sam@x.com' }, { id: 'r1', title: 'Renamed' }, { RESEND_API_KEY: 'k' }, async () => { n409++; return { ok: false, status: 409, json: async () => ({ name: 'invalid_idempotent_request' }) }; }, 0), true, 'Resend 409 (already sent today, renamed since): counts as sent, no retry (Codex)');
+    eq(n409, 1, 'no retry on 409');
+    let nu = 0;
+    eq(await h.sendHandoff({ id: 'u1', email: 'sam@x.com' }, { id: 'r1', title: 'T' }, { RESEND_API_KEY: 'k' }, async () => { nu++; return { ok: false, status: 409, json: async () => { throw Error('bad'); } }; }, 0), false, 'a 409 that does not say the key was used is never claimed as sent (Codex)');
+    eq(nu, 2, 'tried again once');
+    let nc = 0;
+    eq(await h.sendHandoff({ id: 'u1', email: 'sam@x.com' }, { id: 'r1', title: 'T' }, { RESEND_API_KEY: 'k' }, async () => { nc++; return nc === 1 ? { ok: false, status: 409, json: async () => ({ name: 'concurrent_idempotent_requests' }) } : { ok: true, status: 200 }; }, 0), true, 'another send still running (409 concurrent): tried again, not claimed as sent (Codex)');
+    eq(nc, 2, 'one retry');
+    eq(h.maskEmail('sam@gmail.com'), 's•••@gmail.com', 'masked address on screen');
+    eq(h.maskEmail(''), null, 'no address: nothing');
+    const route = read('src/app/api/runs/[id]/handoff/route.ts');
+    ok(/const run = await getRun\(id, who\);\s*if \(!run\)/.test(route) && /user\.id !== who/.test(route) && !/request\.json/.test(route), 'only the owner\'s video, to the account\'s own email (never an address from the request)');
+    ok(/if \(!run\.hook\.generated\) return Response\.json\(\{ sent: false, to: null \}\);/.test(route), 'no email before the hook is ready');
+  }
+
+  // Navigation: three tabs at the bottom on phones; My files is its own page, behind the paid gate like the rest.
+  const tabs = read('src/components/mobile-tabs.tsx'), shell = read('src/components/app-shell.tsx');
+  ok(/href: "\/studio", label: "Videos"/.test(tabs) && /href: "\/files", label: "My files"/.test(tabs) && /href: "\/posts", label: "Calendar"/.test(tabs), 'tabs: Videos, My files, Calendar');
+  ok(/md:hidden/.test(tabs) && /<MobileTabs \/>/.test(shell), 'tabs on phones only, in the app frame');
+  ok(/env\(safe-area-inset-bottom\)/.test(tabs), 'clear of the iPhone home bar');
+  ok(/aria-current=\{on \? "page" : undefined\}/.test(tabs), 'the open tab is announced');
+  ok(fs.existsSync('src/app/(app)/files/page.tsx') && /<HistoryPanel page refs=\{\[\]\} \/>/.test(read('src/components/files-view.tsx')), 'My files page: the same panel, no video open');
+  ok(/APP_PAGES = \[[^\]]*"\/files"/.test(read('src/lib/supabase/session.ts')) && /"\/files\/:path\*"/.test(read('src/proxy.ts')), '/files is signed-in and paid only, like the rest of the app');
+  const panel = read('src/components/history-panel.tsx');
+  ok(/page \? "w-full" : "w-\[600px\]/.test(panel) && /page \? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" : "grid-cols-3"/.test(panel), 'the page fills the width; two files per row on a phone');
+  ok(/page \? "flex-wrap gap-y-0 md:px-6" : "overflow-x-auto/.test(panel), 'its tabs wrap on a phone, none hidden off the side');
+  ok(/onUse=\{onUseHook && \(\(\) => onUseHook\(r\)\)\}/.test(panel) && /\{onUseUpload && \(/.test(panel), 'no Use on the page (no video open)');
+  ok(/const phone = open && Boolean\(download\) && canSaveToPhone\(\);/.test(panel) && /useEffect\(\(\) => \{ if \(phone && download\) prepare\(download\); \}, \[phone, download\]\);/.test(panel), 'the menu loads the video when it opens on a phone, then Save to phone');
+  const list = read('src/components/runs-list.tsx');
+  ok((list.match(/grid grid-cols-2 /g) ?? []).length === 2 && /p-4 md:p-6/.test(list), 'Videos: two side by side on a phone (one filled the screen)');
+  ok(/\[@media\(hover:none\)\]:opacity-100/.test(list), 'the video menu shows on touch screens (it was hover only)');
+
+  // The video page on a phone: steps 1 to 4 work; editing, demo, sound and export say "on your computer".
+  const rv = read('src/components/run-view.tsx'), ed = read('src/components/editor-tools.tsx'), next = read('src/components/phone-next.tsx');
+  ok(/phone=\{hook\.generated && !busy \? <PhoneHookReady runId=\{run\.id\} src=\{hook\.generated\.src\} title=\{run\.title\} \/> : undefined\}/.test(rv), 'hook ready: the phone panel under the hook');
+  ok(/className=\{phone \? "contents max-md:hidden" : "contents"\}/.test(ed) && /\{phone && <div className="md:hidden">\{phone\}<\/div>\}/.test(ed), 'phones: no timeline under the hook, the panel instead');
+  ok(/flex min-w-0 flex-col gap-3 \$\{phone \? "max-md:hidden" : ""\}/.test(ed) && /space-y-2 \$\{phone \? "max-md:hidden" : ""\}/.test(ed) && /\$\{phone \? "max-md:hidden " : ""\}flex w-full/.test(ed), 'phones: no settings, texts or Add text');
+  ok(/title="Add your demo" phoneHidden/.test(rv) && /title="Add sound" phoneHidden/.test(rv) && /<PhoneLaterSteps \/>\s*<Block n=\{5\}/.test(rv) && /\$\{phoneHidden \? " max-md:hidden" : ""\}/.test(rv), 'phones: steps 5 and 6 become one "on your computer" line (placed before step 5, so desktop dividers stay)');
+ok(/phoneWidth && want\.some\(\(n\) => n >= 5\) \? \[\.\.\.new Set\(\[\.\.\.want\.filter\(\(n\) => n < 5\), 4\]\)\] : want/.test(rv), 'phones: Generate (which opens step 5) keeps step 4 open, so the hook and Save to phone stay in view');
+ok(/className="max-md:hidden flex items-center/.test(rv) || /className="max-md:hidden [^"]*" *>[\s\S]{0,80}My files/.test(rv), 'phones: no My files button in the video (its Use changes the demo or sound)');
+ok(/const lock = Boolean\(phone\) && phoneWidth;/.test(ed) && /onPointerDown=\{lock \? undefined : panStart\}/.test(ed) && /lock \? "cursor-pointer \[&_\*\]:pointer-events-none"/.test(ed) && /\$\{lock \? " \[&_\*\]:pointer-events-none" : ""\}/.test(ed), 'phones: the hook plays on a tap; no caption drag, resize or pan, also in full screen (Codex 2026-12-01)');
+ok(/if \(lock\) \{ phoneTap\(\); return; \}/.test(ed) && /if \(lock\) return phoneTap\(\);/.test(ed) && /lock && live && seg\.src && !cover && !playing &&/.test(ed), 'phones: a play sign while paused; a tap (or Enter) plays or pauses');
+ok(/startWithSound\(vref\.current\);\s*setPlaying\(true\);/.test(ed) && /v\.muted = false;\s*void v\.play\(\)\.catch\(\(\) => \{ v\.muted = true;/.test(ed), 'play() runs inside the tap (iPhone refuses sound started later); refused, it plays muted (Codex)');
+ok(/edit=\{onLayers && !lock \?/.test(ed) && /if \(!layerSel \|\| lock\) return;/.test(ed) && /\{live && seg\.src && !cover && !lock && \(/.test(ed), 'phones: photos and videos on top cannot be edited or deleted, not even by keyboard; no full screen (it would start sound outside the tap) (Codex)');
+ok(/edit=\{onPlace && seg\.place && !lock \?/.test(ed) && /\{full && live && seg\.src && !lock && \(/.test(ed), 'phones: a placed hook has no edit box; a full screen opened before narrowing closes (Codex)');
+ok(/const running = sending\.get\(runId\);\s*if \(running\) \{ void running\.then/.test(next), 'a video reopened while its email sends waits for the same answer (never stuck on Sending) (Codex)');
+ok(/phoneTabs=\{phoneWidth\}/.test(rv) && /PHONE_TABS: Tab\[\] = \["generated", "characters", "hooks"\]/.test(panel) && /phoneTabs && !PHONE_TABS\.includes\(pickedTab\) \? "generated" : pickedTab/.test(panel), 'phones inside a video: My files shows only hooks, characters and generated hooks (Use never changes demo or sound) (Codex)');
+ok(/\}, \[save\.href\]\);/.test(next) && /\}, \[runId, phoneWidth\]\);/.test(next) && /if \(alive\.current\) setMail\(m\)/.test(next), 'a rename while the email sends never leaves it stuck on Sending (Codex)');
+  ok(/border-l border-line bg-raised p-6 max-md:hidden/.test(rv), 'phones: no full preview with Edit video');
+  ok(/<div className="max-md:hidden">\s*<ExportButton/.test(rv), 'phones: no Export');
+  ok(/bg-ink\/40 p-2 md:p-6/.test(rv) && /minmax\(112px,1fr\)\)\] gap-2\.5 sm:grid-cols/.test(read('src/components/source-picker.tsx')), 'the hook picker shows two hooks side by side on a phone');
+  ok(/if \(!phoneWidth\) return;/.test(next) && /PHONE_QUERY = "\(max-width: 47\.99rem\)"/.test(read('src/lib/use-phone.ts')), 'the email only goes from a phone-sized screen (the panel is hidden on desktop)');
+  ok(/tried\.add\(runId\);/.test(next), 'one email try per video per visit');
+  ok(/prepare\(save\.href\);/.test(next) && /saveToPhone\(save\.href, save\.file\)/.test(next) && /fileDownload\(src, named\) \?\? \{ href: downloadHref\(src, named\)/.test(next), 'the hook loads ahead; a fallback download asks for an attachment (never opens the player) (Codex)');
+ok(/if \(r === "shared"\) setSaved\(true\)/.test(next), '"Saved" only after the share sheet saved it');
+ok(/if \(sentFor\.has\(runId\) \|\| tried\.has\(runId\)\) return;/.test(next) && /finally \{\s*sending\.delete\(runId\);/.test(next) && !/sentFor\.set\(runId, null\)/.test(next), '"sent" only after a real send; a failed try shows the button again (Codex)');
+  ok(/setShare\(canSaveToPhone\(\)\)/.test(next) && /share \? "Save to phone" : "Download hook"/.test(next), 'the button reads Save to phone only where it works (decided on the device)');
+  ok(/We sent the link to \$\{mail\.to \?\? "your email"\}/.test(next) && /Email me the link/.test(next) && /Copy link/.test(next), 'link sent, or email it, or copy it');
+
+  // Content calendar on a phone.
+  const cal = read('src/components/scheduled-posts-view.tsx');
+  ok(/max-md:mx-auto max-md:w-44/.test(cal), 'a smaller video, so the captions show');
+  ok(/download && phone && <button[^\n]*saveToPhone\(download\.href, download\.file\)[^\n]*Save to phone/.test(cal), 'Save to phone on a phone');
+  ok(/setDone\("failed"\)/.test(cal) && /Couldn't copy\. Select the text and copy it/.test(cal), 'a failed copy says so');
+
+  assert.equal(checks, 73);
+  console.log(`phone-version-checks: ${checks} checks pass`);
+})().catch((e) => { console.error(e); process.exit(1); });

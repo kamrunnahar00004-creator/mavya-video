@@ -153,7 +153,7 @@ function ProgressiveHooks({ list, busyId, onPick }: { list: Reference[]; busyId:
     return () => observer.disconnect();
   }, [shown, list.length]);
   return <>
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(132px,1fr))] gap-3" onFocusCapture={event => {
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(112px,1fr))] gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(132px,1fr))] sm:gap-3" onFocusCapture={event => {
       const index = Number((event.target as HTMLElement).closest("[data-hook-index]")?.getAttribute("data-hook-index"));
       if (Number.isFinite(index) && index >= shown - 16) setShown(count => Math.min(count + 48, list.length));
     }}>

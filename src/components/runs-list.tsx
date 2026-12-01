@@ -212,11 +212,12 @@ export function RunsList() {
         </button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto p-6">
+      {/* Phones: two videos side by side (founder 2026-12-01: one filled the whole screen). */}
+      <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
         {cursor && <button type="button" disabled={loadingMore} className="btn-secondary m-4 px-4 py-2" onClick={async () => { setLoadingMore(true); try { const page = await fetchPage<Run>("/api/runs?view=summary", cursor); setRuns(old => [...(old ?? []), ...page.items]); setCursor(page.next); } catch { setError("List is unavailable. Try again."); } finally { setLoadingMore(false); } }}>Load more</button>}
       {error && <p role="alert" className="mb-4 text-[13px] text-red-500">{error}</p>}
         {runs === null ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] sm:gap-5">
             {[0, 1, 2, 3].map((i) => (
               <div key={i} className="shimmer aspect-[9/16] rounded-xl" />
             ))}
@@ -231,7 +232,7 @@ export function RunsList() {
             </button>
           </div>
         ) : view === "grid" ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(170px,1fr))] gap-x-5 gap-y-6">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] sm:gap-x-5 sm:gap-y-6">
             {runs.map((r, i) => {
               const p = progress(r);
               return (
@@ -239,7 +240,7 @@ export function RunsList() {
                   <div className="relative aspect-[9/16] overflow-hidden rounded-xl bg-[#243142] transition-transform group-hover:-translate-y-0.5">
                     <Cover run={r} first={i < 6} />
                     <span className={`absolute left-2 top-2 rounded-md px-2 py-0.5 text-[12px] font-bold ${p.ready ? "bg-accent text-white" : "bg-white/90 text-text"}`}>{p.label}</span>
-                    <div className="absolute right-2 top-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">{actions(r, true)}</div>
+                    <div className="absolute right-2 top-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">{actions(r, true)}</div>
                   </div>
                   <Title run={r} editing={editing === r.id} onEdit={(on) => setEditing(on ? r.id : null)} onRename={(t) => void rename(r, t)} className="mt-2.5 text-[14.5px] font-semibold group-hover:text-accent" />
                   <div className="mt-1 text-[13px] text-soft">{fmtDate(r.createdAt)}</div>

@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Phone pictures of the real app (iPhone size, touch, mobile Safari user agent): a credential-free local copy of the
+# app with a seeded video, opened in real Chrome. Writes phone-<name>.png to %TEMP%\mavya-phone (founder 2026-12-01:
+# the phone version must be checked on a phone-sized screen, not guessed). Usage: bash scripts/browser/phone.sh
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+. "$ROOT/scripts/browser/lib.sh"
+SERVER=""
+WORK="$(mktemp -d)"
+trap cleanup EXIT
+PORT=3213
+WIN_TMP="$(wslpath "$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')")/mavya-phone"
+if ! port_free $PORT; then echo "phone: port $PORT is in use; stop what runs there first"; exit 1; fi
+cd "$ROOT" && git ls-files -co --exclude-standard | grep -v '^\.env' | grep -v '^\.data/' | tar -cf - -T - | tar -xf - -C "$WORK"
+ln -s "$ROOT/node_modules" "$WORK/node_modules"
+sed -i 's|  turbopack: {|  turbopack: {\n    root: "/",|' "$WORK/next.config.ts"
+FF="$ROOT/node_modules/ffmpeg-static/ffmpeg"
+M="$WORK/.data/media"
+mkdir -p "$M"
+H=22222222-bbbb-4bbb-8bbb-000000000001
+D=22222222-bbbb-4bbb-8bbb-000000000002
+# The generated hook: a still from the landing page as a 6 s vertical video; a demo clip.
+"$FF" -v error -y -loop 1 -i "$ROOT/public/landing/lib-DWp_8nwCPSF.jpg" -f lavfi -i "anullsrc=r=48000:cl=stereo" -t 6 -vf "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,format=yuv420p" -r 30 -c:v libx264 -c:a aac -shortest "$M/$H.mp4"
+"$FF" -v error -y -f lavfi -i "color=0x1E3CDC:s=720x1280:r=30:d=4" -f lavfi -i "anullsrc=r=48000:cl=stereo" -t 4 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$M/$D.mp4"
+NOW="2026-12-01T10:00:00Z"
+BRIEF='{"name":"Budget Buddy","oneLiner":"Track every dollar in 10 seconds a day","audience":"Young adults","problem":"Money disappears","features":["Snap receipts"],"wowMoment":"Receipt to chart","demoFlow":["Home","Snap"]}'
+cat > "$WORK/.data/db.json" <<JSON
+{"references":[],"assets":[{"mediaId":"$D.mp4","name":"demo-1.mov","kind":"video","createdAt":"2026-11-30T00:00:01Z"}],
+"runs":[
+{"id":"aaaaaaaa-1111-4111-8111-111111111111","title":"Budget app hook","createdAt":"$NOW","updatedAt":"$NOW","sourceRefId":null,
+ "product":{"url":"https://budget.example","brief":$BRIEF,"at":"$NOW"},
+ "hook":{"mode":"upload","text":"creators: Am I late or is this new?","clip":null,"avatarIndex":0,"variationIndex":null,"generated":{"src":"/api/media/$H.mp4","seconds":6,"at":"$NOW"}},
+ "demo":{"clip":null,"frame":"none","mode":"clips","clips":[]},"texts":[],"project":null},
+{"id":"aaaaaaaa-2222-4222-8222-222222222222","title":"Untitled video","createdAt":"2026-11-28T10:00:00Z","updatedAt":"2026-11-28T10:00:00Z","sourceRefId":null,
+ "hook":{"mode":"upload","text":"","clip":null,"avatarIndex":null,"variationIndex":null},
+ "demo":{"clip":null,"frame":"none","mode":"clips","clips":[]},"texts":[],"project":null}]}
+JSON
+NODE_DIR="$(dirname "$(command -v node)")"
+(cd "$WORK" && exec setsid env -i HOME="$HOME" PATH="/usr/local/bin:/usr/bin:/bin:$NODE_DIR" npx next dev -p $PORT > "$WORK/dev.log" 2>&1) &
+SERVER=$!
+ready=0; for i in $(seq 1 180); do
+  kill -0 "$SERVER" 2>/dev/null || break
+  if grep -q "localhost:$PORT" "$WORK/dev.log" && curl -s -o /dev/null -w '%{http_code}' http://localhost:$PORT/studio | grep -qE '200|307'; then ready=1; break; fi
+  sleep 1
+done
+if [ "$ready" != 1 ]; then echo "phone: the local server never started (see $WORK/dev.log)"; tail -20 "$WORK/dev.log"; exit 1; fi
+rm -rf "$WIN_TMP" && mkdir -p "$WIN_TMP" && cp "$ROOT/scripts/browser/phone-shots.mjs" "$WIN_TMP/"
+(cd "$WIN_TMP" && cmd.exe /c "set MAVYA_URL=http://localhost:$PORT&& set PAGES=${PAGES:-}&& node phone-shots.mjs")
+echo "phone: pictures in $WIN_TMP"

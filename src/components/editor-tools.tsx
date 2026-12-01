@@ -28,6 +28,7 @@ import { fmtTime, type DemoClip, type Part, type Reference, type SoundPiece, typ
 import { SegmentVideos, SyncedAudio, TextOverlay, WarmthFilter, claimPlayback, soundAt, usePlaybackClaims } from "@/components/run-preview";
 import { AddLayerButton, BoxFrame, ClipLayers, LayerBox, LayerPlacement, SnapGuides, cropPlacement } from "@/components/clip-layers";
 import { claimPhone, onOtherPhone } from "@/lib/phone-owner";
+import { usePhoneWidth } from "@/lib/use-phone";
 import { type ClipLayer, type Place, MAX_LAYERS, MIN_LAYER, boxOf, cutLayer, layerLanes, fullPlace, placeClip, layerFileAt, layerSpeed, placeFree, placePreset, retimeLayer, speedLayer } from "@/lib/layers";
 
 
@@ -61,7 +62,19 @@ function magnet(points: number[], tol: number) {
 const optionBtn = (on: boolean) =>
   `flex items-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-[14px] font-semibold ${on ? "border-accent bg-accent-tint text-accent" : "border-line-strong bg-panel text-text hover:border-accent hover:text-accent"}`;
 
-export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTextPlaceholder = "Text", onRegenerateFirst, onParts, onSplit, onAdjust, onPieceAdjust, onPatch, onAdd, onRemove, onApplyAll, onLayers, onAddLayer, onLayerFiles, layerPhone, onPlace }: {
+/** Starts a video with its sound, from inside a tap (iPhone refuses sound started later); refused: plays muted instead. */
+function startWithSound(v: HTMLVideoElement | null) {
+  if (!v) return;
+  v.muted = false;
+  void v.play().catch(() => { v.muted = true; return v.play().catch(() => undefined); });
+}
+
+export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, firstTextPlaceholder = "Text", onRegenerateFirst, onParts, onSplit, onAdjust, onPieceAdjust, onPatch, onAdd, onRemove, onApplyAll, onLayers, onAddLayer, onLayerFiles, layerPhone, onPlace }: {
+  /**
+   * Phones (founder 2026-12-01: editing happens on a computer): when set, the timeline, settings and texts are hidden
+   * below the md breakpoint and this shows under the video instead (Save to phone, finish on your computer).
+   */
+  phone?: React.ReactNode;
   /** The clip's photos and videos on top changed ("Add photos/videos", src/lib/layers.ts). Absent: no button. */
   onLayers?: (layers: ClipLayer[]) => void;
   /** A new one added (Upload or My files): appended to the run's latest list, even if this editor closed meanwhile. */
@@ -98,6 +111,9 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   /** Give every subtitle in the video this one's look and position. */
   onApplyAll?: (id: string) => void;
 }) {
+  // Phones (founder 2026-12-01): the hook plays on a tap, and nothing on it can be dragged or edited (a computer does that).
+  const phoneWidth = usePhoneWidth();
+  const lock = Boolean(phone) && phoneWidth;
   const live = Boolean(seg.src && seg.editable && !cover);
   const panned = useRef(false);
   const [full, setFull] = useState(false);
@@ -144,6 +160,16 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   const piece = useRef(0); // the piece playing
   const vref = useRef<HTMLVideoElement>(null);
   const [playing, setPlaying] = useState(false);
+  /**
+   * Phones: a tap plays or pauses. play() runs inside the tap itself: iPhone refuses sound started later, from an
+   * effect (Codex 2026-12-01). Refused with sound: it plays muted instead of seeming to start and staying still.
+   */
+  function phoneTap() {
+    if (playing) { vref.current?.pause(); setPlaying(false); return; }
+    claimPlayback(`clip:${seg.id}`);
+    startWithSound(vref.current);
+    setPlaying(true);
+  }
   usePlaybackClaims(`clip:${seg.id}`, setPlaying);
   useEffect(() => {
     const video = vref.current;
@@ -336,7 +362,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
   const addButton = onLayers && live ? <AddLayerButton count={seg.storedLayers.length} clipLen={len} onAdd={addLayer} onPhone={layerPhone ? togglePhone : undefined} onFiles={onLayerFiles} /> : undefined;
   // Delete removes the selected one wherever the focus is (founder 2026-11-29), except while typing.
   useEffect(() => {
-    if (!layerSel) return;
+    // Locked on a phone (a layer picked before the window narrowed): Delete does nothing (Codex 2026-12-01).
+    if (!layerSel || lock) return;
     const key = (e: KeyboardEvent) => {
       if (e.key !== "Delete" && e.key !== "Backspace") return;
       const el = e.target as HTMLElement | null;
@@ -350,7 +377,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [layerSel]);
+  }, [layerSel, lock]);
   // The selected layer's own file time at the playhead (its zoom keyframes live there).
   const layerT = layer ? layerFileAt(layer, Math.max(layer.at, Math.min(layer.end, t))) : 0;
   // Cut makes one more: not past the most a clip can hold (Codex 2026-11-29: a 7th could not be saved).
@@ -414,8 +441,9 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                 <div
                   role="button"
                   tabIndex={0}
-                  onPointerDown={panStart}
+                  onPointerDown={lock ? undefined : panStart}
                   onClick={() => {
+                    if (lock) { phoneTap(); return; }
                     if (panned.current) return;
                     // A click selects (founder 2026-11-29): the clip itself, or nothing beside a placed clip's box.
                     // Full screen is only the ⛶ button.
@@ -426,17 +454,17 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                     // The piece on screen is what its settings change (Codex 2026-11-29).
                     if (!seg.place && seg.parts.length > 1) setPick(seg.parts[here.i].id);
                   }}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); selectLayer(null); setMainSel(true); if (seg.parts.length > 1) setPick(seg.parts[here.i].id); } }}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); e.stopPropagation(); if (lock) return phoneTap(); selectLayer(null); setMainSel(true); if (seg.parts.length > 1) setPick(seg.parts[here.i].id); } }}
                   aria-label={`${seg.label} (the clip)`}
                   title={zoomed && !seg.place ? "Drag to move the picture" : undefined}
-                  className={`absolute inset-0 overflow-hidden ${zoomed && !seg.place ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-pointer"}`}
+                  className={`absolute inset-0 overflow-hidden ${lock ? "cursor-pointer [&_*]:pointer-events-none" : zoomed && !seg.place ? "cursor-grab touch-none active:cursor-grabbing" : "cursor-pointer"}`}
                 >
                   <WarmthFilter adjust={shown} />
                   {/* Placed (founder 2026-11-29: the clip gets the same places as a photo or video on top): in its box,
                       black around it, like CapCut. One tree either way, so switching place never reloads the video
                       (Codex 2026-11-29: it reset the playhead and lost playback). */}
                   <div aria-hidden className={seg.place ? "absolute inset-0 bg-black" : "hidden"} />
-                  <BoxFrame box={seg.place ?? FULL_BOX} label={`${seg.label} (the clip)`} edit={onPlace && seg.place ? {
+                  <BoxFrame box={seg.place ?? FULL_BOX} label={`${seg.label} (the clip)`} edit={onPlace && seg.place && !lock ? {
                     selected: mainSel && !layerSel,
                     cropping: cropping && mainSel && !layerSel,
                     onSelect: () => { setPlaying(false); selectLayer(null); setMainSel(true); if (seg.parts.length > 1) setPick(seg.parts[here.i].id); },
@@ -451,7 +479,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                   </BoxFrame>
                   {/* Photos and videos on top, under the texts (captions always stay readable). */}
                   {layers.map((l) => (
-                    <LayerBox key={l.id} layer={l} rel={t} playing={playing} edit={onLayers ? {
+                    <LayerBox key={l.id} layer={l} rel={t} playing={playing} edit={onLayers && !lock ? {
                       selected: l.id === layerSel,
                       cropping: cropping && l.id === layerSel,
                       onSelect: () => { setPlaying(false); selectLayer(l.id); },
@@ -468,8 +496,14 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                 </div>
               ) : null)}
             {overlay}
-            {/* Full screen, only from here (founder 2026-11-29: a click on the video selects it). */}
-            {live && seg.src && !cover && (
+            {lock && live && seg.src && !cover && !playing && (
+              <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                <span className="flex h-14 w-14 items-center justify-center bg-black/55 text-white"><Play className="ml-1 h-6 w-6" fill="currentColor" /></span>
+              </span>
+            )}
+            {/* Full screen, only from here (founder 2026-11-29: a click on the video selects it). Not on a locked phone:
+                there a tap plays it in place, and full screen would start its sound outside the tap (Codex 2026-12-01). */}
+            {live && seg.src && !cover && !lock && (
               <button type="button" onClick={(e) => { e.stopPropagation(); setFull(true); }} aria-label="Play full screen" title="Play full screen"
                 className="absolute bottom-2 left-2 z-30 flex h-8 w-8 items-center justify-center rounded-lg bg-black/55 text-white hover:bg-black/70">
                 <Maximize2 className="h-4 w-4" />
@@ -478,6 +512,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
           </div>
 
           {live && (
+            <div className={phone ? "contents max-md:hidden" : "contents"}>
             <ClipControls
               label={seg.label}
               playing={playing}
@@ -602,10 +637,12 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
                 jumpTo(last, 0, 0);
               }}
             />
+            </div>
           )}
+          {phone && <div className="md:hidden">{phone}</div>}
         </div>
 
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className={`flex min-w-0 flex-col gap-3 ${phone ? "max-md:hidden" : ""}`}>
           {/* The settings button: the clip's own, or the selected photo's or video's (same settings, no Speed). */}
           {layer ? (
             <AdvancedSettings
@@ -670,21 +707,21 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, firstTex
       </div>
 
       {mine.length > 0 ? (
-        <div className="space-y-2">
+        <div className={`space-y-2 ${phone ? "max-md:hidden" : ""}`}>
           {mine.map((x, i) => (
             <TextRow key={x.id} t={x} placeholder={i === 0 ? firstTextPlaceholder : "More text"} onRegenerate={i === 0 && onRegenerateFirst ? () => onRegenerateFirst(x.id) : undefined} onPatch={(patch) => onPatch(x.id, patch)} onAdd={() => onAdd(x.id, span)} onRemove={() => onRemove(x.id)} onApplyAll={onApplyAll && texts.length > 1 ? () => onApplyAll(x.id) : undefined} />
           ))}
         </div>
       ) : (
-        <button type="button" onClick={() => onAdd(null, span)} className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-line-strong py-3 text-[13.5px] font-semibold text-muted hover:border-accent hover:text-accent">
+        <button type="button" onClick={() => onAdd(null, span)} className={`${phone ? "max-md:hidden " : ""}flex w-full items-center justify-center gap-1.5 rounded-2xl border border-dashed border-line-strong py-3 text-[13.5px] font-semibold text-muted hover:border-accent hover:text-accent`}>
           <Plus className="h-4 w-4" />
           Add text
         </button>
       )}
 
-      {full && live && seg.src && (
+      {full && live && seg.src && !lock && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/80 p-6" onClick={() => setFull(false)}>
-          <div className="fade-in relative aspect-[9/16] h-[min(86vh,900px)] overflow-hidden rounded-2xl bg-black shadow-[0_24px_64px_rgba(0,0,0,0.35)] [container-type:size]" onClick={(e) => e.stopPropagation()}>
+          <div className={`fade-in relative aspect-[9/16] h-[min(86vh,900px)] overflow-hidden rounded-2xl bg-black shadow-[0_24px_64px_rgba(0,0,0,0.35)] [container-type:size]${lock ? " [&_*]:pointer-events-none" : ""}`} onClick={(e) => e.stopPropagation()}>
             <WarmthFilter adjust={fullShown} />
             {seg.place ? (
               <div className="absolute overflow-hidden" style={{ left: `${boxOf(seg.place).x}%`, top: `${boxOf(seg.place).y}%`, width: `${boxOf(seg.place).w}%`, height: `${boxOf(seg.place).h}%` }}>

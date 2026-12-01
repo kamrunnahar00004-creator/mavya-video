@@ -292,8 +292,8 @@ finish('scheduled-posts-checks', EXPECTED, () => checks, async () => {
   ok(!/graph\.facebook\.com|rupload|META_PAGE_TOKEN|media_publish/.test(serverSrc), 'no auto-posting left (founder: "not useful")');
   ok(!fs.existsSync('src/lib/posts-access.ts') && !fs.existsSync('src/lib/posts-nav.ts'), 'the owner-only gate is gone');
   const nav = load('src/components/nav-links.tsx', { '@/components/pending-link': {}, 'next/navigation': {}, 'lucide-react': {}, 'react/jsx-runtime': { jsx() {}, jsxs() {}, Fragment: {} } });
-  eq(nav.NAV.map((i) => i.href), ['/studio', '/posts', '/settings'], 'every account: Videos, Content calendar, Settings (Guides removed 2026-11-26: the founder gives demos to buyers instead)');
-  eq(nav.NAV[1].label, 'Content calendar', 'named Content calendar');
+  eq(nav.NAV.map((i) => i.href), ['/studio', '/files', '/posts', '/settings'], 'every account: Videos, My files (own page 2026-12-01), Content calendar, Settings (Guides removed 2026-11-26: the founder gives demos to buyers instead)');
+  eq(nav.NAV.find((i) => i.href === '/posts').label, 'Content calendar', 'named Content calendar');
   ok(!fs.existsSync('src/app/(app)/guides') && !fs.existsSync('public/guides'), 'no Guides page or assets left');
   ok(fs.existsSync('src/app/(app)/library/page.tsx'), 'the library page stays, so old links still work');
   const setupSrc = fs.readFileSync('src/components/scheduled-posts-view.tsx', 'utf8');

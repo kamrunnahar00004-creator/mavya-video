@@ -42,6 +42,8 @@ import { ProductStep, newHookLines, readProduct, writeScript } from "@/component
 import { RunPreview, claimPlayback } from "@/components/run-preview";
 import { LowHooksBar, OutOfHooksDialog } from "@/components/out-of-hooks";
 import type { HookAccount } from "@/lib/out-of-hooks";
+import { PhoneHookReady, PhoneLaterSteps } from "@/components/phone-next";
+import { usePhoneWidth } from "@/lib/use-phone";
 
 const ClipEditor = dynamic(() => import("@/components/editor-tools").then(m => m.ClipEditor));
 const SoundStep = dynamic(() => import("@/components/editor-tools").then(m => m.SoundStep));
@@ -77,6 +79,7 @@ const FRAMES: { id: Frame; label: string }[] = [
 export function RunView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const phoneWidth = usePhoneWidth();
   const [run, setRun] = useState<Run | null>(null);
   const [refCursor, setRefCursor] = useState<string | null>(null);
   const [refs, setRefs] = useState<Reference[] | null>(null);
@@ -722,7 +725,12 @@ export function RunView() {
   const ch = hook.face?.kind === "character" ? characterById(hook.face.id) : null;
   const facePhoto = ch ? ch.view : hook.face?.kind === "photo" ? `/api/media/${hook.face.mediaId}` : null;
   // The open step: the user's choice, else the first unfinished one. Finishing a step clears the choice (moves on).
-  const openSteps = picked ?? [current];
+  // Phones: steps 5 and 6 are on the computer, so step 4 (the hook, Save to phone) stays the open one instead
+  // (Codex 2026-12-01: Generate opened step 5, hiding the hook as it was made).
+  const openSteps = (() => {
+    const want = picked ?? [current];
+    return phoneWidth && want.some((n) => n >= 5) ? [...new Set([...want.filter((n) => n < 5), 4])] : want;
+  })();
   const toggleStep = (n: number) => {
     // Opening step 2 by its title moves on: step 1 closes.
     if (n === 2 && holdProduct) { setProductOk(run.id); return setPicked([2]); }
@@ -1139,7 +1147,8 @@ export function RunView() {
         </Link>
         <TitleInput value={run.title === "Untitled run" ? "Untitled video" : run.title} onSave={(title) => save({ title })} />
         <SaveStatus id={run.id} />
-        <button type="button" onPointerEnter={warmFiles} onFocus={warmFiles} onClick={() => { setLayerPick(null); setLibraryTab(undefined); setLibraryOpen(true); }} className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold text-muted hover:bg-raised hover:text-text">
+        {/* Phones: My files is the bottom tab (its Use here could change the demo or sound, which is computer work). */}
+        <button type="button" onPointerEnter={warmFiles} onFocus={warmFiles} onClick={() => { setLayerPick(null); setLibraryTab(undefined); setLibraryOpen(true); }} className="max-md:hidden flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-semibold text-muted hover:bg-raised hover:text-text">
           <FolderOpen className="h-4 w-4" />
           My files
         </button>
@@ -1161,6 +1170,8 @@ export function RunView() {
         >
           {deleteBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
         </button>
+        {/* Phones: export happens on a computer (founder 2026-12-01); the hook saves from step 4. */}
+        <div className="max-md:hidden">
         <ExportButton
           run={run}
           beforeExport={beforeExport}
@@ -1169,18 +1180,20 @@ export function RunView() {
           // Saved on the server already; only the page's copy needs it (My files).
           onDone={(x) => setRun((r) => (r?.id === run.id ? { ...r, exports: [...(r.exports ?? []), x] } : r))}
         />
+        </div>
       </header>
 
       {pickerOpen && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 flex items-center justify-center bg-ink/40 p-6" onClick={() => setPickerOpen(false)}>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 flex items-center justify-center bg-ink/40 p-2 md:p-6" onClick={() => setPickerOpen(false)}>
           <div className="fade-in flex h-full max-h-[880px] w-full max-w-[1180px] flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-[0_24px_64px_rgba(15,23,42,0.25)]" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-6 pt-5">
+            <div className="flex items-center justify-between px-4 pt-4 md:px-6 md:pt-5">
               <h2 className="text-[18px] font-extrabold tracking-tight">Choose a hook</h2>
               <button type="button" onClick={() => setPickerOpen(false)} className="rounded-lg p-1.5 text-soft hover:bg-raised hover:text-text" aria-label="Close">
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-3">
+            {/* Phones: less padding, so the hooks sit two side by side (Codex 2026-12-01). */}
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4 pt-3 md:px-6 md:pb-6">
               <SourcePicker onLoadMore={refCursor ? async () => { const p = await libraryMore(refCursor); setRefs(old => [...new Map([...p.items, ...(old ?? [])].map(r => [r.id,r])).values()]); setRefCursor(p.next); } : undefined} refs={refs} source={null} onRefsChange={setRefs} onPick={pickHook} onClear={() => undefined} />
             </div>
           </div>
@@ -1391,7 +1404,9 @@ export function RunView() {
               )}
             </Block>
 
-            <Block n={5} title="Add your demo" done={stepDone[4]} open={openSteps.includes(5)} summary={stepSummary[4]} onToggle={() => toggleStep(5)}>
+            {/* Before step 5, not last: hidden on desktop, it must not move the list's last divider (Codex 2026-12-01). */}
+            <PhoneLaterSteps />
+            <Block n={5} title="Add your demo" phoneHidden done={stepDone[4]} open={openSteps.includes(5)} summary={stepSummary[4]} onToggle={() => toggleStep(5)}>
               <DemoStep
                 run={run}
                 segs={segs}
@@ -1436,7 +1451,7 @@ export function RunView() {
               />
             </Block>
 
-            <Block n={6} title="Add sound" done={stepDone[5]} open={openSteps.includes(6)} summary={stepSummary[5]} onToggle={() => toggleStep(6)}>
+            <Block n={6} title="Add sound" phoneHidden done={stepDone[5]} open={openSteps.includes(6)} summary={stepSummary[5]} onToggle={() => toggleStep(6)}>
               <SoundStep run={run} source={source} segs={segs} texts={texts} videoLen={videoLen} onPieces={(sounds) => save({ sounds, sound: null })} />
             </Block>
 
@@ -1484,7 +1499,8 @@ export function RunView() {
           </div>
         </div>
 
-        <aside className="flex shrink-0 flex-col items-center justify-center border-l border-line bg-raised p-6 xl:min-h-0 xl:overflow-y-auto">
+        {/* Phones: no full-video preview or Edit video (founder 2026-12-01: editing happens on a computer); the hook shows in step 4. */}
+        <aside className="flex shrink-0 flex-col items-center justify-center border-l border-line bg-raised p-6 max-md:hidden xl:min-h-0 xl:overflow-y-auto">
           <RunPreview run={run} source={source} texts={texts} hookCover={gen.busy && !hook.generated ? <Suspense fallback={<span className="absolute inset-0 bg-ink" />}><GenerateProgress photo={facePhoto} who={ch ? ch.name : "your character"} startedAt={gen.startedAt} estimate={HOOK_ESTIMATE} /></Suspense> : undefined} />
           <button
             type="button"
@@ -1508,6 +1524,8 @@ export function RunView() {
               run={run}
               refs={refs}
               refreshKey={libraryKey}
+              // Phones: only what steps 2 to 4 use (hooks, characters, generated hooks); demo and sound are computer work.
+              phoneTabs={phoneWidth}
               initialTab={libraryTab}
               reuse={Boolean(layerPick)}
               onClose={() => closeLibrary()}
@@ -2158,6 +2176,7 @@ function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, 
       version={hook.generated?.at}
       texts={texts}
       cover={cover}
+      phone={hook.generated && !busy ? <PhoneHookReady runId={run.id} src={hook.generated.src} title={run.title} /> : undefined}
       onParts={onParts}
       onAdjust={onAdjust}
       onPieceAdjust={onPieceAdjust}
@@ -2278,12 +2297,12 @@ function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, 
  * (play, trim + Cut + Undo, text bars, zoom keyframes), Advanced settings, the text rows, and full screen.
  * Times on the player are on-screen seconds from the clip's start; texts are stored on the whole timeline.
  */
-function Block({ n, title, done, pending = false, children, open = true, summary, onToggle }: { n: number; title: string; done: boolean; /** Done from the seller's side, still finishing in the background: the check carries a spinning ring. */ pending?: boolean; children: React.ReactNode; open?: boolean; summary?: string; onToggle?: () => void }) {
+function Block({ n, title, done, pending = false, children, open = true, summary, onToggle, phoneHidden = false }: { n: number; title: string; done: boolean; /** Done from the seller's side, still finishing in the background: the check carries a spinning ring. */ pending?: boolean; children: React.ReactNode; open?: boolean; summary?: string; onToggle?: () => void; /** Not on phones (founder 2026-12-01: the demo and sound happen on a computer). */ phoneHidden?: boolean }) {
   // Once opened, a step stays mounted and is only hidden: reopening is instant, its videos and state survive.
   const [seen, setSeen] = useState(open);
   if (open && !seen) setSeen(true);
   return (
-    <section className={open ? "space-y-4 py-6" : "py-4"}>
+    <section className={`${open ? "space-y-4 py-6" : "py-4"}${phoneHidden ? " max-md:hidden" : ""}`}>
       <button type="button" onClick={onToggle} aria-expanded={open} aria-busy={pending || undefined} className="flex w-full items-center gap-3 text-left">
         <span className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold ${done ? "bg-accent text-white" : open ? "bg-accent-tint text-accent" : "bg-raised text-soft"}`}>
           {done ? <Check className="h-4 w-4" strokeWidth={3} /> : n}
