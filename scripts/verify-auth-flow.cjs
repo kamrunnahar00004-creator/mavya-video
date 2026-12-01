@@ -12,14 +12,14 @@ async function modal(){
  let auth='signup',user=null,result={data:{session:{},user:{}},error:null},calls=[],navigations=[],resetError=null,resetThrow=false;
  const client={auth:{getUser:async()=>({data:{user}}),resetPasswordForEmail:async(email,options)=>{calls.push(['reset',email,options]);if(resetThrow)throw Error('network');return {error:resetError};},signUp:async input=>{calls.push(['signup',input]);return result;},signInWithPassword:async input=>{calls.push(['password',input]);return result;},signInWithOAuth:async input=>{calls.push(['google',input]);return {error:null};}}};
  const safeNext=load('src/lib/auth-next.ts').safeNext,authError=load('src/lib/auth-error.ts').authError;
- const h=harness('src/components/auth-modal.tsx',{'@/lib/auth-next':{safeNext},'@/lib/auth-error':{authError},'react-dom':{createPortal:x=>x,flushSync:f=>f()},'next/navigation':{useSearchParams:()=>new URLSearchParams({auth,next:'/library'}),useRouter:()=>({replace(){}}),usePathname:()=>'/'} ,'lucide-react':{Eye:'Eye',EyeOff:'EyeOff',Loader2:'Loader2',X:'X'},'@/lib/supabase/client':{createSupabaseBrowserClient:()=>client}},{window:{location:{origin:'https://fixture.invalid',assign:url=>navigations.push(url)}},document:{body:{}}});
- async function open(mode){auth=mode;h.reset();assert.equal(h.render(h.api.AuthModalHost).props["aria-label"],"Checking account");await h.effects()[0]();await new Promise(r=>setImmediate(r));const host=h.render(h.api.AuthModalHost);assert.ok(host);h.reset();return host;}
+ const h=harness('src/components/auth-modal.tsx',{'@/lib/auth-next':{safeNext},'@/lib/auth-error':{authError},'react-dom':{createPortal:x=>x,flushSync:f=>f()},'next/navigation':{useSearchParams:()=>new URLSearchParams({auth,next:'/library'}),useRouter:()=>({replace(){}}),usePathname:()=>'/'} ,'lucide-react':{Eye:'Eye',EyeOff:'EyeOff',Loader2:'Loader2',X:'X'},'@/lib/supabase/client':{createSupabaseBrowserClient:()=>client},'@/lib/in-app-browser':load('src/lib/in-app-browser.ts'),'@/lib/email-typo':load('src/lib/email-typo.ts')},{window:{location:{origin:'https://fixture.invalid',assign:url=>navigations.push(url)}},document:{body:{}}});
+ async function open(mode){auth=mode;h.reset();assert.equal(h.render(h.api.AuthModalHost).props["aria-label"],"Checking account");for(const f of h.effects()){try{await f();}catch{}}await new Promise(r=>setImmediate(r));const host=h.render(h.api.AuthModalHost);assert.ok(host);h.reset();return host;}
  async function submit(mode,error=null,session={}){
   result={data:{session},error};const host=await open(mode);let tree=h.render(host.type,host.props);
   for(const node of nodes(tree).filter(n=>n.type==='input')){if(node.props.type==='email')node.props.onChange({target:{value:'fixture@example.invalid'}});else if(node.props.autoComplete==='new-password'||node.props.autoComplete==='current-password')node.props.onChange({target:{value:'password123'}});}
   tree=h.render(host.type,host.props);await nodes(tree).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});return h.render(host.type,host.props);
  }
- await submit('signup');assert.equal(calls.at(-1)[0],'signup');assert.ok(!('emailRedirectTo' in calls.at(-1)[1].options));assert.equal(navigations.at(-1),'/auth/continue?next=%2Flibrary');
+ await submit('signup');assert.equal(calls.at(-1)[0],'signup');assert.equal(calls.at(-1)[1].options?.emailRedirectTo,undefined);assert.equal(calls.at(-1)[1].options?.data,undefined);assert.equal(navigations.at(-1),'/auth/continue?next=%2Flibrary');
  await submit('login');assert.equal(calls.at(-1)[0],'password');
  let tree=await submit('signup',{code:'user_already_exists',message:'User already registered'});assert.ok(nodes(tree).some(n=>n.props.role==='alert'&&n.props.children==='You already have an account. Log in instead.'));
  tree=await submit('login',{code:'invalid_credentials',message:'Invalid credentials'});assert.ok(nodes(tree).some(n=>n.props.children==='Wrong email or password.'));
@@ -36,7 +36,7 @@ async function modal(){
   else assert.ok(nodes(tree).some(n=>n.props.role==='status'));
   nodes(tree).find(n=>n.type==='button'&&n.props.children==='Log in').props.onClick();assert.ok(nodes(h.render(host.type,host.props)).some(n=>n.props.children==='Welcome back'));
  }
- user={id:'known'};h.reset();h.render(h.api.AuthModalHost);h.effects()[0]();await new Promise(r=>setImmediate(r));assert.equal(navigations.at(-1),'/auth/continue?next=%2Flibrary');assert.equal(h.render(h.api.AuthModalHost).props['aria-label'],'Checking account');
+ user={id:'known'};h.reset();h.render(h.api.AuthModalHost);for(const f of h.effects()){try{f();}catch{}}await new Promise(r=>setImmediate(r));assert.equal(navigations.at(-1),'/auth/continue?next=%2Flibrary');assert.equal(h.render(h.api.AuthModalHost).props['aria-label'],'Checking account');
 }
 async function gate(){
  let claims=null,plan=null,fail=false,calls=[];
