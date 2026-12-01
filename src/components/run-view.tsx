@@ -43,6 +43,7 @@ import { RunPreview, claimPlayback } from "@/components/run-preview";
 import { LowHooksBar, OutOfHooksDialog } from "@/components/out-of-hooks";
 import type { HookAccount } from "@/lib/out-of-hooks";
 import { PhoneHookReady, PhoneLaterSteps } from "@/components/phone-next";
+import { PhoneWizard } from "@/components/phone-wizard";
 import { usePhoneWidth } from "@/lib/use-phone";
 
 const ClipEditor = dynamic(() => import("@/components/editor-tools").then(m => m.ClipEditor));
@@ -75,6 +76,14 @@ const FRAMES: { id: Frame; label: string }[] = [
   { id: "none", label: "Full screen" },
   { id: "overlay", label: "Creator corner" },
 ];
+
+/** Phones: the app step was passed (Next or Skip) for this video, kept on this device. */
+function appStepPassed(id: string): boolean {
+  try { return localStorage.getItem(`mavya-app-step:${id}`) === "1"; } catch { return false; }
+}
+function passAppStep(id: string) {
+  try { localStorage.setItem(`mavya-app-step:${id}`, "1"); } catch {}
+}
 
 export function RunView() {
   const { id } = useParams<{ id: string }>();
@@ -1138,8 +1147,130 @@ export function RunView() {
   /** Applies a change to the hook text item (if the user kept it). */
   const withHookText = (p: Partial<TextLayer>) => texts.map((x) => (x.id === "hook" ? { ...x, ...p } : x));
 
+  // Shared by the computer's steps and the phone's screens (founder 2026-12-01: same logic, one screen per step on a phone).
+  const productStep = (
+              <ProductStep
+                key={job?.error ? `failed:${job.url}` : "product"}
+                product={run.product ?? null}
+                reading={productReading}
+                host={host}
+                error={job?.error ?? null}
+                failedUrl={job?.error ? job.url : undefined}
+                onAnalyze={analyzeProduct}
+                notes={run.productNotes ?? ""}
+                files={run.productScreens ?? []}
+                writing={planningHere}
+                onAddFiles={async (files) => {
+                  const ups = await Promise.all(files.map((f) => uploadFile(f, false)));
+                  const cur = runRef.current ?? run;
+                  save({ productScreens: [...(cur.productScreens ?? []), ...ups.map((u) => u.mediaId)].slice(0, 5) });
+                }}
+                onRemoveFile={(mediaId) => save({ productScreens: ((runRef.current ?? run).productScreens ?? []).filter((x) => x !== mediaId) })}
+                onSend={(notes) => {
+                  if (notes !== (run.productNotes ?? "")) save({ productNotes: notes });
+                  // Send is the explicit click: with a clip picked, the script is rewritten with the new context.
+                  if (run.sourceRefId || (hook.source === "describe" && hook.describeReady)) requestScript();
+                  // Sent = done with this step: it closes and the next unfinished one opens (remembered on phones too).
+                  passAppStep(run.id);
+                  setProductOk(run.id);
+                  setPicked(undefined);
+                }}
+                onSave={(notes) => {
+                  if (notes !== ((runRef.current ?? run).productNotes ?? "")) save({ productNotes: notes });
+                }}
+              />
+  );
+  const uploadPanel = (
+                    <div className="space-y-3 border-t border-line p-4">
+                      {staged ? (
+                        <div className="flex items-center gap-3 rounded-xl border border-line p-2.5">
+                          <MediaVideo src={`/api/media/${staged.mediaId}#t=0.5`} muted preload="metadata" className="h-[72px] w-[42px] rounded-md bg-ink object-cover" />
+                          <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{staged.title}</span>
+                          <button type="button" onClick={() => setStaged(null)} className="rounded-lg px-3 py-1.5 text-[13px] font-bold text-accent hover:bg-accent-tint">
+                            Replace
+                          </button>
+                        </div>
+                      ) : (
+                        <UploadDrop onAdded={setStaged} />
+                      )}
+                      <NoteField
+                        label="Additional context (optional)"
+                        placeholder="What to keep or change, e.g. keep the shocked face, make it about my budgeting app"
+                        value={hook.note ?? ""}
+                        onSave={(note) => save({ hook: { ...hook, note } })}
+                      />
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          disabled={!staged || reading}
+                          onClick={async () => {
+                            if (!staged) return;
+                            setReading(true);
+                            await takeUpload(staged);
+                            setReading(false);
+                            setStaged(null);
+                          }}
+                          className="btn-primary px-4 py-2.5 text-[14px] disabled:opacity-50"
+                        >
+                          {reading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Use this hook"}
+                        </button>
+                      </div>
+                    </div>
+  );
+  const describePanel = (
+                    <div className="border-t border-line p-4">
+                      <NoteField
+                        label="Describe your hook"
+                        placeholder="e.g. I spit out my coffee looking at my laptop, then point at the screen"
+                        value={hook.describe ?? ""}
+                        rows={3}
+                        onSave={(describe) => save({ hook: { ...hook, describe } })}
+                        chips={["Spit-take at the laptop, then point at the screen", "Jaw drop, cover mouth, look back at the laptop", "Slow turn to camera with a smug smile"]}
+                        submitLabel="Use this hook"
+                        onSubmit={(describe) => {
+                          save({ hook: { ...hook, source: "describe", describe, describeReady: true } });
+                          requestScript();
+                        }}
+                      />
+                    </div>
+  );
+
   return (
     <div className="card flex h-full flex-col overflow-hidden">
+      {/* Phones (founder 2026-12-01): one full screen per step, like an app; the same pieces as the computer's steps. */}
+      {phoneWidth ? (
+        <PhoneWizard
+          runId={run.id}
+          title={run.title === "Untitled run" || run.title === "Untitled video" ? "" : run.title}
+          done={stepDone}
+          // Passed only by Next or Skip (a finished Analyze stays to show the result; Codex 2026-12-01), and remembered
+          // on this device, so a reopened video does not ask again.
+          productPassed={productOk === run.id || appStepPassed(run.id)}
+          onProductDone={() => { passAppStep(run.id); setProductOk(run.id); setPicked(undefined); }}
+          productStep={productStep}
+          hookTab={hook.source === "upload" || hook.source === "describe" ? hook.source : "library"}
+          onHookTab={(t) => save({ hook: { ...hook, source: t === "library" ? undefined : t } })}
+          hookLibrary={refs.length ? <SourcePicker onLoadMore={refCursor ? async () => { const p = await libraryMore(refCursor); setRefs(old => [...new Map([...p.items, ...(old ?? [])].map(r => [r.id,r])).values()]); setRefCursor(p.next); } : undefined} refs={refs} source={null} onRefsChange={setRefs} onPick={pickHook} onClear={() => undefined} /> : <p className="py-8 text-center text-[14px] text-muted">No viral hooks to show right now. Use Upload or Describe.</p>}
+          uploadPanel={uploadPanel}
+          describePanel={describePanel}
+          picked={source ? { thumb: source.analysis?.segments[0]?.thumb ?? source.thumbUrl ?? null, text: source.title } : hook.source === "describe" && hook.describeReady && hook.describe?.trim() ? { thumb: null, text: hook.describe } : null}
+          // Change clears the description too, so an old one never comes back on Describe (Codex 2026-12-01).
+          onClearHook={() => save({ sourceRefId: null, hook: { ...hook, source: undefined, describeReady: false } })}
+          character={<CharacterStep inline face={hook.face ?? null} mode={hook.faceMode} onMode={(faceMode) => save({ hook: { ...hook, faceMode } })} onFace={(face) => save({ hook: { ...hook, face } })} />}
+          ready={stepDone[1] && Boolean(hook.face)}
+          gen={{ busy: gen.busy, error: gen.error, startedAt: gen.startedAt }}
+          onGenerate={() => startGenerate()}
+          facePhoto={facePhoto}
+          who={ch ? ch.name : "your character"}
+          estimate={HOOK_ESTIMATE}
+          // Removed from the timeline only (a demo-only video): the hook itself still exists, so it is still ready here.
+          generated={hook.generated}
+          // Not for a hook deleted from the timeline: making it again would put it back (Codex 2026-12-01).
+          canRedo={stepDone[1] && Boolean(hook.face) && !hook.removed}
+          onRedo={() => startGenerate()}
+        />
+      ) : (
+      <>
       <header className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
         <Link href="/studio" className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold text-muted hover:bg-raised hover:text-text">
           <ArrowLeft className="h-4 w-4" />
@@ -1204,35 +1335,7 @@ export function RunView() {
         <div className="shrink-0 xl:min-h-0 xl:overflow-y-auto">
           <div className="mx-auto max-w-[760px] divide-y divide-line px-8">
             <Block n={1} title="Your product" done={stepDone[0]} pending={stepPending[0]} open={openSteps.includes(1)} summary={stepSummary[0]} onToggle={() => toggleStep(1)}>
-              <ProductStep
-                key={job?.error ? `failed:${job.url}` : "product"}
-                product={run.product ?? null}
-                reading={productReading}
-                host={host}
-                error={job?.error ?? null}
-                failedUrl={job?.error ? job.url : undefined}
-                onAnalyze={analyzeProduct}
-                notes={run.productNotes ?? ""}
-                files={run.productScreens ?? []}
-                writing={planningHere}
-                onAddFiles={async (files) => {
-                  const ups = await Promise.all(files.map((f) => uploadFile(f, false)));
-                  const cur = runRef.current ?? run;
-                  save({ productScreens: [...(cur.productScreens ?? []), ...ups.map((u) => u.mediaId)].slice(0, 5) });
-                }}
-                onRemoveFile={(mediaId) => save({ productScreens: ((runRef.current ?? run).productScreens ?? []).filter((x) => x !== mediaId) })}
-                onSend={(notes) => {
-                  if (notes !== (run.productNotes ?? "")) save({ productNotes: notes });
-                  // Send is the explicit click: with a clip picked, the script is rewritten with the new context.
-                  if (run.sourceRefId || (hook.source === "describe" && hook.describeReady)) requestScript();
-                  // Sent = done with this step: it closes and the next unfinished one opens.
-                  setProductOk(run.id);
-                  setPicked(undefined);
-                }}
-                onSave={(notes) => {
-                  if (notes !== ((runRef.current ?? run).productNotes ?? "")) save({ productNotes: notes });
-                }}
-              />
+              {productStep}
             </Block>
 
             <Block n={2} title="Steal a hook that already works" done={stepDone[1]} open={openSteps.includes(2)} summary={stepSummary[1]} onToggle={() => toggleStep(2)}>
@@ -1279,60 +1382,8 @@ export function RunView() {
                       </button>
                     ))}
                   </div>
-                  {hook.source === "upload" && (
-                    <div className="space-y-3 border-t border-line p-4">
-                      {staged ? (
-                        <div className="flex items-center gap-3 rounded-xl border border-line p-2.5">
-                          <MediaVideo src={`/api/media/${staged.mediaId}#t=0.5`} muted preload="metadata" className="h-[72px] w-[42px] rounded-md bg-ink object-cover" />
-                          <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{staged.title}</span>
-                          <button type="button" onClick={() => setStaged(null)} className="rounded-lg px-3 py-1.5 text-[13px] font-bold text-accent hover:bg-accent-tint">
-                            Replace
-                          </button>
-                        </div>
-                      ) : (
-                        <UploadDrop onAdded={setStaged} />
-                      )}
-                      <NoteField
-                        label="Additional context (optional)"
-                        placeholder="What to keep or change, e.g. keep the shocked face, make it about my budgeting app"
-                        value={hook.note ?? ""}
-                        onSave={(note) => save({ hook: { ...hook, note } })}
-                      />
-                      <div className="flex justify-end">
-                        <button
-                          type="button"
-                          disabled={!staged || reading}
-                          onClick={async () => {
-                            if (!staged) return;
-                            setReading(true);
-                            await takeUpload(staged);
-                            setReading(false);
-                            setStaged(null);
-                          }}
-                          className="btn-primary px-4 py-2.5 text-[14px] disabled:opacity-50"
-                        >
-                          {reading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Use this hook"}
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                  {hook.source === "describe" && (
-                    <div className="border-t border-line p-4">
-                      <NoteField
-                        label="Describe your hook"
-                        placeholder="e.g. I spit out my coffee looking at my laptop, then point at the screen"
-                        value={hook.describe ?? ""}
-                        rows={3}
-                        onSave={(describe) => save({ hook: { ...hook, describe } })}
-                        chips={["Spit-take at the laptop, then point at the screen", "Jaw drop, cover mouth, look back at the laptop", "Slow turn to camera with a smug smile"]}
-                        submitLabel="Use this hook"
-                        onSubmit={(describe) => {
-                          save({ hook: { ...hook, source: "describe", describe, describeReady: true } });
-                          requestScript();
-                        }}
-                      />
-                    </div>
-                  )}
+                  {hook.source === "upload" && uploadPanel}
+                  {hook.source === "describe" && describePanel}
                 </div>
               )}
               {source?.analysis && <HookTiming duration={source.analysis.duration} start={hook.start ?? 0} end={hook.end ?? 3} onChange={(start, end) => save({ hook: { ...hook, start, end } })} />}
@@ -1350,10 +1401,6 @@ export function RunView() {
               />
             </Block>
 
-            {gen.outOfHooks && (
-              <OutOfHooksDialog mode="out" onClose={gen.closeOutOfHooks} onDone={() => { const note = gen.outOfHooks?.note; gen.closeOutOfHooks(); setHooksSeen((k) => k + 1); startGenerate(note); }} />
-            )}
-            {lowOpen && <OutOfHooksDialog mode="low" initial={lowOpen} onClose={() => setLowOpen(null)} onDone={() => { setLowOpen(null); setHooksSeen((k) => k + 1); }} />}
             <Block n={4} title="Generate your hook" done={stepDone[3]} pending={stepPending[3]} open={openSteps.includes(4)} summary={stepSummary[3]} onToggle={() => toggleStep(4)}>
               {hook.removed ? (
                 <div className="space-y-3 text-[13px]">
@@ -1515,6 +1562,12 @@ export function RunView() {
           </button>
         </aside>
       </div>
+      </>
+      )}
+      {gen.outOfHooks && (
+        <OutOfHooksDialog mode="out" onClose={gen.closeOutOfHooks} onDone={() => { const note = gen.outOfHooks?.note; gen.closeOutOfHooks(); setHooksSeen((k) => k + 1); startGenerate(note); }} />
+      )}
+      {lowOpen && <OutOfHooksDialog mode="low" initial={lowOpen} onClose={() => setLowOpen(null)} onDone={() => { setLowOpen(null); setHooksSeen((k) => k + 1); }} />}
 
       {libraryOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-[45] bg-black/20" onClick={() => closeLibrary()}>
@@ -1665,7 +1718,7 @@ function TitleInput({ value, onSave }: { value: string; onSave: (v: string) => v
 }
 
 /** Step 2, same pattern as step 1: browse the cast (overlay), or upload a photo / describe a character (inline). */
-function CharacterStep({ face, mode, onMode, onFace }: { face: Hook["face"] | null; mode?: "upload" | "describe"; onMode: (m: "upload" | "describe" | undefined) => void; onFace: (f: Hook["face"]) => void }) {
+function CharacterStep({ face, mode, onMode, onFace, inline = false }: { face: Hook["face"] | null; mode?: "upload" | "describe"; onMode: (m: "upload" | "describe" | undefined) => void; onFace: (f: Hook["face"]) => void; /** The phone's character screen (founder 2026-12-01): three tabs like the hook screen, the characters right there. */ inline?: boolean }) {
   const [browsing, setBrowsing] = useState(false);
   const [staged, setStaged] = useState<string | null>(null); // uploaded photo, waiting for "Use this character"
   const [busy, setBusy] = useState(false);
@@ -1693,6 +1746,56 @@ function CharacterStep({ face, mode, onMode, onFace }: { face: Hook["face"] | nu
     setStaged(null);
     setChanging(false);
   };
+
+  // Phone: Characters | Upload a photo | Describe, the same three as the computer's buttons; the pick shows as a tick.
+  if (inline) {
+    const tab = mode ?? "characters";
+    return (
+      <div className="space-y-3">
+        <div role="group" aria-label="Who is in the video" className="grid grid-cols-3 gap-0.5 border border-line bg-panel p-[3px]">
+          {([["characters", "Characters"], ["upload", "Upload a photo"], ["describe", "Describe"]] as const).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => onMode(id === "characters" ? undefined : id)}
+              className={`py-2 text-[13px] font-bold ${tab === id ? "bg-ink text-white" : "text-muted"}`}>{label}</button>
+          ))}
+        </div>
+        {tab === "characters" && <CharacterBrowser inline current={face} onPick={(id) => pick({ kind: "character", id })} onPickFace={pick} onClose={() => undefined} />}
+        {tab === "upload" && (
+          <div className="space-y-3">
+            {face?.kind === "photo" && !staged && <p className="text-[13px] text-muted">Your photo is in use. Pick another to change it.</p>}
+            {staged ? (
+              <div className="flex items-center gap-3 border border-line p-2.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={`/api/media/${staged}`} alt="" className="h-[72px] w-[54px] object-cover" />
+                <span className="flex-1 text-[14px] font-semibold">Your photo</span>
+                <button type="button" onClick={() => setStaged(null)} className="px-3 py-1.5 text-[13px] font-bold text-accent">Replace</button>
+              </div>
+            ) : (
+              <label className="flex h-40 cursor-pointer flex-col items-center justify-center gap-2 border-2 border-dashed border-line-strong">
+                <span className="flex h-11 w-11 items-center justify-center bg-accent-tint text-accent">{busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}</span>
+                <span className="text-[15px] font-bold">{busy ? "Uploading" : "Pick a photo of your face"}</span>
+                <span className="text-[12.5px] text-soft">A clear photo, JPG or PNG</span>
+                <input type="file" accept="image/jpeg,image/png" className="sr-only" onChange={(e) => void upload(e.target.files?.[0])} />
+              </label>
+            )}
+            {error && <p className="text-[13px] text-red-500">{error}</p>}
+            <button type="button" disabled={!staged} onClick={() => staged && pick({ kind: "photo", mediaId: staged })} className="btn-primary w-full py-2.5 text-[14px] disabled:opacity-50">Use this photo</button>
+          </div>
+        )}
+        {tab === "describe" && (
+          <NoteField
+            label="Describe your character"
+            placeholder="e.g. a woman in her late 20s with curly red hair, a green sweater, in a cozy home office"
+            value={face?.kind === "described" ? face.text : ""}
+            rows={3}
+            onSave={() => undefined}
+            chips={["A woman in her 20s with long dark hair and a hoodie", "A guy in his 30s with a beard and glasses", "A student in a dorm room with headphones"]}
+            submitLabel="Use this character"
+            onSubmit={(text) => pick({ kind: "described", text })}
+          />
+        )}
+      </div>
+    );
+  }
 
   // Chosen: compact row with Change.
   if (face && !changing) {
@@ -1831,7 +1934,7 @@ function loadRecentFaces(fresh = false): Promise<Recent[]> {
  * Overlay with the whole cast; click a face for the large view, then "Use <name>". Above it, "Recently used": the
  * characters, photos and described characters from the seller's videos (newest first), one click to use again.
  */
-function CharacterBrowser({ current, onPick, onPickFace, onClose }: { current: Hook["face"] | null; onPick: (id: string) => void; onPickFace: (f: Face) => void; onClose: () => void }) {
+function CharacterBrowser({ current, onPick, onPickFace, onClose, inline = false }: { current: Hook["face"] | null; onPick: (id: string) => void; onPickFace: (f: Face) => void; onClose: () => void; /** On the phone's character screen: the grid itself, no popup; a tap picks. */ inline?: boolean }) {
   const [viewing, setViewing] = useState<number | null>(null);
   const shown = viewing === null ? null : CHARACTERS[viewing];
   // A described character has no photo: the hook generated with it stands in for one. From memory at once
@@ -1847,6 +1950,7 @@ function CharacterBrowser({ current, onPick, onPickFace, onClose }: { current: H
     : loaded;
 
   useEffect(() => {
+    if (inline) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (viewing === null) onClose();
@@ -1858,22 +1962,15 @@ function CharacterBrowser({ current, onPick, onPickFace, onClose }: { current: H
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [viewing, onClose]);
+  }, [viewing, onClose, inline]);
 
-  return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 flex items-center justify-center bg-ink/40 p-6" onClick={onClose}>
-      <div className="fade-in flex h-full max-h-[880px] w-full max-w-[1180px] flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-[0_24px_64px_rgba(15,23,42,0.25)]" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-6 pt-5">
-          <h2 className="text-[18px] font-extrabold tracking-tight">Choose your character</h2>
-          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-soft hover:bg-raised hover:text-text" aria-label="Close">
-            <X className="h-5 w-5" />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-4">
+  const grid = (
+    <>
+
           {recent.length > 0 && (
             <>
               <h3 className="mb-3 text-[14px] font-bold">Recently used</h3>
-              <div className="mb-6 grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-3">
+              <div className={`mb-6 grid gap-3 ${inline ? "grid-cols-3 gap-2.5" : "grid-cols-[repeat(auto-fill,minmax(128px,1fr))]"}`}>
                 {recent.map(({ face: f, still }) => {
                   const on = current ? faceKeyOf(current) === faceKeyOf(f) : false;
                   const c = f.kind === "character" ? characterById(f.id) : null;
@@ -1907,14 +2004,14 @@ function CharacterBrowser({ current, onPick, onPickFace, onClose }: { current: H
               <h3 className="mb-3 text-[14px] font-bold">Browse characters</h3>
             </>
           )}
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(128px,1fr))] gap-3">
+          <div className={`grid gap-3 ${inline ? "grid-cols-3 gap-2.5" : "grid-cols-[repeat(auto-fill,minmax(128px,1fr))]"}`}>
             {CHARACTERS.map((c, i) => {
               const on = current?.kind === "character" && current.id === c.id;
               return (
                 <button
                   key={c.id}
                   type="button"
-                  onClick={() => setViewing(i)}
+                  onClick={() => (inline ? onPick(c.id) : setViewing(i))}
                   onPointerEnter={() => { new Image().src = c.view; }}
                   className={`group relative aspect-[3/4] overflow-hidden rounded-xl border-2 transition-[border-color,box-shadow] ${on ? "border-accent" : "border-transparent hover:border-line-strong"}`}
                 >
@@ -1930,6 +2027,21 @@ function CharacterBrowser({ current, onPick, onPickFace, onClose }: { current: H
               );
             })}
           </div>
+    </>
+  );
+  if (inline) return <div>{grid}</div>;
+
+  return (
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 flex items-center justify-center bg-ink/40 p-6" onClick={onClose}>
+      <div className="fade-in flex h-full max-h-[880px] w-full max-w-[1180px] flex-col overflow-hidden rounded-2xl border border-line bg-panel shadow-[0_24px_64px_rgba(15,23,42,0.25)]" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-6 pt-5">
+          <h2 className="text-[18px] font-extrabold tracking-tight">Choose your character</h2>
+          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-soft hover:bg-raised hover:text-text" aria-label="Close">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-4">
+          {grid}
         </div>
       </div>
 

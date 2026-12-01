@@ -61,7 +61,8 @@ export function MobileBar() {
   }, [open]);
   return (
     <>
-      <header className="card flex shrink-0 items-center justify-between px-3 py-2 md:hidden">
+      {/* Inside a video the phone's steps take the whole screen, with their own Back (founder 2026-12-01). */}
+      <header className={`card flex shrink-0 items-center justify-between px-3 py-2 md:hidden ${/^\/studio\/[^/]+/.test(pathname ?? "") ? "hidden" : ""}`}>
         <Link href="/studio" className="flex items-center gap-2">
           <MavyaMark />
           <span className="text-[17px] font-bold tracking-tight">Mavya</span>

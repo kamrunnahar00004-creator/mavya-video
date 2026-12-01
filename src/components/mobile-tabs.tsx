@@ -16,6 +16,8 @@ const TABS = [
 
 export function MobileTabs() {
   const pathname = usePathname();
+  // Inside a video: the phone's steps take the whole screen, with their own Back (founder 2026-12-01).
+  if (/^\/studio\/[^/]+/.test(pathname ?? "")) return null;
   return (
     <nav aria-label="Main" className="card grid shrink-0 grid-cols-3 pb-[env(safe-area-inset-bottom)] md:hidden">
       {TABS.map(({ href, label, icon: Icon }) => {

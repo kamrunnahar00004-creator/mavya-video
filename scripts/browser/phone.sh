@@ -33,6 +33,10 @@ cat > "$WORK/.data/db.json" <<JSON
  "demo":{"clip":null,"frame":"none","mode":"clips","clips":[]},"texts":[],"project":null},
 {"id":"aaaaaaaa-2222-4222-8222-222222222222","title":"Untitled video","createdAt":"2026-11-28T10:00:00Z","updatedAt":"2026-11-28T10:00:00Z","sourceRefId":null,
  "hook":{"mode":"upload","text":"","clip":null,"avatarIndex":null,"variationIndex":null},
+ "demo":{"clip":null,"frame":"none","mode":"clips","clips":[]},"texts":[],"project":null},
+{"id":"aaaaaaaa-3333-4333-8333-333333333333","title":"Habit app hook","createdAt":"2026-11-29T10:00:00Z","updatedAt":"2026-11-29T10:00:00Z","sourceRefId":"ref-ig-1",
+ "product":{"url":"https://budget.example","brief":$BRIEF,"at":"$NOW"},
+ "hook":{"mode":"upload","text":"","clip":null,"avatarIndex":null,"variationIndex":null,"source":"library"},
  "demo":{"clip":null,"frame":"none","mode":"clips","clips":[]},"texts":[],"project":null}]}
 JSON
 NODE_DIR="$(dirname "$(command -v node)")"

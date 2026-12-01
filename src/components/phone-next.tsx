@@ -42,13 +42,16 @@ async function post(runId: string): Promise<Mail> {
 /** Videos whose email was tried on this visit: never sent again by itself (the button still can). */
 const tried = new Set<string>();
 
-export function PhoneHookReady({ runId, src, title }: { runId: string; src: string; title: string }) {
+/**
+ * The finish-on-your-computer link and Save to phone for one video (used under the hook and by the phone's steps):
+ * the link is emailed by itself once from a phone-sized screen; the video loads ahead so Save opens the share sheet.
+ */
+export function useHandoff(runId: string, src: string, title: string) {
   // The saved file: "?download=" asks the server for an attachment, so a fallback download saves the video instead of
   // opening it in a player (Codex 2026-12-01).
   const named = (title || "Mavya hook").trim();
   const save = fileDownload(src, named) ?? { href: downloadHref(src, named), file: `${named}.mp4` };
   const [mail, setMail] = useState<Mail>(() => (sentFor.has(runId) ? { state: "sent", to: sentFor.get(runId) ?? null } : sending.has(runId) ? { state: "sending", to: null } : { state: "idle", to: null }));
-  const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
   // Read on the device only, so the server and the first paint agree ("Download hook" until known).
   const [share, setShare] = useState(false);
@@ -75,12 +78,21 @@ export function PhoneHookReady({ runId, src, title }: { runId: string; src: stri
     void sendLink(runId).then((m) => { if (alive.current) setMail(m); });
   }, [runId, phoneWidth]);
   const link = typeof window === "undefined" ? "" : `${window.location.origin}/studio/${runId}`;
+  return {
+    mail, share, saved, link,
+    save: () => void saveToPhone(save.href, save.file).then((r) => { if (r === "shared") setSaved(true); }),
+    resend: () => { setMail({ state: "sending", to: null }); void sendLink(runId).then((m) => { if (alive.current) setMail(m); }); },
+  };
+}
 
+export function PhoneHookReady({ runId, src, title }: { runId: string; src: string; title: string }) {
+  const { mail, share, saved, link, save, resend } = useHandoff(runId, src, title);
+  const [copied, setCopied] = useState(false);
   return (
     <div className="space-y-3">
       <button
         type="button"
-        onClick={() => void saveToPhone(save.href, save.file).then((r) => { if (r === "shared") setSaved(true); })}
+        onClick={save}
         className="btn-primary w-full px-4 py-3 text-[15px]"
       >
         {saved ? <Check className="h-[18px] w-[18px]" strokeWidth={2.6} /> : <Download className="h-[18px] w-[18px]" />}
@@ -95,7 +107,7 @@ export function PhoneHookReady({ runId, src, title }: { runId: string; src: stri
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             {(mail.state === "failed" || mail.state === "idle") && (
-              <button type="button" onClick={() => { setMail({ state: "sending", to: null }); void sendLink(runId).then((m) => { if (alive.current) setMail(m); }); }} className="flex items-center gap-1.5 border border-line-strong px-3 py-1.5 text-[13px] font-semibold hover:bg-raised">
+              <button type="button" onClick={resend} className="flex items-center gap-1.5 border border-line-strong px-3 py-1.5 text-[13px] font-semibold hover:bg-raised">
                 <Mail className="h-3.5 w-3.5" />Email me the link
               </button>
             )}

@@ -96,7 +96,8 @@ export function SourcePicker({ refs, source, onRefsChange, onPick, onClear, onLo
   return (
     <div className="space-y-4">
       <div className="flex items-end justify-between gap-4 border-b border-line">
-        <div className="flex gap-6" role="tablist" aria-label="Hook style">
+        {/* Phones: one line, smaller gaps, nothing wraps (founder 2026-12-01). */}
+        <div className="flex gap-4 whitespace-nowrap sm:gap-6" role="tablist" aria-label="Hook style">
           {STYLES.map((o) => (
             <button
               key={o.id}
@@ -104,7 +105,7 @@ export function SourcePicker({ refs, source, onRefsChange, onPick, onClear, onLo
               role="tab"
               aria-selected={style === o.id}
               onClick={() => setStyle(o.id)}
-              className={`-mb-px border-b-2 pb-2.5 text-[14px] font-semibold transition-colors ${style === o.id ? "border-ink text-text" : "border-transparent text-soft hover:text-muted"}`}
+              className={`-mb-px border-b-2 pb-2.5 text-[13.5px] font-semibold transition-colors sm:text-[14px] ${style === o.id ? "border-ink text-text" : "border-transparent text-soft hover:text-muted"}`}
             >
               {o.label}
             </button>
@@ -177,7 +178,7 @@ function SortMenu({ value, onChange }: { value: Sort; onChange: (s: Sort) => voi
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13.5px] font-semibold text-text hover:bg-raised"
+        className="flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-[13.5px] font-semibold text-text hover:bg-raised max-sm:px-1"
         aria-haspopup="listbox"
         aria-expanded={open}
       >
