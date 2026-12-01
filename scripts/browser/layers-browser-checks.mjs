@@ -220,7 +220,8 @@ try {
   r = await until((x) => endOf(x) < 2.5, "the shorter main clip");
   const short = endOf(r);
   const fill = await ev(`(()=>{const row=document.querySelector('.relative.h-12');const p=row.querySelector('[role=button]');return p.getBoundingClientRect().width/row.getBoundingClientRect().width})()`);
-  check(fill > 0.97, `trimmed: the clip fills its bar again, no empty space (${fill.toFixed(2)} of it)`);
+  // Founder 2026-12-01: no empty space; a thin faded strip at the end holds the footage that can come back.
+  check(fill > 0.9 && fill < 0.97 && !!(await ev(`!!document.querySelector('.relative.h-12 [class*="opacity-35"]')`)), `trimmed: the clip fills its bar but for a thin faded strip at the end (${fill.toFixed(2)} of it)`);
   await shot("main-trimmed");
   // No line beside the trimmed bar (its focus outline drew 2px outside it, in the new empty space).
   check(await ev(`(()=>{const e=document.querySelector('.relative.h-12 [role=button]');e.focus({focusVisible:true});const c=getComputedStyle(e);return c.outlineStyle==='none'||parseFloat(c.outlineOffset)<0})()`), "a focused clip bar draws its outline inside itself, not as a line in the empty space");
@@ -231,9 +232,11 @@ try {
   check(await waitFor(`!!document.querySelector('.relative.h-12 [class*="opacity-35"]') && /\\d\\.\\d s/.test(document.querySelector('.relative.h-12')?.textContent||'')`, 2000), "while dragging a tab, the cut-off footage shows faded with the new length");
   await shot("main-trimming");
   await mouse("mouseReleased", te2.x + te2.w / 2 - 4, te2.y + te2.h / 2); await sleep(600);
-  check(await waitFor(`!document.querySelector('.relative.h-12 [class*="opacity-35"]')`, 2000), "letting go hides the faded part");
+  check(await waitFor(`document.querySelectorAll('.relative.h-12 [class*="opacity-35"]').length === 1`, 2000), "letting go leaves only the end strip");
   const te3 = await rect(`document.querySelector('[aria-label="Trim end"]')`);
-  await drag(te3.x + te3.w / 2, te3.y + te3.h / 2, mbar.w * 0.5, 0);
+  // The tab stays under the mouse: dragged to the bar's right edge, all the cut-off footage comes back.
+  const bar12 = await rect(`document.querySelector(".relative.h-12")`);
+  await drag(te3.x + te3.w / 2, te3.y + te3.h / 2, bar12.x + bar12.w + 30 - (te3.x + te3.w / 2), 0);
   r = await until((x) => endOf(x) > short + 0.3, "the main clip dragged back out");
   check(Math.abs(endOf(r) - 3) < 0.05, `its end tab drags back out to the file's end (${endOf(r)})`);
   check(await waitFor(`!!document.querySelector('.relative.h-12 [role=button] [class*="ring-[3px] ring-inset ring-accent"]') && /bg-accent/.test(document.querySelector('[aria-label="Trim start"]')?.className||'') && !document.querySelector('[aria-label^="Video on top"] [class*="ring-[3px] ring-inset ring-accent"]')`, 3000), "a click on the main clip's timeline bar selects it: blue frame, blue trim tabs, the overlay no longer selected");
@@ -276,7 +279,10 @@ try {
   check(await waitFor(`document.body.textContent.includes('Upload several videos from') && [...document.querySelectorAll('button,label')].some(b=>b.textContent.trim()==='Phone') && [...document.querySelectorAll('label')].some(b=>b.textContent.trim()==='Computer')`, 3000), "clicking it opens Phone and Computer");
   await shot("upload-several", `${several}.closest('ol')`);
   await shot("upload-several-row", `[...document.querySelectorAll('span')].find(x=>x.textContent==='Upload several videos from')?.closest('.space-y-3')`);
-  await tap(sv.x + sv.w / 2, sv.y + sv.h / 2);
+  // One panel at a time: with Upload several open, no clip panel; a click on a clip tile closes the row.
+  check(!(await ev(`!!document.querySelector('[aria-label^="Delete clip"]')`)), "with Upload several open, no clip panel shows");
+  await ev(`document.querySelector('[aria-pressed][aria-label^="green"]')?.click()`); await sleep(400);
+  check(await waitFor(`!document.body.textContent.includes('Upload several videos from')`, 2000), "opening a clip closes the Upload several row");
   check(errors.length === 0, `no page errors (${errors.join(" | ")})`);
 
   // 8. The browser export draws them (measured by layers.sh with ffmpeg).

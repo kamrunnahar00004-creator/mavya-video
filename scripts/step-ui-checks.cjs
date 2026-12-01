@@ -34,12 +34,13 @@ ok(/replace\(selected\.id, list\[0\]\)\.then\(\(ok\) => \(ok && list\.length > 1
 ok(/clipSrc\(selected\) && replaceFor !== selected\.id \? \(/.test(ed) && /\n\s*Replace\n/.test(ed) && /setReplaceFor\(selected\.id\)/.test(ed), 'a filled slot shows only Replace; clicking it shows Phone, Computer, From My files');
 ok(/onAddSlot\?\.\(nid\); setOpenId\(nid\)/.test(ed) && /onAddSlot=\{\(nid\) => insertClips\(\[\{ id: nid, label: `Clip \$\{demoClips/.test(rv), '+ Add clip adds an empty slot and opens it (its 3 ways in), not the file picker');
 ok(/\{manyPhone && phonePanel\}/.test(ed) && !/border-2 border-dashed px-4 py-3/.test(ed) && /Upload several videos from/.test(ed) && /onPhoneFor\?\.\(undefined\)/.test(ed), '"Upload several" opens Phone (QR) or Computer, not the file picker straight away; no big dashed bar');
+ok(/const many = manyOpen && !openId \? \(/.test(ed) && /if \(open\) \{ setOpenId\(null\); setPhoneOpen\(false\); \}/.test(ed) && /onClick=\{\(\) => \{ setOpenId\(on \? null : c\.id\); setManyOpen\(false\); \}\}/.test(ed) && /setOpenId\(nid\); setPhoneOpen\(false\); setManyOpen\(false\);/.test(ed), 'one panel at a time (founder 2026-12-01): Upload several closes the open clip; a clip or Add clip closes Upload several');
 ok(/aria-label="Play the example bigger"/.test(ed) && /<MomentVideo example=\{example\} className="aspect-\[9\/16\] w-full bg-ink object-cover" \/>/.test(ed), 'clicking Like this plays it big, like a character');
 ok(/fallbackExamples\?\.\[at\]/.test(ed) && /fallbackExamples=\{exampleShots\(source\)\}/.test(rv), 'older clips with no saved example take the reel\'s shot at their place');
 // Founder 2026-11-27: at the end of the preview the sound kept playing (clock stuck at 0:09 / 0:09).
 const prev = fs.readFileSync('src/components/run-preview.tsx', 'utf8');
 ok(/held < 1 && !m\.v\.ended\) \{ held \+= dt; next = tNow\.current; \}/.test(prev) && /else if \(vt > tNow\.current && vt < tNow\.current \+ 0\.5\) \{ held = 0; next = vt; \}/.test(prev), 'a stopped or finished video never holds the preview clock: it reaches the end, stops, and the sound stops');
 ok(/x\.label === selected\.label/.test(ed) && /return false; \} finally \{ setBusy\(null\); \}/.test(ed), 'borrowed example by the shot\'s name first; a failed replace stops the rest (Codex)');
-const EXPECTED = 21;
+const EXPECTED = 22;
 assert.equal(checks, EXPECTED, `step-ui-checks: ${checks} of ${EXPECTED}`);
 console.log(`step-ui-checks: ${checks} checks pass`);
