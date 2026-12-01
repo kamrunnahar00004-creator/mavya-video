@@ -258,26 +258,28 @@ export function PricingPage() {
         {/* Compare plans */}
         <section className="mt-24" aria-labelledby="compare-h">
           <h2 id="compare-h" className="text-center text-[28px] font-semibold tracking-[-0.02em]">Compare plans</h2>
+          {/* Phones: all three plans fit on screen (founder 2026-12-01: only the feature names showed, the plans were
+              off to the side behind a sideways scroll). */}
           <div className="mt-6 overflow-x-auto rounded-2xl border border-line bg-panel">
-            <table className="w-full min-w-[760px] text-[14px]">
+            <table className="w-full text-[13px] sm:min-w-[760px] sm:text-[14px]">
               <thead>
                 <tr className="border-b border-line text-left">
-                  <th scope="col" className="px-5 py-4 font-medium text-muted">Features</th>
+                  <th scope="col" className="px-3 py-4 font-medium text-muted sm:px-5">Features</th>
                   {COLUMNS.map((name, i) => (
-                    <th key={name} scope="col" className={`w-[140px] px-4 py-4 text-center text-[14.5px] font-semibold ${PLANS[i]?.popular ? "text-accent" : ""}`}>{name}</th>
+                    <th key={name} scope="col" className={`w-[62px] px-1 py-4 text-center text-[13px] font-semibold sm:w-[140px] sm:px-4 sm:text-[14.5px] ${PLANS[i]?.popular ? "text-accent" : ""}`}>{name}</th>
                   ))}
                 </tr>
               </thead>
               {COMPARE.map((g) => (
                 <tbody key={g.group}>
                   <tr className="bg-raised">
-                    <th scope="colgroup" colSpan={COLUMNS.length + 1} className="px-5 py-2.5 text-left text-[13px] font-semibold">{g.group}</th>
+                    <th scope="colgroup" colSpan={COLUMNS.length + 1} className="px-3 py-2.5 text-left text-[13px] font-semibold sm:px-5">{g.group}</th>
                   </tr>
                   {g.rows.map((r) => (
                     <tr key={r.label} className="border-t border-line">
-                      <th scope="row" className="px-5 py-3 text-left font-normal">{r.label}</th>
+                      <th scope="row" className="px-3 py-3 text-left font-normal sm:px-5">{r.label}</th>
                       {r.cells.map((c, i) => (
-                        <td key={i} className="px-4 py-3 text-center tabular-nums">
+                        <td key={i} className="px-1 py-3 text-center text-[11.5px] tabular-nums sm:px-4 sm:text-[14px]">
                           {c === true ? <Check className="mx-auto h-4 w-4 text-accent" aria-label="Included" /> : c === false ? <Minus className="mx-auto h-4 w-4 text-line-strong" aria-label="Not included" /> : c}
                         </td>
                       ))}

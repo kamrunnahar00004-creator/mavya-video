@@ -54,8 +54,9 @@ export function MarketingHeader({ active }: { active?: "pricing" }) {
           We&apos;re doing some maintenance. Mavya will be back soon.
         </p>
       )}
-      <div className="px-3 pt-3">
-      <div className="mx-auto flex max-w-[1160px] items-center gap-6 rounded-xl border border-line bg-panel/85 px-5 py-2.5 shadow-[0_1px_2px_rgba(28,26,23,0.05),0_8px_24px_-12px_rgba(28,26,23,0.12)] backdrop-blur">
+      {/* Phones: the bar's edges line up with the page's boxes (20px in, like the content); founder 2026-12-01. */}
+      <div className="px-5 pt-3 md:px-3">
+      <div className="mx-auto flex max-w-[1160px] items-center gap-6 rounded-xl border border-line bg-panel/85 px-3 py-2.5 md:px-5 shadow-[0_1px_2px_rgba(28,26,23,0.05),0_8px_24px_-12px_rgba(28,26,23,0.12)] backdrop-blur">
         <Logo />
         <nav className="ml-4 hidden items-center gap-5 text-[14px] font-semibold text-muted md:flex">
           <Link href="/#how" className={link(false)}>How it works</Link>
@@ -88,10 +89,13 @@ export function MarketingFooter() {
     <footer className="border-t border-line">
       <div className="mx-auto flex max-w-[1160px] flex-wrap items-center gap-4 px-5 py-6 text-[13px] text-soft">
         <Logo />
-        <span className="ml-auto">© 2026 Mavya</span>
-        <Link href="/pricing" className="hover:text-text">Pricing</Link>
-        <Link href="/terms" className="hover:text-text">Terms</Link>
-        <Link href="/privacy" className="hover:text-text">Privacy</Link>
+        {/* One group: on a phone it moves to its own line as a whole (Privacy used to wrap alone). */}
+        <div className="flex w-full flex-wrap items-center gap-4 sm:ml-auto sm:w-auto">
+          <span>© 2026 Mavya</span>
+          <Link href="/pricing" className="hover:text-text">Pricing</Link>
+          <Link href="/terms" className="hover:text-text">Terms</Link>
+          <Link href="/privacy" className="hover:text-text">Privacy</Link>
+        </div>
       </div>
     </footer>
   );

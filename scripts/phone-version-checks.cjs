@@ -121,6 +121,11 @@ ok(/if \(sentFor\.has\(runId\) \|\| tried\.has\(runId\)\) return;/.test(next) &&
   ok(/download && phone && <button[^\n]*saveToPhone\(download\.href, download\.file\)[^\n]*Save to phone/.test(cal), 'Save to phone on a phone');
   ok(/setDone\("failed"\)/.test(cal) && /Couldn't copy\. Select the text and copy it/.test(cal), 'a failed copy says so');
 
-  assert.equal(checks, 73);
+  // Landing and pricing on a phone (founder 2026-12-01: "not perfectly lining up").
+  const chrome = read('src/components/marketing-chrome.tsx'), pricing = read('src/components/pricing-page.tsx');
+  ok(/<div className="px-5 pt-3 md:px-3">/.test(chrome) && /rounded-xl border border-line bg-panel\/85 px-3 py-2\.5 md:px-5/.test(chrome), 'phones: the top bar lines up with the page (20px in, like the content and its boxes)');
+  ok(/<div className="flex w-full flex-wrap items-center gap-4 sm:ml-auto sm:w-auto">\s*<span>© 2026 Mavya<\/span>/.test(chrome), 'phones: the footer links move to their own line together (Privacy never alone)');
+  ok(/w-full text-\[13px\] sm:min-w-\[760px\]/.test(pricing) && /w-\[62px\] px-1 py-4/.test(pricing) && /text-\[11\.5px\] tabular-nums sm:px-4/.test(pricing), 'phones: Compare plans shows all three plans on screen, no sideways scroll');
+  assert.equal(checks, 76);
   console.log(`phone-version-checks: ${checks} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });

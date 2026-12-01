@@ -9,6 +9,8 @@ const PROFILE = `${process.env.TEMP ?? "/tmp"}/mavya-phone-${Date.now()}`;
 const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PAGES = [
+  ["landing", "/"],
+  ["pricing", "/pricing"],
   ["videos", "/studio"],
   ["hook-ready", "/studio/aaaaaaaa-1111-4111-8111-111111111111"],
   ["new-video", "/studio/aaaaaaaa-2222-4222-8222-222222222222"],
@@ -46,8 +48,21 @@ try {
     await sleep(1500);
     const wide = await ev(`document.documentElement.scrollWidth - innerWidth`);
     if (wide > 0) console.log(`phone: ${name} scrolls sideways by ${wide}px`);
+    // Anything poking past either side of the screen (a cause of "not lining up"), outside sideways scrollers.
+    const out = await ev(`[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();if(!r.width||!r.height)return false;let p=e.parentElement;while(p){const s=getComputedStyle(p);if(/(auto|scroll|hidden|clip)/.test(s.overflowX))return false;p=p.parentElement;}return r.right>innerWidth+1||r.left<-1}).slice(0,8).map(e=>e.tagName+'.'+String(e.className).slice(0,60)+' '+Math.round(e.getBoundingClientRect().left)+'..'+Math.round(e.getBoundingClientRect().right))`);
+    if (out?.length) console.log(`phone: ${name} past the edge: ${out.join(' | ')}`);
     const screen = await send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(`phone-${name}.png`, Buffer.from(screen.result.data, "base64"));
+    // SCREENS=1: the page one phone screen at a time, as someone scrolls it (phone-<name>-1.png, -2.png, ...).
+    if (process.env.SCREENS) {
+      const total = await ev(`document.documentElement.scrollHeight`);
+      for (let k = 1, y = 0; y < total && k <= 12; k++, y += 760) {
+        await ev(`window.scrollTo(0, ${y})`); await sleep(700);
+        const m = await send("Page.captureScreenshot", { format: "png" });
+        fs.writeFileSync(`phone-${name}-${k}.png`, Buffer.from(m.result.data, "base64"));
+      }
+      await ev(`window.scrollTo(0, 0)`);
+    }
     // The whole page: the scrolling box (the app scrolls inside a card, not the window) laid out at full height.
     const h = await ev(`Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll('*')].filter(e=>{const s=getComputedStyle(e);return /(auto|scroll)/.test(s.overflowY)&&e.scrollHeight>e.clientHeight+4}).map(e=>e.scrollHeight+e.getBoundingClientRect().top))`);
     if (h > 900) {
