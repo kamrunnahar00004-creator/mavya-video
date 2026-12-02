@@ -24,9 +24,9 @@ ok(/<LikeThis at=\{s\.at\} label=\{s\.title\}/.test(ht) && /e\.intersectionRatio
 ok(/const left = Math\.min\(Math\.max\(x, 58\), Math\.max\(58, w - 58\)\);/.test(ht), 'tooltips stay inside the card (Codex)');
 ok(/tabIndex=\{0\}/.test(ht) && /e\.key !== "ArrowLeft" && e\.key !== "ArrowRight"/.test(ht) && /onBlur=\{\(\) => setTip\(null\)\}/.test(ht) && /Math\.max\(12, \(v \/ max\) \* 100\)/.test(ht), 'keyboard: arrows through the visitors chart; bars clear on blur and are big enough to tap (Codex)');
 ok(/aria-expanded=\{on\}/.test(ht) && /setOpen\(on \? -1 : i\)/.test(ht), 'tapping a shot opens it (again closes it)');
-ok(/\{s\.film\.map\(\(\[b\]\) => \(/.test(ht) && /title="Do this"/.test(ht) && /title="How to film"/.test(ht) && /title="Text on screen"/.test(ht) && /Upload clip/.test(ht) && /Film on phone/.test(ht), 'each shot: Do this, How to film, Text on screen, Upload clip and Film on phone');
+ok(/\{s\.film\.map\(\(\[b\]\) => b\)\.join\(" · "\)\}/.test(ht) && !/steps: \[[^\]]*", "[^\]]*", "[^\]]*"\]/.test(ht) && /title="Do this"/.test(ht) && /title="How to film"/.test(ht) && /title="Text on screen"/.test(ht) && /Upload clip/.test(ht) && /Film on phone/.test(ht), 'each shot: Do this, How to film, Text on screen, Upload clip and Film on phone');
 ok(/overflow-y-scroll/.test(ht), 'the shot list scrolls inside the card (the header stays)');
-ok(/Copied from a \{LIKE\.views\}-view reel/.test(ht) && />Film like this</.test(ht), '"Film like this", copied from a viral reel');
+ok(/From a \{LIKE\.views\}-view reel/.test(ht) && />Film like this</.test(ht), '"Film like this", copied from a viral reel');
 ok(/grid grid-cols-\[1fr_88px\] gap-3[^"]*sm:grid-cols-\[1fr_128px\]/.test(ht) && !/w-\[30%\] shrink-0/.test(ht), 'the example plays inside the open shot; the script takes the whole card');
 ok(!/One click\.\.\./.test(ht) && /One click and it made the hook for my app/.test(ht), 'text on screen in full sentences');
 // Result

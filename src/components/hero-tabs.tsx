@@ -49,9 +49,9 @@ const FRAME = "w-full aspect-[9/8] overflow-hidden border-2 border-ink bg-ink sh
  */
 const LIKE = { src: "/landing/lib-DZQq5b8y5-X.mp4", poster: "/landing/lib-DZQq5b8y5-X.webp", views: "2.7M" };
 const SHOTS = [
-  { title: "Paste your link", seconds: 2, steps: ["Open mavya.app on your laptop", "Click New video", "Paste your app link, click Analyze"],
+  { title: "Paste your link", seconds: 2, steps: ["Open mavya.app, click New video", "Paste your link, click Analyze"],
     film: [["Phone in hand", "filming the laptop"], ["Close up", "point at the screen with a pen"], ["No zoom", "link readable"]], text: "My app needed viral reels, so I tried this", at: [3.33, 6.5] },
-  { title: "Pick a viral hook", seconds: 3, steps: ["Click Browse hooks", "Pick one with millions of views", "Click Use this hook"],
+  { title: "Pick a viral hook", seconds: 3, steps: ["Click Browse hooks", "Pick one with millions of views"],
     film: [["Tight handheld", "over the laptop screen"], ["Follow the cursor", "as you scroll"], ["Pause", "on the view count"]], text: "I picked a hook that got 5M views", at: [6.5, 10.5] },
   { title: "Pick a character", seconds: 3, steps: ["Pick an AI character", "Click Make my hook"],
     film: [["Medium close up", "screen and edge of keyboard"], ["Show the click", "on the button"], ["Hold still", "as it starts"]], text: "One click and it made the hook for my app", at: [15.5, 18.5] },
@@ -127,10 +127,8 @@ function ScriptDemo() {
                     </Section>
                     <Section icon={<Camera />} title="How to film">
                       <ul className="mt-1.5 space-y-1">
-                        {/* The key words only (founder 2026-12-02: the full sentences made it congested). */}
-                        {s.film.map(([b]) => (
-                          <li key={b} className="relative pl-3 text-[13px] font-bold leading-snug before:absolute before:left-0 before:top-[7px] before:h-[5px] before:w-[5px] before:bg-accent">{b}</li>
-                        ))}
+                        {/* One line of key words (founder 2026-12-02: bullets made it congested). */}
+                        <li className="text-[13px] font-bold leading-snug">{s.film.map(([b]) => b).join(" · ")}</li>
                       </ul>
                     </Section>
                     <Section icon={<Type />} title="Text on screen">
@@ -144,7 +142,7 @@ function ScriptDemo() {
                     <figure className="self-start">
                       <figcaption className="bg-accent px-1.5 py-1 text-center text-[11px] font-bold text-white">Film like this</figcaption>
                       <LikeThis at={s.at} label={s.title} className="block aspect-[9/16] w-full bg-black object-cover" />
-                      <span className="mt-1 block text-center text-[10.5px] leading-tight text-soft">Copied from a {LIKE.views}-view reel</span>
+                      <span className="mt-1 block text-center text-[10.5px] leading-tight text-soft">From a {LIKE.views}-view reel</span>
                     </figure>
                   </div>
                 )}
