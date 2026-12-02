@@ -23,11 +23,11 @@ ok((ht.match(/new IntersectionObserver/g) ?? []).length === 2, 'both videos paus
 ok(/<LikeThis at=\{s\.at\} label=\{s\.title\}/.test(ht) && /e\.intersectionRatio >= 0\.25/.test(ht) && /Example of how to film/.test(ht), 'each open shot plays its own moment; click to play or pause; named for screen readers (Codex)');
 ok(/const left = Math\.min\(Math\.max\(x, 58\), Math\.max\(58, w - 58\)\);/.test(ht), 'tooltips stay inside the card (Codex)');
 ok(/tabIndex=\{0\}/.test(ht) && /e\.key !== "ArrowLeft" && e\.key !== "ArrowRight"/.test(ht) && /onBlur=\{\(\) => setTip\(null\)\}/.test(ht) && /Math\.max\(12, \(v \/ max\) \* 100\)/.test(ht), 'keyboard: arrows through the visitors chart; bars clear on blur and are big enough to tap (Codex)');
-ok(/aria-expanded=\{on\}/.test(ht) && /setOpen\(on \? -1 : i\)/.test(ht), 'tapping a shot opens it (again closes it)');
-ok(/\{s\.film\.map\(\(\[b, rest\]\) => \(/.test(ht) && !/steps: \[[^\]]*", "[^\]]*", "[^\]]*"\]/.test(ht) && /title="Do this"/.test(ht) && /title="How to film"/.test(ht) && /title="Text on screen"/.test(ht) && /Upload clip/.test(ht) && /Film on phone/.test(ht), 'each shot: Do this, How to film, Text on screen, Upload clip and Film on phone');
+ok(/aria-expanded=\{on\}/.test(ht) && /setOpen\(i === open \? -1 : i\)/.test(ht), 'tapping a shot opens it (again closes it)');
+ok(/\{film\.map\(\(\[b, rest\]\) => \(/.test(ht) && !/steps: \[[^\]]*", "[^\]]*", "[^\]]*"\]/.test(ht) && /title="Do this"/.test(ht) && /title="How to film"/.test(ht) && /title="Text on screen"/.test(ht) && /Upload clip/.test(ht) && /Film on phone/.test(ht), 'each shot: Do this, How to film, Text on screen, Upload clip and Film on phone');
 ok(/overflow-y-scroll/.test(ht), 'the shot list scrolls inside the card (the header stays)');
 ok(/From a \{LIKE\.views\}-view reel/.test(ht) && />Film like this</.test(ht), '"Film like this", copied from a viral reel');
-ok(/grid grid-cols-\[1fr_78px\] gap-3[^"]*sm:grid-cols-\[1fr_118px\]/.test(ht) && !/w-\[30%\] shrink-0/.test(ht), 'the example plays inside the open shot; the script takes the whole card');
+ok(!/grid-cols-\[1fr_78px\]/.test(ht) && !/usePhoneWidth/.test(ht) && /relative aspect-\[4\/3\] w-full overflow-hidden bg-black sm:aspect-\[16\/10\]/.test(ht) && /label=\{s\.title\} className="absolute inset-0" \/>/.test(ht) && /focus-visible:outline-offset-\[-3px\]/.test(ht) && /\[contain:inline-size\]/.test(ht), 'one layout on phones and computers: the clip on top of the open shot; nothing widens the card past the screen');
 ok(!/One click\.\.\./.test(ht) && /One click and it made the hook for my app/.test(ht), 'text on screen in full sentences');
 // Result
 ok(/src="\/landing\/result-reel\.mp4"/.test(ht) && fs.existsSync('public/landing/result-reel.mp4') && fs.statSync('public/landing/result-reel.mp4').size < 2_000_000, 'the founder\'s reel, made light for the web');
@@ -38,5 +38,6 @@ ok(/prefers-reduced-motion: reduce/.test(ht), 'no autoplay for people who prefer
 ok(!/[—–]/.test(ht), 'no em or en dashes');
 ok(/items-start gap-12/.test(landing) && /lg:pt-\[96px\]/.test(landing), 'the headline stays put when a tab changes the right side\'s height');
 ok(/click \*New video\*/.test(ht) && /\{bold\(st\)\}/.test(ht) && /text\.split\(\/\\\*\(\[\^\*\]\+\)\\\*\/g\)/.test(ht), 'Do this: the button names and key words are bold');
-assert.equal(checks, 29);
+ok(/<FoldRow icon=\{<Smartphone \/>\} title="Do this"/.test(ht) && /<FoldRow icon=\{<Camera \/>\} title="How to film"/.test(ht) && /<FoldRow icon=\{<Type \/>\} title="Text on screen"/.test(ht) && /useState<Fold \| null>\(null\)/.test(ht) && /setFold\(null\); \}/.test(ht) && /aria-expanded=\{open\}/.test(ht), 'Do this, How to film, Text on screen open on tap with a preview when closed; all start closed, also on a new shot');
+assert.equal(checks, 30);
 console.log(`hero-tabs-checks: ${checks} checks pass`);

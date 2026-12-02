@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, Globe, Smartphone, Type, Upload } from "lucide-react";
+import { Camera, ChevronRight, Globe, Smartphone, Type, Upload } from "lucide-react";
 import { HookSlides, type HookPairData } from "@/components/hook-pair";
 
 /**
@@ -60,6 +60,7 @@ const SHOTS = [
 ] as const;
 
 /** Plays only [start, end) of the reel, on a loop; jumps when the shot changes. */
+/** `className` goes on the play/pause button that holds the video (founder 2026-12-02: it fills the clip's box). */
 function LikeThis({ at, label, className }: { at: readonly [number, number]; label: string; className?: string }) {
   const v = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -84,17 +85,24 @@ function LikeThis({ at, label, className }: { at: readonly [number, number]; lab
   // A click plays or pauses it (also the way to watch it with reduced motion on).
   const toggle = () => { const el = v.current; if (!el) return; if (el.paused) void el.play().catch(() => undefined); else el.pause(); };
   return (
-    <button type="button" onClick={toggle} aria-label={`Example of how to film: ${label}. Play or pause`} className="block w-full">
-      <video ref={v} src={LIKE.src} poster={LIKE.poster} muted playsInline preload="metadata" aria-hidden className={className} />
+    <button type="button" onClick={toggle} aria-label={`Example of how to film: ${label}. Play or pause`} className={`block focus-visible:outline-offset-[-3px] ${className ?? ""}`}>
+      <video ref={v} src={LIKE.src} poster={LIKE.poster} muted playsInline preload="metadata" aria-hidden className="block h-full w-full object-cover object-[center_45%]" />
     </button>
   );
 }
 
 function ScriptDemo() {
   const [open, setOpen] = useState(0); // the first shot open (founder 2026-12-02)
+  // One layout everywhere (founder 2026-12-02: two columns squeezed every line into three on phones; "same layout,
+  // much cleaner"): the clip on top, then Do this, How to film and Text on screen as rows that open on tap, one at a
+  // time. All start closed (founder 2026-12-02: few read a landing page; the curious tap).
+  const [fold, setFold] = useState<Fold | null>(null);
+  const pick = (i: number) => { setOpen(i === open ? -1 : i); setFold(null); };
+  const toggle = (f: Fold) => setFold(fold === f ? null : f);
   return (
     // Much taller than the Hook pair (founder 2026-12-02: "really congested"): a long scroll area, room to breathe.
-    <div className={`${FRAME.replace("aspect-[9/8]", "aspect-[3/5] sm:aspect-[3/4]")} flex bg-panel`}>
+    // contain inline-size: the one-line previews never widen the card past a phone screen.
+    <div className={`${FRAME.replace("aspect-[9/8]", "aspect-[3/5] sm:aspect-[3/4]")} flex bg-panel [contain:inline-size]`}>
       <div className="flex min-w-0 flex-1 flex-col bg-panel pl-4 pt-4 sm:pl-6 sm:pt-6">
         <p className="pr-4 text-[16px] font-black leading-tight tracking-[-0.02em] sm:pr-6 sm:text-[19px]">Viral script for your app, shot by shot</p>
         <div className="mt-2 flex items-center justify-between gap-2 pr-4 text-[13px] sm:pr-6 sm:text-[14px]">
@@ -109,43 +117,37 @@ function ScriptDemo() {
             const on = i === open;
             return (
               <li key={s.title} className={`border-t border-line last:border-b ${on ? "bg-[#f4f8fc]" : ""}`}>
-                <button type="button" aria-expanded={on} onClick={() => setOpen(on ? -1 : i)} className="flex w-full items-center gap-3 px-1 py-4 text-left">
+                <button type="button" aria-expanded={on} onClick={() => pick(i)} className="flex w-full items-center gap-3 px-1 py-4 text-left">
                   <span className={`flex h-6 w-6 shrink-0 items-center justify-center border-2 text-[12px] font-bold ${on ? "border-accent text-accent" : "border-line-strong text-muted"}`}>{i + 1}</span>
                   <span className="flex-1 text-[15px] font-bold sm:text-[16px]">{s.title}</span>
                   <span className="text-[12px] font-bold text-soft">{s.seconds} sec</span>
                 </button>
                 {on && (
-                  // The example plays right in the open shot (founder 2026-12-02): the script takes the whole card.
-                  <div className="grid grid-cols-[1fr_78px] gap-3 pb-5 pl-[44px] pr-1 sm:grid-cols-[1fr_118px] sm:gap-5 sm:pr-2">
-                    <div className="min-w-0">
-                    <Section icon={<Smartphone />} title="Do this">
-                      <ol className="mt-2 space-y-2">
-                        {s.steps.map((st, k) => (
-                          <li key={st} className="flex items-center gap-2.5 text-[14px] leading-snug"><b className="flex h-[18px] w-[18px] shrink-0 items-center justify-center bg-accent text-[11px] text-white">{k + 1}</b><span>{bold(st)}</span></li>
-                        ))}
-                      </ol>
-                    </Section>
-                    <Section icon={<Camera />} title="How to film">
-                      <ul className="mt-1.5 space-y-1">
-                        {/* Bullets with the reason again (founder 2026-12-02); the card is tall enough, the list scrolls. */}
-                        {s.film.map(([b, rest]) => (
-                          <li key={b} className="relative mt-1.5 pl-3.5 text-[14px] font-bold leading-snug before:absolute before:left-0 before:top-[8px] before:h-[5px] before:w-[5px] before:bg-accent">{b}{rest && <span className="font-medium text-muted"> {rest}</span>}</li>
-                        ))}
-                      </ul>
-                    </Section>
-                    <Section icon={<Type />} title="Text on screen">
-                      <span className="mt-2 inline-block bg-ink px-2.5 py-1.5 text-[13px] font-bold text-white">{s.text}</span>
-                    </Section>
-                    <div className="mt-4 flex flex-wrap gap-2.5">
-                      <span className="btn-primary px-3 py-1.5 text-[12.5px]"><Upload className="h-3.5 w-3.5" />Upload clip</span>
-                      <span className="inline-flex items-center gap-1.5 border border-line-strong bg-panel px-3 py-1.5 text-[12.5px] font-bold"><Smartphone className="h-3.5 w-3.5" />Film on phone</span>
-                    </div>
-                    </div>
-                    <figure className="self-start">
-                      <figcaption className="whitespace-nowrap bg-accent px-1 py-1 text-center text-[10px] font-bold text-white sm:px-1.5 sm:text-[11px]">Film like this</figcaption>
-                      <LikeThis at={s.at} label={s.title} className="block aspect-[9/16] w-full bg-black object-cover" />
-                      <span className="mt-1 block text-center text-[10px] leading-tight text-soft sm:text-[10.5px]">From a {LIKE.views}-view reel</span>
+                  <div className="flex flex-col pb-5 pr-1 sm:px-2">
+                    <figure>
+                      {/* The video sits absolutely in its box: its own 720 px width never stretches the card. */}
+                      <div className="relative aspect-[4/3] w-full overflow-hidden bg-black sm:aspect-[16/10]">
+                        <LikeThis at={s.at} label={s.title} className="absolute inset-0" />
+                        <figcaption className="pointer-events-none absolute left-0 top-0 bg-accent px-2 py-1 text-[11.5px] font-bold text-white">Film like this</figcaption>
+                      </div>
+                      <span className="mt-1.5 block text-[11.5px] text-soft">From a {LIKE.views}-view reel</span>
                     </figure>
+                    <div className="mt-3">
+                      <FoldRow icon={<Smartphone />} title="Do this" preview={s.steps.map((st) => st.replaceAll("*", "")).join(" · ")} open={fold === "do"} onToggle={() => toggle("do")}>
+                        <ol className="space-y-2.5">
+                          {s.steps.map((st, k) => (
+                            <li key={st} className="flex items-center gap-2.5 text-[15px] leading-snug"><b className="flex h-[20px] w-[20px] shrink-0 items-center justify-center bg-accent text-[11.5px] text-white">{k + 1}</b><span>{bold(st)}</span></li>
+                          ))}
+                        </ol>
+                      </FoldRow>
+                      <FoldRow icon={<Camera />} title="How to film" preview={s.film.map(([b]) => b).join(" · ")} open={fold === "film"} onToggle={() => toggle("film")}>
+                        <FilmList film={s.film} />
+                      </FoldRow>
+                      <FoldRow icon={<Type />} title="Text on screen" preview={s.text} open={fold === "text"} onToggle={() => toggle("text")}>
+                        <TextChip text={s.text} />
+                      </FoldRow>
+                    </div>
+                    <Buttons />
                   </div>
                 )}
               </li>
@@ -157,18 +159,49 @@ function ScriptDemo() {
   );
 }
 
+/** Bullets with the reason again (founder 2026-12-02); the card is tall enough, the list scrolls. */
+function FilmList({ film }: { film: readonly (readonly [string, string])[] }) {
+  return (
+    <ul className="space-y-1.5">
+      {film.map(([b, rest]) => (
+        <li key={b} className="relative pl-3.5 text-[14px] font-bold leading-snug before:absolute before:left-0 before:top-[8px] before:h-[5px] before:w-[5px] before:bg-accent">{b}{rest && <span className="font-medium text-muted"> {rest}</span>}</li>
+      ))}
+    </ul>
+  );
+}
+
+function TextChip({ text }: { text: string }) {
+  return <span className="inline-block bg-ink px-2.5 py-1.5 text-[13px] font-bold text-white">{text}</span>;
+}
+
+function Buttons() {
+  return (
+    <div className="mt-4 flex flex-wrap gap-2.5">
+      <span className="btn-primary px-3 py-1.5 text-[12.5px]"><Upload className="h-3.5 w-3.5" />Upload clip</span>
+      <span className="inline-flex items-center gap-1.5 border border-line-strong bg-panel px-3 py-1.5 text-[12.5px] font-bold"><Smartphone className="h-3.5 w-3.5" />Film on phone</span>
+    </div>
+  );
+}
+
+type Fold = "do" | "film" | "text";
+
+/** A row that opens on tap; closed, it shows a one-line preview so the gist is seen without tapping. */
+function FoldRow({ icon, title, preview, open, onToggle, children }: { icon: React.ReactNode; title: string; preview: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+  return (
+    <div className="border-t border-dashed border-line last:border-b">
+      <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-center gap-2 py-3 text-left">
+        <ChevronRight className={`h-4 w-4 shrink-0 text-accent transition-transform ${open ? "rotate-90" : ""}`} />
+        <span className="flex shrink-0 items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.05em] text-soft [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-accent">{icon}{title}</span>
+        {!open && <span className="min-w-0 flex-1 truncate text-[13px] text-muted">{preview}</span>}
+      </button>
+      {open && <div className="pb-4 pl-6 pt-0.5">{children}</div>}
+    </div>
+  );
+}
+
 /** "*words*" in a step render bold: the button or thing to look for (founder 2026-12-02). */
 function bold(text: string) {
   return text.split(/\*([^*]+)\*/g).map((part, i) => (i % 2 ? <b key={i} className="font-bold">{part}</b> : part));
-}
-
-function Section({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
-  return (
-    <div className="border-t border-dashed border-line py-3.5 first-of-type:border-t-0 first-of-type:pt-1">
-      <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.05em] text-soft [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-accent">{icon}{title}</p>
-      {children}
-    </div>
-  );
 }
 
 /* Result: a reel made with Mavya, and example numbers with a realistic shape (posted, spikes, tails off). */

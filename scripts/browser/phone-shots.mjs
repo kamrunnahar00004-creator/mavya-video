@@ -11,6 +11,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PAGES = [
   ["landing", "/"],
   ["landing-demo", "/", "App demo"],
+  ["landing-shot-2", "/", "App demo", [`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Pick a viral hook'))`]],
+  ["landing-shot-3", "/", "App demo", [`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Pick a character'))`]],
+  ["landing-shot-4", "/", "App demo", [`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Your hook is ready'))`]],
+  ["landing-film-open", "/", "App demo", [`[...document.querySelectorAll('button')].find(b=>b.textContent.startsWith('How to film'))`]],
   ["landing-result", "/", "Result"],
   ["pricing", "/pricing"],
   ["videos", "/studio"],
@@ -66,9 +70,11 @@ ws.addEventListener("message", (e) => {
 await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/posts*" }] });
 // DESKTOP=1: the same pages at laptop size (1440 x 900, mouse), e.g. for pictures of the computer version.
 const DESKTOP = Boolean(process.env.DESKTOP);
+// WIDTH: phone screen width (default 390, iPhone 15), e.g. 375 (iPhone SE) or 360 (small Android).
+const W = Math.round(Number(process.env.WIDTH)) > 0 ? Math.round(Number(process.env.WIDTH)) : 390;
 if (DESKTOP) await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 else {
-  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await send("Emulation.setDeviceMetricsOverride", { width: W, height: 844, deviceScaleFactor: 2, mobile: true });
   await send("Emulation.setUserAgentOverride", { userAgent: UA, platform: "iPhone" });
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 }
@@ -103,11 +109,11 @@ try {
     // The whole page: the scrolling box (the app scrolls inside a card, not the window) laid out at full height.
     const h = await ev(`Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll('*')].filter(e=>{const s=getComputedStyle(e);return /(auto|scroll)/.test(s.overflowY)&&e.scrollHeight>e.clientHeight+4}).map(e=>e.scrollHeight+e.getBoundingClientRect().top))`);
     if (h > 900 && !DESKTOP) {
-      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: Math.min(Math.ceil(h) + 40, 6000), deviceScaleFactor: 1, mobile: true });
+      await send("Emulation.setDeviceMetricsOverride", { width: W, height: Math.min(Math.ceil(h) + 40, 6000), deviceScaleFactor: 1, mobile: true });
       await sleep(800);
       const full = await send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(`phone-${name}-full.png`, Buffer.from(full.result.data, "base64"));
-      await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+      await send("Emulation.setDeviceMetricsOverride", { width: W, height: 844, deviceScaleFactor: 2, mobile: true });
     }
     console.log(`phone: ${name} done`);
   }
