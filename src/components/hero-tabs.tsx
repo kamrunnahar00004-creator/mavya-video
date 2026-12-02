@@ -106,7 +106,7 @@ function ScriptDemo() {
     // contain inline-size: the one-line previews never widen the card past a phone screen.
     <div className={`${FRAME.replace("aspect-[9/8]", "aspect-[3/5] sm:aspect-[3/4]")} flex bg-panel [contain:inline-size]`}>
       <div className="flex min-w-0 flex-1 flex-col bg-panel pl-4 pt-4 sm:pl-6 sm:pt-6">
-        <p className="pr-4 text-[16px] font-black leading-tight tracking-[-0.02em] sm:pr-6 sm:text-[19px]">Viral script for your app, shot by shot</p>
+        <p className="pr-4 text-[16px] font-black leading-tight tracking-[-0.02em] sm:pr-6 sm:text-[19px]">Viral scripts, remade for your app. Shot by shot.</p>
         <div className="mt-2 flex items-center justify-between gap-2 pr-4 text-[13px] sm:pr-6 sm:text-[14px]">
           <span className="font-bold text-accent">My app: <b className="text-text">mavya.app</b>
             <a href="https://mavya.app" target="_blank" rel="noopener" aria-label="Open mavya.app" className="ml-1.5 inline-flex h-5 w-5 items-center justify-center border border-line align-[-5px] text-accent hover:border-accent"><Globe className="h-3 w-3" /></a>

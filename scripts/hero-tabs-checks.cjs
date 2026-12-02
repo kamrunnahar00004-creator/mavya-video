@@ -15,7 +15,7 @@ ok(/<div className=\{tab === "hook" \? "contents" : "hidden"\}><HookSlides pairs
 ok(/max-w-\[560px\]/.test(ht) && /className="flex w-full flex-col items-center gap-5"/.test(pair), 'bigger: up to 560 px, the Hook pair fills it');
 ok(/const FRAME = "w-full aspect-\[9\/8\]/.test(ht) && /FRAME\.replace\("aspect-\[9\/8\]", "aspect-\[3\/5\] sm:aspect-\[3\/4\]"\)/.test(ht), 'App demo and Result are the Hook pair\'s size (two 9:16 halves)');
 // App demo
-ok(/Viral script for your app, shot by shot/.test(ht) && /My app: <b className="text-text">mavya\.app<\/b>/.test(ht) && /href="https:\/\/mavya\.app"/.test(ht), 'headline, then My app: mavya.app with a link');
+ok(/Viral scripts, remade for your app\. Shot by shot\./.test(ht) && /My app: <b className="text-text">mavya\.app<\/b>/.test(ht) && /href="https:\/\/mavya\.app"/.test(ht), 'headline, then My app: mavya.app with a link');
 ok((ht.match(/title: "/g) ?? []).length === 4 && /at: \[0\.1, 3\.27\]/.test(ht) && /at: \[15\.27, 16\.75\]/.test(ht), 'four shots, each with its labelled moment of the library reel');
 ok(/const LIKE = \{ src: "\/landing\/film-like-this\.mp4"/.test(ht) && fs.existsSync('public/landing/film-like-this.mp4') && fs.statSync('public/landing/film-like-this.mp4').size < 2_500_000, '"Film like this" plays a real library reel filmed on a laptop, at 720 x 1280 and light enough for the web');
 ok(/const end = Math\.min\(at\[1\] - 0\.05, \(el\.duration \|\| at\[1\] \+ 1\) - 0\.08\);/.test(ht) && /raf = requestAnimationFrame\(tick\)/.test(ht) && /el\.addEventListener\("ended", onEnd\)/.test(ht), 'only that shot\'s moment loops, checked every frame; the last shot restarts at the end of the file (Codex)');
