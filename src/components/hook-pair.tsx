@@ -18,7 +18,7 @@ export function HookSlides({ pairs }: { pairs: HookPairData[] }) {
   const [auto, setAuto] = useState(true);
   const pair = pairs[index];
   return (
-    <div className="flex w-full max-w-[460px] flex-col items-center gap-5">
+    <div className="flex w-full flex-col items-center gap-5">
       <HookPair key={index} {...pair} onDone={() => { if (auto) setIndex((i) => (i + 1) % pairs.length); }} />
       <div className="flex gap-2.5" role="group" aria-label="Examples">
         {pairs.map((p, i) => (

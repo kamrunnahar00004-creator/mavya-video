@@ -1,0 +1,40 @@
+// Landing hero tabs (founder 2026-12-02): Hook | App demo | Result over one card the size of the Hook pair.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+let checks = 0;
+const ok = (v, m) => { assert.ok(v, m); checks++; };
+const ht = fs.readFileSync('src/components/hero-tabs.tsx', 'utf8');
+const landing = fs.readFileSync('src/components/landing.tsx', 'utf8');
+const pair = fs.readFileSync('src/components/hook-pair.tsx', 'utf8');
+
+ok(/<HeroTabs pairs=\{PAIRS\} \/>/.test(landing) && !/<HookSlides/.test(landing), 'the landing hero shows the three tabs');
+ok(/\{ id: "hook", label: "Hook" \},\s*\{ id: "demo", label: "App demo" \},\s*\{ id: "result", label: "Result" \}/.test(ht) && /useState<Tab>\("hook"\)/.test(ht), 'Hook, App demo, Result; Hook open by default (nothing changes for people who do not tap)');
+ok(/aria-pressed=\{tab === t\.id\}/.test(ht) && /bg-accent text-white/.test(ht), 'the open tab is Mavya blue, the others white');
+ok(/\{tab === "demo" && <ScriptDemo \/>\}/.test(ht) && /\{tab === "result" && <Result \/>\}/.test(ht), 'App demo and Result mount only when open, so only their videos load');
+ok(/<div className=\{tab === "hook" \? "contents" : "hidden"\}><HookSlides pairs=\{pairs\} \/><\/div>/.test(ht), 'Hook stays mounted while hidden: a picked example survives the other tabs (Codex)');
+ok(/max-w-\[560px\]/.test(ht) && /className="flex w-full flex-col items-center gap-5"/.test(pair), 'bigger: up to 560 px, the Hook pair fills it');
+ok(/const FRAME = "w-full aspect-\[9\/8\]/.test(ht), 'App demo and Result are the Hook pair\'s size (two 9:16 halves)');
+// App demo
+ok(/Viral script for your app, shot by shot/.test(ht) && /My app: <b className="text-text">mavya\.app<\/b>/.test(ht) && /href="https:\/\/mavya\.app"/.test(ht), 'headline, then My app: mavya.app with a link');
+ok((ht.match(/title: "/g) ?? []).length === 4 && /at: \[3\.33, 6\.5\]/.test(ht) && /at: \[18\.5, 20\]/.test(ht), 'four shots, each with its labelled moment of the library reel');
+ok(/const LIKE = \{ src: "\/landing\/lib-DZQq5b8y5-X\.mp4"/.test(ht) && fs.existsSync('public/landing/lib-DZQq5b8y5-X.mp4'), '"Like this" plays a real library reel filmed on a laptop');
+ok(/const end = Math\.min\(at\[1\] - 0\.05, \(el\.duration \|\| at\[1\] \+ 1\) - 0\.08\);/.test(ht) && /raf = requestAnimationFrame\(tick\)/.test(ht) && /el\.addEventListener\("ended", onEnd\)/.test(ht), 'only that shot\'s moment loops, checked every frame; the last shot restarts at the end of the file (Codex)');
+ok((ht.match(/new IntersectionObserver/g) ?? []).length === 2, 'both videos pause off screen (Codex)');
+ok(/const \[shown, setShown\] = useState\(2\);/.test(ht) && /if \(!on\) setShown\(i\);/.test(ht), 'closing a shot never switches the example to another shot (Codex)');
+ok(/const left = Math\.min\(Math\.max\(x, 58\), Math\.max\(58, w - 58\)\);/.test(ht), 'tooltips stay inside the card (Codex)');
+ok(/tabIndex=\{0\}/.test(ht) && /e\.key !== "ArrowLeft" && e\.key !== "ArrowRight"/.test(ht) && /onBlur=\{\(\) => setTip\(null\)\}/.test(ht) && /Math\.max\(12, \(v \/ max\) \* 100\)/.test(ht), 'keyboard: arrows through the visitors chart; bars clear on blur and are big enough to tap (Codex)');
+ok(/aria-expanded=\{on\}/.test(ht) && /setOpen\(on \? -1 : i\)/.test(ht), 'tapping a shot opens it (again closes it)');
+ok(/title="Do this"/.test(ht) && /title="How to film"/.test(ht) && /title="Text on screen"/.test(ht) && /Upload clip/.test(ht) && /Film on phone/.test(ht), 'each shot: Do this, How to film, Text on screen, Upload clip and Film on phone');
+ok(/overflow-y-scroll/.test(ht), 'the shot list scrolls inside the card (the header stays)');
+ok(/Script copied from a \{LIKE\.views\}-view reel/.test(ht), 'says the script is copied from a viral reel');
+ok(/\{phone && <LikeThis/.test(ht) && /\{!phone && \(/.test(ht), 'phones: the example sits inside the open shot (no room for a side column)');
+ok(!/One click\.\.\./.test(ht) && /One click and it made the hook for my app/.test(ht), 'text on screen in full sentences');
+// Result
+ok(/src="\/landing\/result-reel\.mp4"/.test(ht) && fs.existsSync('public/landing/result-reel.mp4') && fs.statSync('public/landing/result-reel.mp4').size < 2_000_000, 'the founder\'s reel, made light for the web');
+ok(/aria-label="Instagram"/.test(ht) && /aria-label="Vercel"/.test(ht), 'Instagram and Vercel marks on the two cards');
+ok(/aria-label=\{`\$\{d\}: \$\{v\.toLocaleString\(\)\} views`\}/.test(ht) && /onMouseEnter=\{\(e\) => show\(i, e\.currentTarget\)\}/.test(ht) && /onFocus=/.test(ht), 'hover, tap or focus a bar for its day\'s views');
+ok(/setAt\(\{ i, px:/.test(ht) && /onTouchStart=/.test(ht), 'hover or touch the line for that day\'s visitors (measured on pick, never in render)');
+ok(/prefers-reduced-motion: reduce/.test(ht), 'no autoplay for people who prefer reduced motion');
+ok(!/[—–]/.test(ht), 'no em or en dashes');
+assert.equal(checks, 27);
+console.log(`hero-tabs-checks: ${checks} checks pass`);

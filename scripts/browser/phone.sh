@@ -49,5 +49,5 @@ ready=0; for i in $(seq 1 180); do
 done
 if [ "$ready" != 1 ]; then echo "phone: the local server never started (see $WORK/dev.log)"; tail -20 "$WORK/dev.log"; exit 1; fi
 rm -rf "$WIN_TMP" && mkdir -p "$WIN_TMP" && cp "$ROOT/scripts/browser/phone-shots.mjs" "$WIN_TMP/"
-(cd "$WIN_TMP" && cmd.exe /c "set MAVYA_URL=http://localhost:$PORT&& set PAGES=${PAGES:-}&& set SCREENS=${SCREENS:-}&& node phone-shots.mjs")
+(cd "$WIN_TMP" && cmd.exe /c "set MAVYA_URL=http://localhost:$PORT&& set PAGES=${PAGES:-}&& set SCREENS=${SCREENS:-}&& set DESKTOP=${DESKTOP:-}&& node phone-shots.mjs")
 echo "phone: pictures in $WIN_TMP"

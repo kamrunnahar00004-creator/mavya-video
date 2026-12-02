@@ -1,7 +1,7 @@
 import Link from "@/components/pending-link";
 import { ArrowRight } from "lucide-react";
 import { MarketingFooter, MarketingHeader } from "@/components/marketing-chrome";
-import { HookSlides } from "@/components/hook-pair";
+import { HeroTabs } from "@/components/hero-tabs";
 import { HookDemoExplainer } from "@/components/hook-demo-explainer";
 import { HowItWorks } from "@/components/how-it-works";
 
@@ -47,7 +47,7 @@ export function Landing() {
       <section className="relative overflow-hidden">
         {/* blue glow behind the phones, a little stronger, so the dark card below feels like a continuation */}
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[600px] bg-[radial-gradient(46%_58%_at_72%_32%,rgba(74,168,224,0.2)_0%,transparent_100%)] [mask-image:linear-gradient(to_bottom,transparent,black_180px)]" />
-        <div className="relative mx-auto grid max-w-[1160px] items-center gap-12 px-5 pb-24 pt-16 lg:grid-cols-[1.1fr_1fr] lg:pt-24">
+        <div className="relative mx-auto grid max-w-[1160px] items-center gap-12 px-5 pb-24 pt-16 lg:grid-cols-[1fr_1fr] lg:pt-24">
           <div>
             <h1 className="text-[38px] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px] lg:text-[56px]">
               <span className="block">Turn your app demo</span>
@@ -68,8 +68,8 @@ export function Landing() {
             </div>
             <p className="mt-4 text-[13.5px] font-semibold text-soft">3-day free trial. Cancel anytime.</p>
           </div>
-          <div role="group" aria-label="Before and after: viral hooks, and the same hooks made with Mavya" className="flex justify-center py-4">
-            <HookSlides pairs={PAIRS} />
+          <div className="flex justify-center py-4">
+            <HeroTabs pairs={PAIRS} />
           </div>
         </div>
       </section>

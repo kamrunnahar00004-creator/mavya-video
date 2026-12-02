@@ -10,6 +10,8 @@ const UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/6
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PAGES = [
   ["landing", "/"],
+  ["landing-demo", "/", "App demo"],
+  ["landing-result", "/", "Result"],
   ["pricing", "/pricing"],
   ["videos", "/studio"],
   ["hook-ready", "/studio/aaaaaaaa-1111-4111-8111-111111111111"],
@@ -24,6 +26,10 @@ const PAGES = [
   ["wiz-3-pick", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('[role=tablist] ~ div button img, div button img')].find(i=>i.alt==='Emma')?.closest('button')`]],
   ["wiz-5", "/studio/aaaaaaaa-1111-4111-8111-111111111111"],
   ["wiz-6", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Next: add your demo on your computer"],
+  ["d-1", "/studio/aaaaaaaa-2222-4222-8222-222222222222"],
+  ["d-2", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Steal a hook that already works", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse hooks')`]],
+  ["d-3", "/studio/aaaaaaaa-3333-4333-8333-333333333333", "Choose your character", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse characters')`]],
+  ["d-4", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Generate your hook"],
   ["files", "/files"],
   ["calendar", "/posts"],
   ["calendar-add", "/posts", "Add videos"],
@@ -58,9 +64,14 @@ ws.addEventListener("message", (e) => {
   else send("Fetch.continueRequest", { requestId: m.params.requestId });
 });
 await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/posts*" }] });
-await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
-await send("Emulation.setUserAgentOverride", { userAgent: UA, platform: "iPhone" });
-await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+// DESKTOP=1: the same pages at laptop size (1440 x 900, mouse), e.g. for pictures of the computer version.
+const DESKTOP = Boolean(process.env.DESKTOP);
+if (DESKTOP) await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+else {
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await send("Emulation.setUserAgentOverride", { userAgent: UA, platform: "iPhone" });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+}
 
 try {
   for (const [name, path, open, then] of PAGES) {
@@ -91,7 +102,7 @@ try {
     }
     // The whole page: the scrolling box (the app scrolls inside a card, not the window) laid out at full height.
     const h = await ev(`Math.max(document.documentElement.scrollHeight, ...[...document.querySelectorAll('*')].filter(e=>{const s=getComputedStyle(e);return /(auto|scroll)/.test(s.overflowY)&&e.scrollHeight>e.clientHeight+4}).map(e=>e.scrollHeight+e.getBoundingClientRect().top))`);
-    if (h > 900) {
+    if (h > 900 && !DESKTOP) {
       await send("Emulation.setDeviceMetricsOverride", { width: 390, height: Math.min(Math.ceil(h) + 40, 6000), deviceScaleFactor: 1, mobile: true });
       await sleep(800);
       const full = await send("Page.captureScreenshot", { format: "png" });
