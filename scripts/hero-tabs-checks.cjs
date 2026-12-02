@@ -13,7 +13,7 @@ ok(/aria-pressed=\{tab === t\.id\}/.test(ht) && /bg-accent text-white/.test(ht),
 ok(/\{tab === "demo" && <ScriptDemo \/>\}/.test(ht) && /\{tab === "result" && <Result \/>\}/.test(ht), 'App demo and Result mount only when open, so only their videos load');
 ok(/<div className=\{tab === "hook" \? "contents" : "hidden"\}><HookSlides pairs=\{pairs\} \/><\/div>/.test(ht), 'Hook stays mounted while hidden: a picked example survives the other tabs (Codex)');
 ok(/max-w-\[560px\]/.test(ht) && /className="flex w-full flex-col items-center gap-5"/.test(pair), 'bigger: up to 560 px, the Hook pair fills it');
-ok(/const FRAME = "w-full aspect-\[9\/8\]/.test(ht), 'App demo and Result are the Hook pair\'s size (two 9:16 halves)');
+ok(/const FRAME = "w-full aspect-\[9\/8\]/.test(ht) && /FRAME\.replace\("aspect-\[9\/8\]", "aspect-square"\)/.test(ht), 'App demo and Result are the Hook pair\'s size (two 9:16 halves)');
 // App demo
 ok(/Viral script for your app, shot by shot/.test(ht) && /My app: <b className="text-text">mavya\.app<\/b>/.test(ht) && /href="https:\/\/mavya\.app"/.test(ht), 'headline, then My app: mavya.app with a link');
 ok((ht.match(/title: "/g) ?? []).length === 4 && /at: \[3\.33, 6\.5\]/.test(ht) && /at: \[18\.5, 20\]/.test(ht), 'four shots, each with its labelled moment of the library reel');
@@ -24,7 +24,7 @@ ok(/const \[shown, setShown\] = useState\(2\);/.test(ht) && /if \(!on\) setShown
 ok(/const left = Math\.min\(Math\.max\(x, 58\), Math\.max\(58, w - 58\)\);/.test(ht), 'tooltips stay inside the card (Codex)');
 ok(/tabIndex=\{0\}/.test(ht) && /e\.key !== "ArrowLeft" && e\.key !== "ArrowRight"/.test(ht) && /onBlur=\{\(\) => setTip\(null\)\}/.test(ht) && /Math\.max\(12, \(v \/ max\) \* 100\)/.test(ht), 'keyboard: arrows through the visitors chart; bars clear on blur and are big enough to tap (Codex)');
 ok(/aria-expanded=\{on\}/.test(ht) && /setOpen\(on \? -1 : i\)/.test(ht), 'tapping a shot opens it (again closes it)');
-ok(/title="Do this"/.test(ht) && /title="How to film"/.test(ht) && /title="Text on screen"/.test(ht) && /Upload clip/.test(ht) && /Film on phone/.test(ht), 'each shot: Do this, How to film, Text on screen, Upload clip and Film on phone');
+ok(/\{s\.film\.map\(\(\[b\]\) => \(/.test(ht) && /w-\[30%\] shrink-0/.test(ht) && /title="Do this"/.test(ht) && /title="How to film"/.test(ht) && /title="Text on screen"/.test(ht) && /Upload clip/.test(ht) && /Film on phone/.test(ht), 'each shot: Do this, How to film, Text on screen, Upload clip and Film on phone');
 ok(/overflow-y-scroll/.test(ht), 'the shot list scrolls inside the card (the header stays)');
 ok(/Script copied from a \{LIKE\.views\}-view reel/.test(ht), 'says the script is copied from a viral reel');
 ok(/\{phone && <LikeThis/.test(ht) && /\{!phone && \(/.test(ht), 'phones: the example sits inside the open shot (no room for a side column)');

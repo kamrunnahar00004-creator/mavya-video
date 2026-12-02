@@ -92,7 +92,8 @@ function ScriptDemo() {
   const phone = usePhoneWidth();
   const shot = SHOTS[shown];
   return (
-    <div className={`${FRAME} flex bg-panel`}>
+    // Taller than the Hook pair (founder 2026-12-02: a longer scroll area gives the shots room to breathe).
+    <div className={`${FRAME.replace("aspect-[9/8]", "aspect-square")} flex bg-panel`}>
       <div className="flex min-w-0 flex-1 flex-col bg-panel pl-4 pt-3.5 sm:pl-[18px] sm:pt-4">
         <p className="pr-4 text-[15px] font-black leading-tight tracking-[-0.02em] sm:text-[16px]">Viral script for your app, shot by shot</p>
         <div className="mt-1.5 flex items-center justify-between gap-2 pr-4 text-[12.5px]">
@@ -107,7 +108,7 @@ function ScriptDemo() {
             const on = i === open;
             return (
               <li key={s.title} className={`border-t border-line last:border-b ${on ? "bg-[#f4f8fc]" : ""}`}>
-                <button type="button" aria-expanded={on} onClick={() => { setOpen(on ? -1 : i); if (!on) setShown(i); }} className="flex w-full items-center gap-2.5 px-1 py-2.5 text-left">
+                <button type="button" aria-expanded={on} onClick={() => { setOpen(on ? -1 : i); if (!on) setShown(i); }} className="flex w-full items-center gap-2.5 px-1 py-3 text-left">
                   <span className={`flex h-6 w-6 shrink-0 items-center justify-center border-2 text-[12px] font-bold ${on ? "border-accent text-accent" : "border-line-strong text-muted"}`}>{i + 1}</span>
                   <span className="flex-1 text-[14px] font-bold">{s.title}</span>
                   <span className="text-[12px] font-bold text-soft">{s.seconds} sec</span>
@@ -116,16 +117,17 @@ function ScriptDemo() {
                   <div className="pb-3 pl-[42px] pr-2">
                     {phone && <LikeThis at={s.at} className="float-right mb-2 ml-2 aspect-[9/16] w-[72px] bg-black object-contain" />}
                     <Section icon={<Smartphone />} title="Do this">
-                      <ol className="mt-1 space-y-1">
+                      <ol className="mt-1.5 space-y-1.5">
                         {s.steps.map((st, k) => (
                           <li key={st} className="flex items-center gap-2 text-[13px] leading-snug"><b className="flex h-[18px] w-[18px] shrink-0 items-center justify-center bg-accent text-[11px] text-white">{k + 1}</b>{st}</li>
                         ))}
                       </ol>
                     </Section>
                     <Section icon={<Camera />} title="How to film">
-                      <ul className="mt-1 space-y-0.5">
-                        {s.film.map(([b, rest]) => (
-                          <li key={b} className="relative pl-3 text-[13px] font-bold leading-snug before:absolute before:left-0 before:top-[7px] before:h-[5px] before:w-[5px] before:bg-accent">{b} <span className="font-medium text-muted">{rest}</span></li>
+                      <ul className="mt-1.5 space-y-1">
+                        {/* The key words only (founder 2026-12-02: the full sentences made it congested). */}
+                        {s.film.map(([b]) => (
+                          <li key={b} className="relative pl-3 text-[13px] font-bold leading-snug before:absolute before:left-0 before:top-[7px] before:h-[5px] before:w-[5px] before:bg-accent">{b}</li>
                         ))}
                       </ul>
                     </Section>
@@ -144,7 +146,7 @@ function ScriptDemo() {
         </ol>
       </div>
       {!phone && (
-        <div className="relative flex w-[34%] shrink-0 flex-col items-center justify-center bg-ink px-2.5 pb-2.5 pt-10">
+        <div className="relative flex w-[30%] shrink-0 flex-col items-center justify-center bg-ink px-2.5 pb-2.5 pt-10">
           <span className="absolute left-2.5 top-2.5 bg-accent px-2 py-1 text-[11.5px] font-bold text-white">Like this</span>
           <LikeThis at={shot.at} className="aspect-[9/16] w-full bg-black object-contain" />
           <span className="mt-2 text-center text-[11px] text-[#c9d2dc]">Script copied from a {LIKE.views}-view reel</span>
@@ -156,7 +158,7 @@ function ScriptDemo() {
 
 function Section({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
-    <div className="border-t border-dashed border-line py-2 first-of-type:border-t-0">
+    <div className="border-t border-dashed border-line py-2.5 first-of-type:border-t-0">
       <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.05em] text-soft [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-accent">{icon}{title}</p>
       {children}
     </div>
