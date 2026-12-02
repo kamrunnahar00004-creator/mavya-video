@@ -7,6 +7,11 @@ import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { SITE, STEP_HOURS, DUE_WINDOW_H, dueStep, recoveryEmail } from "@/lib/recovery-email";
 
 /**
+ * Follow-up emails to everyone who signed up and did not start the trial (founder 2026-12-02: "anyone who signs up,
+ * we send them all emails"; was only people who opened checkout). Signups who never opened checkout get the same
+ * emails, timed from an hour after signup (the welcome email goes at signup); if they open a checkout later, the
+ * checkout path takes over and skips any step already sent from signup (`recovery:signup:<user>:<step>`).
+ *
  * Checkout recovery (founder 2026-11-27). Stripe cannot send its own recovery email from this account's country, so
  * Mavya sends three (src/lib/recovery-email.ts) from its cron (/api/internal/recovery, every 15 minutes):
  * - only for a person's LATEST checkout, when it expired unpaid, and only while they have no trial or plan;
@@ -70,10 +75,29 @@ async function send(to: string, mail: { subject: string; html: string; text: str
 
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{2,}$/;
 
+export type Signup = { id: string; email: string | null; created_at: string };
+
+/** Accounts created since `since` (ms), from Supabase Auth. */
+async function* recentSignups(since: number): AsyncIterable<Signup> {
+  for (let page = 1; page <= 50; page++) {
+    const { data, error } = await db().auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    for (const u of data.users) if (Date.parse(u.created_at) >= since) yield { id: u.id, email: u.email ?? null, created_at: u.created_at };
+    if (data.users.length < 1000) return;
+  }
+}
+
+/** True when they ever opened a checkout (it is recorded before Stripe opens it). */
+async function anyCheckout(user: string): Promise<boolean> {
+  const { data, error } = await db().from("billing_checkouts").select("session_id,created_at").eq("user_id", user).limit(1);
+  if (error) throw error;
+  return Boolean(data?.length);
+}
+
 /** One cron pass: sends the emails due now. Returns how many went out. */
-export async function runRecovery(now = Date.now(), fetcher: typeof fetch = fetch, list: (since: number) => AsyncIterable<Stripe.Checkout.Session> = (since) => stripe().checkout.sessions.list({ created: { gte: since }, limit: 100 })): Promise<number> {
+export async function runRecovery(now = Date.now(), fetcher: typeof fetch = fetch, list: (since: number) => AsyncIterable<Stripe.Checkout.Session> = (since) => stripe().checkout.sessions.list({ created: { gte: since }, limit: 100 }), signups: (since: number) => AsyncIterable<Signup> = recentSignups): Promise<number> {
   if (!process.env.RESEND_API_KEY) return 0;
-  // Checkouts open for an hour, then the last email is due within 72 + 24 hours of that: 5 days back covers it.
+  // Checkouts open for an hour, then the last email is due within 120 + 24 hours of that: this window covers it.
   const since = Math.floor((now - (STEP_HOURS[STEP_HOURS.length - 1] + DUE_WINDOW_H + 26) * 3600_000) / 1000);
   const latest = new Map<string, Stripe.Checkout.Session>();
   for await (const s of list(since)) {
@@ -92,11 +116,29 @@ export async function runRecovery(now = Date.now(), fetcher: typeof fetch = fetc
     if (!EMAIL.test(to)) continue;
     const id = `recovery:${s.id}:${step}`;
     if (await recorded(id)) continue;
+    // Already sent this step while they had only signed up.
+    if (await recorded(`recovery:signup:${user}:${step}`)) continue;
     if (await stopped(user)) continue;
     // Checked last, right before sending (Codex 2026-11-27: a payment can land after the Stripe list was read).
     if (await newerCheckout(user, s.id, s.created)) continue;
     if (await subscriptionOf(user)) continue;
     if (!(await send(to, recoveryEmail(step, `${SITE}/pricing`, stopLink(user)), id, fetcher))) continue;
+    await record(id);
+    sent++;
+  }
+  // Signed up, never opened checkout: the same emails from an hour after signup.
+  for await (const u of signups(since * 1000)) {
+    const step = dueStep(Date.parse(u.created_at) + 3600_000, now);
+    if (step === null) continue;
+    const to = (u.email ?? "").trim();
+    if (!EMAIL.test(to)) continue;
+    const id = `recovery:signup:${u.id}:${step}`;
+    if (latest.has(u.id)) continue;
+    if (await recorded(id)) continue;
+    if (await stopped(u.id)) continue;
+    if (await anyCheckout(u.id)) continue;
+    if (await subscriptionOf(u.id)) continue;
+    if (!(await send(to, recoveryEmail(step, `${SITE}/pricing`, stopLink(u.id)), id, fetcher))) continue;
     await record(id);
     sent++;
   }

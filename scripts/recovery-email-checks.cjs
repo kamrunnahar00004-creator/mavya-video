@@ -1,4 +1,5 @@
-// Checkout recovery emails (founder 2026-11-27): 3 emails at ~1 h, 1 day, 3 days after an unpaid checkout expired,
+// Follow-up emails (founder 2026-11-27; every signup since 2026-12-02): 4 emails at ~1 h, 1 day, 3 days, 5 days after an
+// unpaid checkout expired, or after signup + 1 h for people who never opened checkout;
 // each once, only the latest checkout per person, never to someone with a trial/plan or who unsubscribed; failures
 // release the claim. Offline: Stripe, Supabase and Resend are stubs.
 const assert = require('node:assert/strict');
@@ -9,7 +10,7 @@ process.chdir(path.join(__dirname, '..'));
 
 let checks = 0;
 const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
-const EXPECTED = 22;
+const EXPECTED = 31;
 const tpl = load('src/lib/recovery-email.ts');
 const H = 3600_000;
 
@@ -18,8 +19,12 @@ finish('recovery-email-checks', EXPECTED, () => checks, async () => {
   ok(tpl.dueStep(exp, exp + 10 * 60_000) === 0 && tpl.dueStep(exp, exp + 25 * H) === 1 && tpl.dueStep(exp, exp + 73 * H) === 2, 'email 1 at expiry (~1 h after checkout), 2 at a day, 3 at 3 days');
   ok(tpl.dueStep(exp, exp - 60_000) === null && tpl.dueStep(exp, exp + 50 * H) === null && tpl.dueStep(exp, exp + 97 * H) === null, 'nothing due between steps, before expiry, or after the last window');
 
-  const subjects = [0, 1, 2].map((i) => tpl.recoveryEmail(i, 'https://checkout.stripe.com/r/x', 'https://mavya.app/api/email/stop?u=a&t=b').subject);
-  ok(JSON.stringify(subjects) === JSON.stringify(['you were one click away', 'i copied a 5M-view reel for my app', 'not ready for users yet?']), "the founder's three subject lines");
+  ok(tpl.dueStep(exp, exp + 121 * H) === 3 && tpl.dueStep(exp, exp + 145 * H) === null, 'email 4 at 5 days, then nothing');
+  const subjects = [0, 1, 2, 3].map((i) => tpl.recoveryEmail(i, 'https://checkout.stripe.com/r/x', 'https://mavya.app/api/email/stop?u=a&t=b').subject);
+  ok(JSON.stringify(subjects) === JSON.stringify(['you were one click away', 'i copied a 5M-view reel for my app', 'not ready for users yet?', 'quick question']), "the founder's four subject lines");
+  const q = tpl.recoveryEmail(3, 'https://checkout.stripe.com/r/x', 'https://mavya.app/api/email/stop?u=a&t=b');
+  ok(q.html.includes('What were you hoping Mavya would do for you? And what made you stop?') && !q.html.includes('Start my 3-day free trial') && !q.html.includes('checkout.stripe.com') && !q.text.includes('free trial:') && q.html.includes('Unsubscribe') && q.text.includes('Unsubscribe: '), 'email 4: one plain question (market data), no button or pitch, still an unsubscribe link');
+  ok(!tpl.recoveryEmail(2, 'l', 's').html.includes('last email'), 'email 3 no longer says it is the last one');
   const all = [0, 1, 2].map((i) => tpl.recoveryEmail(i, 'https://checkout.stripe.com/r/x', 'https://mavya.app/api/email/stop?u=a&t=b'));
   ok(all.every((m) => m.html.includes('href="https://checkout.stripe.com/r/x"') && m.html.includes('Start my 3-day free trial') && m.html.includes('Free for 3 days. Cancel anytime.') && m.text.includes('https://checkout.stripe.com/r/x')), 'every email: the recovery link button and the risk line, in HTML and text');
   ok(all.every((m) => m.html.includes('Unsubscribe') && m.text.includes('Unsubscribe: https://mavya.app/api/email/stop')), 'every email has a working unsubscribe link');
@@ -31,7 +36,8 @@ finish('recovery-email-checks', EXPECTED, () => checks, async () => {
   // runRecovery with stubs.
   const rows = new Set();
   const checkouts = {};
-  const supabase = { createSupabaseAdminClient: () => ({ from: (table) => {
+  const signupUsers = [];
+  const supabase = { createSupabaseAdminClient: () => ({ auth: { admin: { listUsers: async () => ({ data: { users: signupUsers }, error: null }) } }, from: (table) => {
     let id = null, user = null;
     const q = {
       upsert(row) { rows.add(row.id); return Promise.resolve({ error: null }); },
@@ -77,6 +83,25 @@ finish('recovery-email-checks', EXPECTED, () => checks, async () => {
   ok(await mod.runRecovery(exp + 73 * H, fetcher, list) === 0 && !rows.has('recovery:cs_a:2'), 'Resend down: not recorded');
   fail = false;
   ok(await mod.runRecovery(exp + 74 * H, fetcher, list) === 1 && sent[sent.length - 1].subject === 'not ready for users yet?' && sent[sent.length - 1].idem === 'recovery:cs_a:2', 'next pass retries email 3 with the same idempotency key');
+
+  // Signed up, never opened checkout (founder 2026-12-02: "anyone who signs up, we send them all emails").
+  const su = exp + 400 * H; // every checkout above is long past its last email
+  const U6 = '66666666-6666-6666-6666-666666666666', U7 = '77777777-7777-7777-7777-777777777777', U8 = '88888888-8888-8888-8888-888888888888', U9 = '99999999-9999-9999-9999-999999999999', U10 = 'aaaaaaaa-0000-0000-0000-000000000000';
+  const acct = (id, at) => ({ id, email: `${id.slice(0, 2)}@ex.com`, created_at: new Date(at).toISOString() });
+  signupUsers.push(acct(U6, su - 2 * H), acct(U7, su - 2 * H), acct(U8, su - 2 * H), acct(U9, su - 30 * 24 * H), acct(U10, su - 2 * H));
+  checkouts[U7] = { session_id: 'cs_g', created_at: new Date(su - H).toISOString() };
+  subs.add(U8);
+  let before = sent.length;
+  ok(await mod.runRecovery(su, fetcher, list) === 2 && sent.slice(before).map((m) => m.to).sort().join() === '66@ex.com,aa@ex.com' && sent.slice(before).every((m) => m.subject === 'you were one click away' && /^recovery:signup:.{36}:0$/.test(m.idem)), 'signed up an hour+ ago, never opened checkout: email 1 (once per person and step)');
+  ok(!sent.slice(before).some((m) => ['77@ex.com', '88@ex.com', '99@ex.com'].includes(m.to)), 'opened a checkout, has a trial, or signed up a month ago: nothing from the signup path');
+  ok(await mod.runRecovery(su + 5 * 60_000, fetcher, list) === 0, 'the next pass sends nothing again');
+  // U10 opens a checkout that expires: its email 1 was already sent from signup, so it is skipped.
+  sessions.push(sess('cs_j', U10, 'expired', su));
+  checkouts[U10] = { session_id: 'cs_j', created_at: new Date(su).toISOString() };
+  before = sent.length;
+  ok(await mod.runRecovery(su + H + 10 * 60_000, fetcher, list) === 0 && sent.length === before, 'signup moves to checkout: a step already sent is not sent twice');
+  ok(await mod.runRecovery(su + 24 * H, fetcher, list) === 1 && sent[sent.length - 1].to === '66@ex.com' && sent[sent.length - 1].subject === 'i copied a 5M-view reel for my app', 'a day later: email 2 to the signup');
+  ok(await mod.runRecovery(su + 119.5 * H, fetcher, list) === 1 && sent[sent.length - 1].subject === 'quick question' && !sent[sent.length - 1].html.includes('Start my 3-day free trial'), 'day 5: the plain question');
 
   const t = mod.stopToken(U1);
   ok(mod.validStop(U1, t) && !mod.validStop(U2, t) && !mod.validStop(U1, '0'.repeat(32)) && !mod.validStop('x', t), 'unsubscribe link is signed per user');

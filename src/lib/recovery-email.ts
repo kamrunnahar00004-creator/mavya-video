@@ -1,16 +1,17 @@
 /**
- * Checkout recovery emails (founder 2026-11-27, copy written with the founder): three short notes from the founder to
- * someone who opened checkout and left without starting the trial. Sent about 1 hour, 1 day and 3 days after the
- * checkout expired (src/lib/server/checkout-recovery.ts), each at most once, stopped by a trial or an unsubscribe.
- * No em or en dashes (founder rule).
+ * Follow-up emails (founder 2026-11-27, copy written with the founder): short notes from the founder to someone who
+ * did not start the trial, sent by src/lib/server/checkout-recovery.ts, each at most once, stopped by a trial or an
+ * unsubscribe. Since 2026-12-02 (founder: "anyone who signs up, we send them all emails") they go to every signup,
+ * timed from the checkout's expiry, or from an hour after signup for people who never opened checkout; and a 4th
+ * plain question on day 5 asks what they wanted and what stopped them (market data). No em or en dashes (founder rule).
  */
 
 export const SITE = "https://mavya.app";
-/** Hours after the checkout expired that each email is due; each stays due for a day, then it is skipped. */
-export const STEP_HOURS = [0, 24, 72] as const;
+/** Hours after the start (checkout expired, or signup + 1 h) that each email is due; each stays due for a day. */
+export const STEP_HOURS = [0, 24, 72, 120] as const;
 export const DUE_WINDOW_H = 24;
 
-/** The step (0, 1, 2) due at `now` for a checkout that expired at `expiresAt` (ms), or null. */
+/** The step (0 to 3) due at `now` for a start time `expiresAt` (ms), or null. */
 export function dueStep(expiresAt: number, now: number): number | null {
   const h = (now - expiresAt) / 3600_000;
   for (let i = STEP_HOURS.length - 1; i >= 0; i--) if (h >= STEP_HOURS[i] && h < STEP_HOURS[i] + DUE_WINDOW_H) return i;
@@ -26,7 +27,8 @@ const footer = (stop: string) => `<p style="margin:0;font-size:12px;color:#888">
 const wrap = (body: string) => `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:15px;line-height:1.6;color:#111;max-width:520px">${body}</div>`;
 
 type Line = string | { gif: true };
-const STEPS: { subject: string; lines: Line[]; ask: string }[] = [
+// `plain`: a personal question, no button or trial pitch (so it reads like a note, and gets replies).
+const STEPS: { subject: string; lines: Line[]; ask: string; plain?: true }[] = [
   {
     subject: "you were one click away",
     lines: ["Hey there,", "You were one click away from your first viral reel.", "Did something stop you?", "If anything was unclear, just reply. I read every email.", "If you just got pulled away, your trial is still waiting."],
@@ -45,16 +47,26 @@ const STEPS: { subject: string; lines: Line[]; ask: string }[] = [
   },
   {
     subject: "not ready for users yet?",
-    lines: ["Hey there,", "This is my last email about this.", "If you're not ready for users yet, no problem.", "When you are, Mavya is here.", "Pick a viral reel. Make it about your app. Post it.", "10 hooks. 10 demos. 100 shots at going viral."],
+    lines: ["Hey there,", "If you're not ready for users yet, no problem.", "When you are, Mavya is here.", "Pick a viral reel. Make it about your app. Post it.", "10 hooks. 10 demos. 100 shots at going viral."],
     ask: "Ready now? Make your first reel free.",
+  },
+  {
+    subject: "quick question",
+    lines: ["Hey, Farhan here. I built Mavya.", "You signed up but didn't start the trial. Totally fine, I'm just trying to learn.", "What were you hoping Mavya would do for you? And what made you stop?", "One line is perfect. I read every reply."],
+    ask: "",
+    plain: true,
   },
 ];
 
-/** Email `step` (0 to 2): subject, HTML and plain text. `link` reopens their checkout; `stop` unsubscribes. */
+/** Email `step` (0 to 3): subject, HTML and plain text. `link` reopens their checkout; `stop` unsubscribes. */
 export function recoveryEmail(step: number, link: string, stop: string): { subject: string; html: string; text: string } {
   const s = STEPS[step];
   const gif = `<a href="${esc(link)}"><img src="${SITE}/email/before-after.gif" width="420" alt="A viral hook and the same hook made with Mavya" style="display:block;width:100%;max-width:420px;height:auto;border-radius:8px;margin:0 0 18px"></a>`;
   const body = s.lines.map((l) => (typeof l === "string" ? p(esc(l)) : gif)).join("") + (s.ask ? p(esc(s.ask)) : "");
+  if (s.plain) {
+    const text = [...s.lines.filter((l): l is string => typeof l === "string"), "Farhan", "", `Unsubscribe: ${stop}`].join("\n\n");
+    return { subject: s.subject, html: wrap(body + `<p style="margin:0 0 28px">Farhan</p>` + footer(stop)), text };
+  }
   const html = wrap(body + button(link) + RISK + SIGN + footer(stop));
   const text = [...s.lines.filter((l): l is string => typeof l === "string"), ...(s.ask ? [s.ask] : []), `Start my 3-day free trial: ${link}`, "Free for 3 days. Cancel anytime.", "", "Farhan", "Founder, Mavya", "", `Unsubscribe: ${stop}`].join("\n\n");
   return { subject: s.subject, html, text };
