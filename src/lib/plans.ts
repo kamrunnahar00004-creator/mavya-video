@@ -39,8 +39,8 @@ export const PLANS: Plan[] = [
     price: 29,
     yearly: 290,
     hooks: 20,
-    line: "Everything you need to go viral",
-    features: ["20 AI video hooks a month", "Unlimited text on screen", "Unlimited shot-by-shot scripts", "Unlimited AI characters", "Unlimited edits", "Unlimited exports"],
+    line: "Viral reels, remade for your app",
+    features: ["20 AI hooks a month", "Library of hooks that already went viral", "Unlimited scripts from any viral reel", "AI characters or your own face", "Add your app demo, text and music", "Content calendar with captions", "Unlimited edits and exports"],
   },
   {
     id: "pro",
@@ -48,10 +48,10 @@ export const PLANS: Plan[] = [
     price: 59,
     yearly: 590,
     hooks: 60,
-    line: "Our team in your corner every week",
+    line: "3x hooks + weekly expert review",
     plus: "Starter",
     popular: true,
-    features: ["60 AI video hooks a month", "Weekly review and feedback", "Priority generation"],
+    features: ["60 AI hooks a month", "Weekly review of your videos", "Hook picks for your app every week", "Your hooks made first"],
   },
   {
     id: "studio",
@@ -59,9 +59,9 @@ export const PLANS: Plan[] = [
     price: 99,
     yearly: 990,
     hooks: 150,
-    line: "One on one with a short-form expert",
+    line: "Your own short-form expert",
     plus: "Pro",
-    features: ["150 AI video hooks a month", "Your own social media consultant", "1:1 guidance and priority support"],
+    features: ["150 AI hooks a month", "Your own social media consultant", "Strategy for your app, built with you", "1:1 guidance when you need it", "Priority support"],
   },
 ];
 

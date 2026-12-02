@@ -268,6 +268,17 @@ async function main() {
   await ok('pricing: eligible signed-in sees the trial', () => { const h = button({ kind: 'none', trial: true }, 'annual', 'pro'); assert.ok(h.includes('Start free trial')); assert.ok(h.includes('3 days free, then $590/yr')); });
   await ok('pricing: ineligible signed-in sees a normal plan button', () => { const h = button({ kind: 'none', trial: false }); assert.ok(h.includes('Choose Starter')); assert.ok(!h.includes('free')); });
   await ok('pricing: a plan holder is not offered a trial', () => { const h = button({ kind: 'plan', plan: 'starter' }, 'monthly', 'pro'); assert.ok(h.includes('Switch to Pro')); assert.ok(!h.includes('free')); });
+  const heading = (viewer) => renderToStaticMarkup(React.createElement(pricing.PricingHeading, { viewer }));
+  await ok('pricing heading: the trial leads for signed-out, loading and eligible viewers', () => {
+    for (const v of [{ kind: 'out' }, { kind: 'loading' }, { kind: 'error' }, { kind: 'none', trial: true }]) {
+      const h = heading(v); assert.ok(h.includes('Try Mavya free for 3 days'), v.kind); assert.ok(h.includes('Make 3 AI hooks on us. $0 today, cancel anytime.'), v.kind); assert.ok(!h.includes('Plans for every creator'), v.kind);
+    }
+  });
+  await ok('pricing heading: plan holders and past-trial accounts keep the plain heading', () => {
+    for (const v of [{ kind: 'plan', plan: 'starter' }, { kind: 'none', trial: false }, { kind: 'billing' }]) {
+      const h = heading(v); assert.ok(h.includes('Plans for every creator'), v.kind); assert.ok(h.includes('Every plan makes AI hooks from day one.'), v.kind); assert.ok(!h.includes('free for'), v.kind);
+    }
+  });
   await ok('pricing: FAQ states the trial terms', () => {
     const page = renderToStaticMarkup(React.createElement(pricing.PricingPage));
     assert.ok(page.includes('Is there a free trial?'));

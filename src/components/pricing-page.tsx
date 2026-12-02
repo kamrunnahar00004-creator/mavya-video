@@ -34,22 +34,25 @@ const ALL_COMPARE: { group: string; rows: { label: string; cells: (string | bool
     rows: [
       { label: "AI video hooks a month", cells: [...PLANS.map((p) => String(p.hooks)), "Unlimited"] },
       { label: "Text on screen", cells: ["Unlimited", "Unlimited", "Unlimited", "Unlimited"] },
-      { label: "Shot-by-shot scripts for your app", cells: ["Unlimited", "Unlimited", "Unlimited", "Unlimited"] },
+      { label: "Scripts from any viral reel", cells: ["Unlimited", "Unlimited", "Unlimited", "Unlimited"] },
       { label: "AI characters, or your own face", cells: ["Unlimited", "Unlimited", "Unlimited", "Unlimited"] },
       { label: "Viral hook library", cells: [true, true, true, true] },
       { label: "Edits", cells: ["Unlimited", "Unlimited", "Unlimited", "Unlimited"] },
       { label: "Exports", cells: ["Unlimited", "Unlimited", "Unlimited", "Unlimited"] },
+      { label: "Add your app demo", cells: [true, true, true, true] },
+      { label: "Content calendar with captions", cells: [true, true, true, true] },
       { label: "Trending songs", cells: [true, true, true, true] },
-      { label: "Priority generation", cells: [false, true, true, true] },
+      { label: "Your hooks made first", cells: [false, true, true, true] },
     ],
   },
   {
     group: "Our team",
     rows: [
-      { label: "Weekly review and feedback", cells: [false, true, true, true] },
+      { label: "Weekly review of your videos", cells: [false, true, true, true] },
       { label: "Weekly hook picks for your app", cells: [false, true, true, true] },
       { label: "Your own social media consultant", cells: [false, false, true, true] },
       { label: "1:1 guidance", cells: [false, false, true, true] },
+      { label: "Priority support", cells: [false, false, true, true] },
     ],
   },
   {
@@ -220,6 +223,18 @@ function BusinessCard() {
   );
 }
 
+/** Founder 2026-12-02: the trial is the headline for anyone who can still start it (signed out, still loading, or a
+ * new account); paying and past-trial accounts keep the plain heading. */
+export function PricingHeading({ viewer }: { viewer: Viewer }) {
+  const trial = viewer.kind === "out" || viewer.kind === "loading" || viewer.kind === "error" || (viewer.kind === "none" && viewer.trial);
+  return (
+    <>
+      <h1 className="text-center text-[34px] font-semibold leading-[1.08] tracking-[-0.025em] sm:text-[44px]">{trial ? `Try Mavya free for ${TRIAL.days} days` : "Plans for every creator"}</h1>
+      <p className="mx-auto mt-3 max-w-[52ch] text-center text-[16px] text-muted">{trial ? `Make ${TRIAL.hooks} AI hooks on us. $0 today, cancel anytime.` : "Every plan makes AI hooks from day one."}</p>
+    </>
+  );
+}
+
 export function PricingPage() {
   const [cycle, setCycle] = useState<BillingCycle>("monthly");
   const viewer = useViewer();
@@ -228,8 +243,7 @@ export function PricingPage() {
       <MarketingHeader active="pricing" />
 
       <main className="mx-auto max-w-[1240px] px-5 pb-24 pt-14 sm:pt-20">
-        <h1 className="text-center text-[34px] font-semibold leading-[1.08] tracking-[-0.025em] sm:text-[44px]">Plans for every creator</h1>
-        <p className="mx-auto mt-3 max-w-[52ch] text-center text-[16px] text-muted">Every plan makes AI hooks from day one.</p>
+        <PricingHeading viewer={viewer} />
 
         {/* Monthly / Yearly */}
         <div className="mt-8 flex items-center justify-center gap-2.5">
