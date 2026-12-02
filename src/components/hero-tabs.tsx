@@ -127,8 +127,10 @@ function ScriptDemo() {
                     </Section>
                     <Section icon={<Camera />} title="How to film">
                       <ul className="mt-1.5 space-y-1">
-                        {/* One line of key words (founder 2026-12-02: bullets made it congested). */}
-                        <li className="mt-0.5 text-[14px] font-bold leading-snug">{s.film.map(([b]) => b).join(" · ")}</li>
+                        {/* Bullets with the reason again (founder 2026-12-02); the card is tall enough, the list scrolls. */}
+                        {s.film.map(([b, rest]) => (
+                          <li key={b} className="relative mt-1.5 pl-3.5 text-[14px] font-bold leading-snug before:absolute before:left-0 before:top-[8px] before:h-[5px] before:w-[5px] before:bg-accent">{b}{rest && <span className="font-medium text-muted"> {rest}</span>}</li>
+                        ))}
                       </ul>
                     </Section>
                     <Section icon={<Type />} title="Text on screen">
