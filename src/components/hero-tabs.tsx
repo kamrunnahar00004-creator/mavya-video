@@ -93,56 +93,56 @@ function LikeThis({ at, label, className }: { at: readonly [number, number]; lab
 function ScriptDemo() {
   const [open, setOpen] = useState(2);
   return (
-    // Taller than the Hook pair (founder 2026-12-02: a longer scroll area gives the shots room to breathe).
-    <div className={`${FRAME.replace("aspect-[9/8]", "aspect-square")} flex bg-panel`}>
-      <div className="flex min-w-0 flex-1 flex-col bg-panel pl-4 pt-3.5 sm:pl-[18px] sm:pt-4">
-        <p className="pr-4 text-[15px] font-black leading-tight tracking-[-0.02em] sm:text-[16px]">Viral script for your app, shot by shot</p>
-        <div className="mt-1.5 flex items-center justify-between gap-2 pr-4 text-[12.5px]">
+    // Much taller than the Hook pair (founder 2026-12-02: "really congested"): a long scroll area, room to breathe.
+    <div className={`${FRAME.replace("aspect-[9/8]", "aspect-[3/5] sm:aspect-[3/4]")} flex bg-panel`}>
+      <div className="flex min-w-0 flex-1 flex-col bg-panel pl-4 pt-4 sm:pl-6 sm:pt-6">
+        <p className="pr-4 text-[16px] font-black leading-tight tracking-[-0.02em] sm:pr-6 sm:text-[19px]">Viral script for your app, shot by shot</p>
+        <div className="mt-2 flex items-center justify-between gap-2 pr-4 text-[13px] sm:pr-6 sm:text-[14px]">
           <span className="font-bold text-accent">My app: <b className="text-text">mavya.app</b>
             <a href="https://mavya.app" target="_blank" rel="noopener" aria-label="Open mavya.app" className="ml-1.5 inline-flex h-5 w-5 items-center justify-center border border-line align-[-5px] text-accent hover:border-accent"><Globe className="h-3 w-3" /></a>
           </span>
           <span className="whitespace-nowrap font-bold text-soft">4 shots · 10 sec</span>
         </div>
         {/* Only the list scrolls; its scrollbar runs its full height (founder 2026-12-02). */}
-        <ol className="mt-2.5 min-h-0 flex-1 overflow-y-scroll pb-3 pr-2.5 [scrollbar-color:var(--line-strong)_var(--raised)] [scrollbar-width:thin]">
+        <ol className="mt-4 min-h-0 flex-1 overflow-y-scroll pb-4 pr-3 sm:pr-4 [scrollbar-color:var(--line-strong)_var(--raised)] [scrollbar-width:thin]">
           {SHOTS.map((s, i) => {
             const on = i === open;
             return (
               <li key={s.title} className={`border-t border-line last:border-b ${on ? "bg-[#f4f8fc]" : ""}`}>
-                <button type="button" aria-expanded={on} onClick={() => setOpen(on ? -1 : i)} className="flex w-full items-center gap-2.5 px-1 py-3 text-left">
+                <button type="button" aria-expanded={on} onClick={() => setOpen(on ? -1 : i)} className="flex w-full items-center gap-3 px-1 py-4 text-left">
                   <span className={`flex h-6 w-6 shrink-0 items-center justify-center border-2 text-[12px] font-bold ${on ? "border-accent text-accent" : "border-line-strong text-muted"}`}>{i + 1}</span>
-                  <span className="flex-1 text-[14px] font-bold">{s.title}</span>
+                  <span className="flex-1 text-[15px] font-bold sm:text-[16px]">{s.title}</span>
                   <span className="text-[12px] font-bold text-soft">{s.seconds} sec</span>
                 </button>
                 {on && (
                   // The example plays right in the open shot (founder 2026-12-02): the script takes the whole card.
-                  <div className="grid grid-cols-[1fr_88px] gap-3 pb-3 pl-[42px] pr-2 sm:grid-cols-[1fr_128px]">
+                  <div className="grid grid-cols-[1fr_78px] gap-3 pb-5 pl-[44px] pr-1 sm:grid-cols-[1fr_118px] sm:gap-5 sm:pr-2">
                     <div className="min-w-0">
                     <Section icon={<Smartphone />} title="Do this">
-                      <ol className="mt-1.5 space-y-1.5">
+                      <ol className="mt-2 space-y-2">
                         {s.steps.map((st, k) => (
-                          <li key={st} className="flex items-center gap-2 text-[13px] leading-snug"><b className="flex h-[18px] w-[18px] shrink-0 items-center justify-center bg-accent text-[11px] text-white">{k + 1}</b>{st}</li>
+                          <li key={st} className="flex items-center gap-2.5 text-[14px] leading-snug"><b className="flex h-[18px] w-[18px] shrink-0 items-center justify-center bg-accent text-[11px] text-white">{k + 1}</b>{st}</li>
                         ))}
                       </ol>
                     </Section>
                     <Section icon={<Camera />} title="How to film">
                       <ul className="mt-1.5 space-y-1">
                         {/* One line of key words (founder 2026-12-02: bullets made it congested). */}
-                        <li className="text-[13px] font-bold leading-snug">{s.film.map(([b]) => b).join(" · ")}</li>
+                        <li className="mt-0.5 text-[14px] font-bold leading-snug">{s.film.map(([b]) => b).join(" · ")}</li>
                       </ul>
                     </Section>
                     <Section icon={<Type />} title="Text on screen">
-                      <span className="mt-1 inline-block bg-ink px-2 py-1 text-[12.5px] font-bold text-white">{s.text}</span>
+                      <span className="mt-2 inline-block bg-ink px-2.5 py-1.5 text-[13px] font-bold text-white">{s.text}</span>
                     </Section>
-                    <div className="mt-2.5 flex flex-wrap gap-2">
+                    <div className="mt-4 flex flex-wrap gap-2.5">
                       <span className="btn-primary px-3 py-1.5 text-[12.5px]"><Upload className="h-3.5 w-3.5" />Upload clip</span>
                       <span className="inline-flex items-center gap-1.5 border border-line-strong bg-panel px-3 py-1.5 text-[12.5px] font-bold"><Smartphone className="h-3.5 w-3.5" />Film on phone</span>
                     </div>
                     </div>
                     <figure className="self-start">
-                      <figcaption className="bg-accent px-1.5 py-1 text-center text-[11px] font-bold text-white">Film like this</figcaption>
+                      <figcaption className="whitespace-nowrap bg-accent px-1 py-1 text-center text-[10px] font-bold text-white sm:px-1.5 sm:text-[11px]">Film like this</figcaption>
                       <LikeThis at={s.at} label={s.title} className="block aspect-[9/16] w-full bg-black object-cover" />
-                      <span className="mt-1 block text-center text-[10.5px] leading-tight text-soft">From a {LIKE.views}-view reel</span>
+                      <span className="mt-1 block text-center text-[10px] leading-tight text-soft sm:text-[10.5px]">From a {LIKE.views}-view reel</span>
                     </figure>
                   </div>
                 )}
@@ -157,7 +157,7 @@ function ScriptDemo() {
 
 function Section({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
-    <div className="border-t border-dashed border-line py-2.5 first-of-type:border-t-0">
+    <div className="border-t border-dashed border-line py-3.5 first-of-type:border-t-0 first-of-type:pt-1">
       <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.05em] text-soft [&_svg]:h-3.5 [&_svg]:w-3.5 [&_svg]:text-accent">{icon}{title}</p>
       {children}
     </div>
