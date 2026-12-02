@@ -54,7 +54,7 @@ const SHOTS = [
   { title: "Pick a viral hook", seconds: 3, steps: ["Click Browse hooks", "Pick one with millions of views"],
     film: [["Tight handheld", "over the laptop screen"], ["Follow the cursor", "as you scroll"], ["Pause", "on the view count"]], text: "I picked a hook that got 5M views", at: [6.5, 10.5] },
   { title: "Pick a character", seconds: 3, steps: ["Pick an AI character", "Click Make my hook"],
-    film: [["Medium close up", "screen and edge of keyboard"], ["Show the click", "on the button"], ["Hold still", "as it starts"]], text: "One click and it made the hook for my app", at: [15.5, 18.5] },
+    film: [["Medium close up", "screen + keyboard"], ["Show the click", "on the button"], ["Hold still", "as it starts"]], text: "One click and it made the hook for my app", at: [15.5, 18.5] },
   { title: "Your hook is ready", seconds: 2, steps: ["Let the hook play", "End on the finished video"],
     film: [["Tight framing", "on the finished video"], ["Sound on", ""], ["Let it play", "2 full seconds"]], text: "My hook was ready in under 2 minutes", at: [18.5, 20] },
 ] as const;
@@ -91,7 +91,7 @@ function LikeThis({ at, label, className }: { at: readonly [number, number]; lab
 }
 
 function ScriptDemo() {
-  const [open, setOpen] = useState(2);
+  const [open, setOpen] = useState(0); // the first shot open (founder 2026-12-02)
   return (
     // Much taller than the Hook pair (founder 2026-12-02: "really congested"): a long scroll area, room to breathe.
     <div className={`${FRAME.replace("aspect-[9/8]", "aspect-[3/5] sm:aspect-[3/4]")} flex bg-panel`}>
