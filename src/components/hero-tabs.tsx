@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, Globe, Smartphone, Type, Upload } from "lucide-react";
 import { HookSlides, type HookPairData } from "@/components/hook-pair";
-import { usePhoneWidth } from "@/lib/use-phone";
 
 /**
  * Landing hero (founder 2026-12-02): three tabs over one card the size of the Hook pair. Hook: viral hook next to the
@@ -61,7 +60,7 @@ const SHOTS = [
 ] as const;
 
 /** Plays only [start, end) of the reel, on a loop; jumps when the shot changes. */
-function LikeThis({ at, className }: { at: readonly [number, number]; className?: string }) {
+function LikeThis({ at, label, className }: { at: readonly [number, number]; label: string; className?: string }) {
   const v = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const el = v.current;
@@ -78,19 +77,21 @@ function LikeThis({ at, className }: { at: readonly [number, number]; className?
     el.addEventListener("ended", onEnd);
     raf = requestAnimationFrame(tick);
     // Off screen (scrolled down the page): paused; back on screen: plays again.
-    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (!seen) el.pause(); else if (!reduce) void el.play().catch(() => undefined); }, { threshold: 0.25 });
+    const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting && e.intersectionRatio >= 0.25; if (!seen) el.pause(); else if (!reduce) void el.play().catch(() => undefined); }, { threshold: [0, 0.25] });
     io.observe(el);
     return () => { cancelAnimationFrame(raf); io.disconnect(); el.removeEventListener("loadedmetadata", go); el.removeEventListener("ended", onEnd); el.pause(); };
   }, [at]);
-  return <video ref={v} src={LIKE.src} poster={LIKE.poster} muted playsInline preload="metadata" aria-hidden className={className} />;
+  // A click plays or pauses it (also the way to watch it with reduced motion on).
+  const toggle = () => { const el = v.current; if (!el) return; if (el.paused) void el.play().catch(() => undefined); else el.pause(); };
+  return (
+    <button type="button" onClick={toggle} aria-label={`Example of how to film: ${label}. Play or pause`} className="block w-full">
+      <video ref={v} src={LIKE.src} poster={LIKE.poster} muted playsInline preload="metadata" aria-hidden className={className} />
+    </button>
+  );
 }
 
 function ScriptDemo() {
   const [open, setOpen] = useState(2);
-  // The example on the side follows the last shot opened; closing one never jumps it to another (Codex 2026-12-02).
-  const [shown, setShown] = useState(2);
-  const phone = usePhoneWidth();
-  const shot = SHOTS[shown];
   return (
     // Taller than the Hook pair (founder 2026-12-02: a longer scroll area gives the shots room to breathe).
     <div className={`${FRAME.replace("aspect-[9/8]", "aspect-square")} flex bg-panel`}>
@@ -108,14 +109,15 @@ function ScriptDemo() {
             const on = i === open;
             return (
               <li key={s.title} className={`border-t border-line last:border-b ${on ? "bg-[#f4f8fc]" : ""}`}>
-                <button type="button" aria-expanded={on} onClick={() => { setOpen(on ? -1 : i); if (!on) setShown(i); }} className="flex w-full items-center gap-2.5 px-1 py-3 text-left">
+                <button type="button" aria-expanded={on} onClick={() => setOpen(on ? -1 : i)} className="flex w-full items-center gap-2.5 px-1 py-3 text-left">
                   <span className={`flex h-6 w-6 shrink-0 items-center justify-center border-2 text-[12px] font-bold ${on ? "border-accent text-accent" : "border-line-strong text-muted"}`}>{i + 1}</span>
                   <span className="flex-1 text-[14px] font-bold">{s.title}</span>
                   <span className="text-[12px] font-bold text-soft">{s.seconds} sec</span>
                 </button>
                 {on && (
-                  <div className="pb-3 pl-[42px] pr-2">
-                    {phone && <LikeThis at={s.at} className="float-right mb-2 ml-2 aspect-[9/16] w-[72px] bg-black object-contain" />}
+                  // The example plays right in the open shot (founder 2026-12-02): the script takes the whole card.
+                  <div className="grid grid-cols-[1fr_88px] gap-3 pb-3 pl-[42px] pr-2 sm:grid-cols-[1fr_128px]">
+                    <div className="min-w-0">
                     <Section icon={<Smartphone />} title="Do this">
                       <ol className="mt-1.5 space-y-1.5">
                         {s.steps.map((st, k) => (
@@ -138,6 +140,12 @@ function ScriptDemo() {
                       <span className="btn-primary px-3 py-1.5 text-[12.5px]"><Upload className="h-3.5 w-3.5" />Upload clip</span>
                       <span className="inline-flex items-center gap-1.5 border border-line-strong bg-panel px-3 py-1.5 text-[12.5px] font-bold"><Smartphone className="h-3.5 w-3.5" />Film on phone</span>
                     </div>
+                    </div>
+                    <figure className="self-start">
+                      <figcaption className="bg-accent px-1.5 py-1 text-center text-[11px] font-bold text-white">Film like this</figcaption>
+                      <LikeThis at={s.at} label={s.title} className="block aspect-[9/16] w-full bg-black object-cover" />
+                      <span className="mt-1 block text-center text-[10.5px] leading-tight text-soft">Copied from a {LIKE.views}-view reel</span>
+                    </figure>
                   </div>
                 )}
               </li>
@@ -145,13 +153,6 @@ function ScriptDemo() {
           })}
         </ol>
       </div>
-      {!phone && (
-        <div className="relative flex w-[30%] shrink-0 flex-col items-center justify-center bg-ink px-2.5 pb-2.5 pt-10">
-          <span className="absolute left-2.5 top-2.5 bg-accent px-2 py-1 text-[11.5px] font-bold text-white">Like this</span>
-          <LikeThis at={shot.at} className="aspect-[9/16] w-full bg-black object-contain" />
-          <span className="mt-2 text-center text-[11px] text-[#c9d2dc]">Script copied from a {LIKE.views}-view reel</span>
-        </div>
-      )}
     </div>
   );
 }

@@ -20,14 +20,14 @@ ok((ht.match(/title: "/g) ?? []).length === 4 && /at: \[3\.33, 6\.5\]/.test(ht) 
 ok(/const LIKE = \{ src: "\/landing\/lib-DZQq5b8y5-X\.mp4"/.test(ht) && fs.existsSync('public/landing/lib-DZQq5b8y5-X.mp4'), '"Like this" plays a real library reel filmed on a laptop');
 ok(/const end = Math\.min\(at\[1\] - 0\.05, \(el\.duration \|\| at\[1\] \+ 1\) - 0\.08\);/.test(ht) && /raf = requestAnimationFrame\(tick\)/.test(ht) && /el\.addEventListener\("ended", onEnd\)/.test(ht), 'only that shot\'s moment loops, checked every frame; the last shot restarts at the end of the file (Codex)');
 ok((ht.match(/new IntersectionObserver/g) ?? []).length === 2, 'both videos pause off screen (Codex)');
-ok(/const \[shown, setShown\] = useState\(2\);/.test(ht) && /if \(!on\) setShown\(i\);/.test(ht), 'closing a shot never switches the example to another shot (Codex)');
+ok(/<LikeThis at=\{s\.at\} label=\{s\.title\}/.test(ht) && /e\.intersectionRatio >= 0\.25/.test(ht) && /Example of how to film/.test(ht), 'each open shot plays its own moment; click to play or pause; named for screen readers (Codex)');
 ok(/const left = Math\.min\(Math\.max\(x, 58\), Math\.max\(58, w - 58\)\);/.test(ht), 'tooltips stay inside the card (Codex)');
 ok(/tabIndex=\{0\}/.test(ht) && /e\.key !== "ArrowLeft" && e\.key !== "ArrowRight"/.test(ht) && /onBlur=\{\(\) => setTip\(null\)\}/.test(ht) && /Math\.max\(12, \(v \/ max\) \* 100\)/.test(ht), 'keyboard: arrows through the visitors chart; bars clear on blur and are big enough to tap (Codex)');
 ok(/aria-expanded=\{on\}/.test(ht) && /setOpen\(on \? -1 : i\)/.test(ht), 'tapping a shot opens it (again closes it)');
-ok(/\{s\.film\.map\(\(\[b\]\) => \(/.test(ht) && /w-\[30%\] shrink-0/.test(ht) && /title="Do this"/.test(ht) && /title="How to film"/.test(ht) && /title="Text on screen"/.test(ht) && /Upload clip/.test(ht) && /Film on phone/.test(ht), 'each shot: Do this, How to film, Text on screen, Upload clip and Film on phone');
+ok(/\{s\.film\.map\(\(\[b\]\) => \(/.test(ht) && /title="Do this"/.test(ht) && /title="How to film"/.test(ht) && /title="Text on screen"/.test(ht) && /Upload clip/.test(ht) && /Film on phone/.test(ht), 'each shot: Do this, How to film, Text on screen, Upload clip and Film on phone');
 ok(/overflow-y-scroll/.test(ht), 'the shot list scrolls inside the card (the header stays)');
-ok(/Script copied from a \{LIKE\.views\}-view reel/.test(ht), 'says the script is copied from a viral reel');
-ok(/\{phone && <LikeThis/.test(ht) && /\{!phone && \(/.test(ht), 'phones: the example sits inside the open shot (no room for a side column)');
+ok(/Copied from a \{LIKE\.views\}-view reel/.test(ht) && />Film like this</.test(ht), '"Film like this", copied from a viral reel');
+ok(/grid grid-cols-\[1fr_88px\] gap-3[^"]*sm:grid-cols-\[1fr_128px\]/.test(ht) && !/w-\[30%\] shrink-0/.test(ht), 'the example plays inside the open shot; the script takes the whole card');
 ok(!/One click\.\.\./.test(ht) && /One click and it made the hook for my app/.test(ht), 'text on screen in full sentences');
 // Result
 ok(/src="\/landing\/result-reel\.mp4"/.test(ht) && fs.existsSync('public/landing/result-reel.mp4') && fs.statSync('public/landing/result-reel.mp4').size < 2_000_000, 'the founder\'s reel, made light for the web');
