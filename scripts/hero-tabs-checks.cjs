@@ -37,5 +37,6 @@ ok(/setAt\(\{ i, px:/.test(ht) && /onTouchStart=/.test(ht), 'hover or touch the 
 ok(/prefers-reduced-motion: reduce/.test(ht), 'no autoplay for people who prefer reduced motion');
 ok(!/[—–]/.test(ht), 'no em or en dashes');
 ok(/items-start gap-12/.test(landing) && /lg:pt-\[96px\]/.test(landing), 'the headline stays put when a tab changes the right side\'s height');
-assert.equal(checks, 28);
+ok(/click \*New video\*/.test(ht) && /\{bold\(st\)\}/.test(ht) && /text\.split\(\/\\\*\(\[\^\*\]\+\)\\\*\/g\)/.test(ht), 'Do this: the button names and key words are bold');
+assert.equal(checks, 29);
 console.log(`hero-tabs-checks: ${checks} checks pass`);

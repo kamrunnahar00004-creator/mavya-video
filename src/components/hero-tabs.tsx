@@ -49,13 +49,13 @@ const FRAME = "w-full aspect-[9/8] overflow-hidden border-2 border-ink bg-ink sh
  */
 const LIKE = { src: "/landing/lib-DZQq5b8y5-X.mp4", poster: "/landing/lib-DZQq5b8y5-X.webp", views: "2.7M" };
 const SHOTS = [
-  { title: "Paste your link", seconds: 2, steps: ["Open mavya.app, click New video", "Paste your link, click Analyze"],
+  { title: "Paste your link", seconds: 2, steps: ["Open mavya.app, click *New video*", "Paste your link, click *Analyze*"],
     film: [["Phone in hand", "filming the laptop"], ["Close up", "point at the screen with a pen"], ["No zoom", "link readable"]], text: "My app needed viral reels, so I tried this", at: [3.33, 6.5] },
-  { title: "Pick a viral hook", seconds: 3, steps: ["Click Browse hooks", "Pick one with millions of views"],
+  { title: "Pick a viral hook", seconds: 3, steps: ["Click *Browse hooks*", "Pick one with *millions of views*"],
     film: [["Tight handheld", "over the laptop screen"], ["Follow the cursor", "as you scroll"], ["Pause", "on the view count"]], text: "I picked a hook that got 5M views", at: [6.5, 10.5] },
-  { title: "Pick a character", seconds: 3, steps: ["Pick an AI character", "Click Make my hook"],
+  { title: "Pick a character", seconds: 3, steps: ["Pick an *AI character*", "Click *Make my hook*"],
     film: [["Medium close up", "screen + keyboard"], ["Show the click", "on the button"], ["Hold still", "as it starts"]], text: "One click and it made the hook for my app", at: [15.5, 18.5] },
-  { title: "Your hook is ready", seconds: 2, steps: ["Let the hook play", "End on the finished video"],
+  { title: "Your hook is ready", seconds: 2, steps: ["Let the *hook* play", "End on the *finished video*"],
     film: [["Tight framing", "on the finished video"], ["Sound on", ""], ["Let it play", "2 full seconds"]], text: "My hook was ready in under 2 minutes", at: [18.5, 20] },
 ] as const;
 
@@ -121,7 +121,7 @@ function ScriptDemo() {
                     <Section icon={<Smartphone />} title="Do this">
                       <ol className="mt-2 space-y-2">
                         {s.steps.map((st, k) => (
-                          <li key={st} className="flex items-center gap-2.5 text-[14px] leading-snug"><b className="flex h-[18px] w-[18px] shrink-0 items-center justify-center bg-accent text-[11px] text-white">{k + 1}</b>{st}</li>
+                          <li key={st} className="flex items-center gap-2.5 text-[14px] leading-snug"><b className="flex h-[18px] w-[18px] shrink-0 items-center justify-center bg-accent text-[11px] text-white">{k + 1}</b><span>{bold(st)}</span></li>
                         ))}
                       </ol>
                     </Section>
@@ -155,6 +155,11 @@ function ScriptDemo() {
       </div>
     </div>
   );
+}
+
+/** "*words*" in a step render bold: the button or thing to look for (founder 2026-12-02). */
+function bold(text: string) {
+  return text.split(/\*([^*]+)\*/g).map((part, i) => (i % 2 ? <b key={i} className="font-bold">{part}</b> : part));
 }
 
 function Section({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
