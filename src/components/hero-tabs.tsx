@@ -75,14 +75,21 @@ function LikeThis({ at, label, className }: { at: readonly [number, number]; lab
     let raf = 0, seen = false; // plays once the observer reports it on screen
     const go = () => { el.currentTime = at[0]; if (!reduce && seen) void el.play().catch(() => undefined); };
     const tick = () => { if (el.currentTime >= end || el.currentTime < at[0] - 0.3) el.currentTime = at[0]; raf = requestAnimationFrame(tick); };
-    const onEnd = () => go();
+    // The frame check runs only while it plays (Codex 2026-12-02: paused or off screen it wasted a phone's battery).
+    const onPlay = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); };
+    const onPause = () => cancelAnimationFrame(raf);
+    // It was playing, so it keeps playing from the moment's start (also when someone pressed Play with reduced motion),
+    // unless it has gone off screen meanwhile (Codex 2026-12-02).
+    const onEnd = () => { el.currentTime = at[0]; if (seen) void el.play().catch(() => undefined); };
     if (el.readyState >= 1) go(); else el.addEventListener("loadedmetadata", go, { once: true });
     el.addEventListener("ended", onEnd);
-    raf = requestAnimationFrame(tick);
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
+    if (!el.paused) onPlay();
     // Off screen (scrolled down the page): paused; back on screen: plays again.
     const io = new IntersectionObserver(([e]) => { seen = e.isIntersecting && e.intersectionRatio >= 0.25; if (!seen) el.pause(); else if (!reduce) void el.play().catch(() => undefined); }, { threshold: [0, 0.25] });
     io.observe(el);
-    return () => { cancelAnimationFrame(raf); io.disconnect(); el.removeEventListener("loadedmetadata", go); el.removeEventListener("ended", onEnd); el.pause(); };
+    return () => { cancelAnimationFrame(raf); io.disconnect(); el.removeEventListener("loadedmetadata", go); el.removeEventListener("ended", onEnd); el.removeEventListener("play", onPlay); el.removeEventListener("pause", onPause); el.pause(); };
   }, [at]);
   // A click plays or pauses it (also the way to watch it with reduced motion on).
   const toggle = () => { const el = v.current; if (!el) return; if (el.paused) void el.play().catch(() => undefined); else el.pause(); };
