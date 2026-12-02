@@ -47,16 +47,18 @@ const FRAME = "w-full aspect-[9/8] overflow-hidden border-2 border-ink bg-ink sh
  * library reel filmed on a laptop: DZQq5b8y5-X (2.7M views), whose demo shots are "Show the opportunity",
  * "Connect integration", "Input prompt", "Trigger execution", "Reveal output".
  */
-const LIKE = { src: "/landing/lib-DZQq5b8y5-X.mp4", poster: "/landing/lib-DZQq5b8y5-X.webp", views: "2.7M" };
+// The reel's demo part at 720 x 1280 (founder 2026-12-02: the 360 px landing copy looked blurry), so times are the
+// demo's own: the landing copy's time minus its 3.23 s hook.
+const LIKE = { src: "/landing/film-like-this.mp4", poster: "/landing/film-like-this.webp", views: "2.7M" };
 const SHOTS = [
   { title: "Paste your link", seconds: 2, steps: ["Open mavya.app, click *New video*", "Paste your link, click *Analyze*"],
-    film: [["Phone in hand", "filming the laptop"], ["Close up", "point at the screen with a pen"], ["No zoom", "link readable"]], text: "My app needed viral reels, so I tried this", at: [3.33, 6.5] },
+    film: [["Phone in hand", "filming the laptop"], ["Close up", "point at the screen with a pen"], ["No zoom", "link readable"]], text: "My app needed viral reels, so I tried this", at: [0.1, 3.27] },
   { title: "Pick a viral hook", seconds: 3, steps: ["Click *Browse hooks*", "Pick one with *millions of views*"],
-    film: [["Tight handheld", "over the laptop screen"], ["Follow the cursor", "as you scroll"], ["Pause", "on the view count"]], text: "I picked a hook that got 5M views", at: [6.5, 10.5] },
+    film: [["Tight handheld", "over the laptop screen"], ["Follow the cursor", "as you scroll"], ["Pause", "on the view count"]], text: "I picked a hook that got 5M views", at: [3.27, 7.27] },
   { title: "Pick a character", seconds: 3, steps: ["Pick an *AI character*", "Click *Make my hook*"],
-    film: [["Medium close up", "screen + keyboard"], ["Show the click", "on the button"], ["Hold still", "as it starts"]], text: "One click and it made the hook for my app", at: [15.5, 18.5] },
+    film: [["Medium close up", "screen + keyboard"], ["Show the click", "on the button"], ["Hold still", "as it starts"]], text: "One click and it made the hook for my app", at: [12.27, 15.27] },
   { title: "Your hook is ready", seconds: 2, steps: ["Let the *hook* play", "End on the *finished video*"],
-    film: [["Tight framing", "on the finished video"], ["Sound on", ""], ["Let it play", "2 full seconds"]], text: "My hook was ready in under 2 minutes", at: [18.5, 20] },
+    film: [["Tight framing", "on the finished video"], ["Sound on", ""], ["Let it play", "2 full seconds"]], text: "My hook was ready in under 2 minutes", at: [15.27, 16.75] },
 ] as const;
 
 /** Plays only [start, end) of the reel, on a loop; jumps when the shot changes. */
@@ -86,7 +88,7 @@ function LikeThis({ at, label, className }: { at: readonly [number, number]; lab
   const toggle = () => { const el = v.current; if (!el) return; if (el.paused) void el.play().catch(() => undefined); else el.pause(); };
   return (
     <button type="button" onClick={toggle} aria-label={`Example of how to film: ${label}. Play or pause`} className={`block focus-visible:outline-offset-[-3px] ${className ?? ""}`}>
-      <video ref={v} src={LIKE.src} poster={LIKE.poster} muted playsInline preload="metadata" aria-hidden className="block h-full w-full object-cover object-[center_45%]" />
+      <video ref={v} src={LIKE.src} poster={LIKE.poster} muted playsInline preload="metadata" aria-hidden className="block h-full w-full object-contain" />
     </button>
   );
 }
@@ -125,8 +127,8 @@ function ScriptDemo() {
                 {on && (
                   <div className="flex flex-col pb-5 pr-1 sm:px-2">
                     <figure>
-                      {/* The video sits absolutely in its box: its own 720 px width never stretches the card. */}
-                      <div className="relative aspect-[4/3] w-full overflow-hidden bg-black sm:aspect-[16/10]">
+                      {/* The whole tall clip on black (founder 2026-12-02: no crop), set absolutely: its 720 px never widens the card. */}
+                      <div className="relative aspect-square w-full overflow-hidden bg-black sm:aspect-[4/3]">
                         <LikeThis at={s.at} label={s.title} className="absolute inset-0" />
                         <figcaption className="pointer-events-none absolute left-0 top-0 bg-accent px-2 py-1 text-[11.5px] font-bold text-white">Film like this</figcaption>
                       </div>
