@@ -12,19 +12,22 @@ import { HookSlides, type HookPairData } from "@/components/hook-pair";
  */
 
 type Tab = "hook" | "demo" | "result";
-const TABS: { id: Tab; label: string }[] = [
+// App demo is hidden, not deleted (founder 2026-12-03: it felt like too much work, words and information for a
+// first look). Remove `hidden` to bring the tab back; ScriptDemo below is kept as it was.
+const TABS: { id: Tab; label: string; hidden?: true }[] = [
   { id: "hook", label: "Hook" },
-  { id: "demo", label: "App demo" },
+  { id: "demo", label: "App demo", hidden: true },
   { id: "result", label: "Result" },
 ];
+const SHOWN = TABS.filter((t) => !t.hidden);
 
 export function HeroTabs({ pairs }: { pairs: HookPairData[] }) {
   const [tab, setTab] = useState<Tab>("hook");
   return (
     // Up to 560 px wide (founder 2026-12-02: the 460 px pair looked small); the pair and the other cards fill it.
     <div className="flex w-full max-w-[560px] flex-col items-center gap-4">
-      <div role="group" aria-label="What Mavya makes" className="grid w-full grid-cols-3 gap-[3px] border border-line bg-panel p-1">
-        {TABS.map((t) => (
+      <div role="group" aria-label="What Mavya makes" className={`grid w-full ${SHOWN.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-[3px] border border-line bg-panel p-1`}>
+        {SHOWN.map((t) => (
           <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}
             className={`py-2.5 text-[14.5px] font-bold transition-colors ${tab === t.id ? "bg-accent text-white" : "text-muted hover:text-text"}`}>
             {t.label}

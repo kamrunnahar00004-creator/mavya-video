@@ -8,7 +8,8 @@ const landing = fs.readFileSync('src/components/landing.tsx', 'utf8');
 const pair = fs.readFileSync('src/components/hook-pair.tsx', 'utf8');
 
 ok(/<HeroTabs pairs=\{PAIRS\} \/>/.test(landing) && !/<HookSlides/.test(landing), 'the landing hero shows the three tabs');
-ok(/\{ id: "hook", label: "Hook" \},\s*\{ id: "demo", label: "App demo" \},\s*\{ id: "result", label: "Result" \}/.test(ht) && /useState<Tab>\("hook"\)/.test(ht), 'Hook, App demo, Result; Hook open by default (nothing changes for people who do not tap)');
+ok(/\{ id: "hook", label: "Hook" \},\s*\{ id: "demo", label: "App demo", hidden: true \},\s*\{ id: "result", label: "Result" \}/.test(ht) && /useState<Tab>\("hook"\)/.test(ht), 'Hook, App demo, Result; Hook open by default (nothing changes for people who do not tap)');
+ok(/const SHOWN = TABS\.filter\(\(t\) => !t\.hidden\)/.test(ht) && /\{SHOWN\.map\(/.test(ht) && !/\{TABS\.map\(/.test(ht) && /SHOWN\.length === 3 \? "grid-cols-3" : "grid-cols-2"/.test(ht) && /function ScriptDemo\(/.test(ht), 'App demo hidden, not deleted: only Hook and Result show, two columns (founder 2026-12-03)');
 ok(/aria-pressed=\{tab === t\.id\}/.test(ht) && /bg-accent text-white/.test(ht), 'the open tab is Mavya blue, the others white');
 ok(/\{tab === "demo" && <ScriptDemo \/>\}/.test(ht) && /\{tab === "result" && <Result \/>\}/.test(ht), 'App demo and Result mount only when open, so only their videos load');
 ok(/<div className=\{tab === "hook" \? "contents" : "hidden"\}><HookSlides pairs=\{pairs\} \/><\/div>/.test(ht), 'Hook stays mounted while hidden: a picked example survives the other tabs (Codex)');
@@ -39,5 +40,5 @@ ok(!/[—–]/.test(ht), 'no em or en dashes');
 ok(/items-start gap-12/.test(landing) && /lg:pt-\[96px\]/.test(landing), 'the headline stays put when a tab changes the right side\'s height');
 ok(/click \*New video\*/.test(ht) && /\{bold\(st\)\}/.test(ht) && /text\.split\(\/\\\*\(\[\^\*\]\+\)\\\*\/g\)/.test(ht), 'Do this: the button names and key words are bold');
 ok(/<FoldRow icon=\{<Smartphone \/>\} title="Do this"/.test(ht) && /<FoldRow icon=\{<Camera \/>\} title="How to film"/.test(ht) && /<FoldRow icon=\{<Type \/>\} title="Text on screen"/.test(ht) && /useState<Fold \| null>\(null\)/.test(ht) && /setFold\(null\); \}/.test(ht) && /aria-expanded=\{open\}/.test(ht), 'Do this, How to film, Text on screen open on tap with a preview when closed; all start closed, also on a new shot');
-assert.equal(checks, 30);
+assert.equal(checks, 31);
 console.log(`hero-tabs-checks: ${checks} checks pass`);
