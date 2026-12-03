@@ -255,7 +255,7 @@ export function ExportButton({ run, beforeExport, ready, onToast, onDone }: { ru
       <button
         type="button"
         disabled={!ready || busy || preparing}
-        title={!ready ? "Generate the hook and add a demo first" : preparing && !busy ? "Your clips are being prepared for export" : undefined}
+        title={!ready ? "Add a hook or a demo clip first" : preparing && !busy ? "Your clips are being prepared for export" : undefined}
         onClick={() => void start()}
         className="btn-primary ml-1 min-w-[150px] px-4 py-2 text-[14px] tabular-nums"
       >

@@ -116,24 +116,27 @@ export function demoClips(run: Run): DemoClip[] {
 export const segLen = (s: { start: number; end: number; adjust?: Partial<Adjust> }) => Math.max(0.1, s.end - s.start) / speedOf(s.adjust);
 
 /**
- * The run's timeline: the hook, then the demo clips that have a video. No demo yet = just the hook. A hook deleted in
- * the editor (hook.removed) is left out, so the video starts on the first demo clip.
+ * Whether the hook is in the video: a hook clip exists (generated or uploaded) and was not deleted in the editor.
+ * Founder 2026-12-03: the hook and the demo are independent, the hook is a clip like any other. Without one the video
+ * starts on demo clip 1 (no empty hook slot), and either one alone can be exported.
  */
-export function timeline(run: Run, source: Reference | null): Seg[] {
+export const hookIn = (run: Run) => Boolean(run.hook.generated) && !run.hook.removed;
+
+type RawSeg = Omit<Seg, "offset" | "len" | "parts" | "layers" | "storedLayers"> & { parts?: Part[]; own?: ClipLayer[] };
+
+/** The hook as a clip, made or not (a hook not made yet stands in as its source, not editable). */
+function rawHook(run: Run, source: Reference | null): RawSeg {
   const h = run.hook;
   const hookSrc = h.generated?.src ?? (h.clip?.mediaId ? `/api/media/${h.clip.mediaId}` : source?.mediaId ? `/api/media/${source.mediaId}` : null);
-  const segs: (Omit<Seg, "offset" | "len" | "parts" | "layers" | "storedLayers"> & { parts?: Part[]; own?: ClipLayer[] })[] = h.removed ? [] : [
-    h.generated
-      ? { id: "hook", label: "Hook", src: hookSrc, seconds: h.generated.seconds, start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: partsOf({ start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: h.parts }), adjust: h.adjust, editable: true, gap: 0, own: h.layers, ...(h.place ? { place: h.place } : {}) }
-      : { id: "hook", label: "Hook", src: hookSrc, seconds: h.end ?? 3, start: h.clip ? 0 : (h.start ?? 0), end: h.clip ? Math.max(0.5, (h.end ?? 3) - (h.start ?? 0)) : (h.end ?? 3), editable: false, gap: 0 },
-  ];
-  const clips = demoClips(run).filter((c) => clipSrc(c));
-  clips.forEach((c, i) => {
-    const seconds = c.seconds ?? 3;
-    segs.push({ id: c.id, label: clips.length > 1 ? `${i + 1}. ${c.label}` : c.label, src: clipSrc(c), seconds, start: c.start ?? 0, end: c.end ?? seconds, parts: partsOf({ start: c.start ?? 0, end: c.end ?? seconds, parts: c.parts }), adjust: c.adjust, editable: true, gap: Math.max(0, c.gap ?? 0), own: c.layers, ...(c.place ? { place: c.place } : {}) });
-  });
+  return h.generated
+    ? { id: "hook", label: "Hook", src: hookSrc, seconds: h.generated.seconds, start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: partsOf({ start: h.start ?? 0, end: h.end ?? h.generated.seconds, parts: h.parts }), adjust: h.adjust, editable: true, gap: 0, own: h.layers, ...(h.place ? { place: h.place } : {}) }
+    : { id: "hook", label: "Hook", src: hookSrc, seconds: h.end ?? 3, start: h.clip ? 0 : (h.start ?? 0), end: h.clip ? Math.max(0.5, (h.end ?? 3) - (h.start ?? 0)) : (h.end ?? 3), editable: false, gap: 0 };
+}
+
+/** Lays clips one after another (each after its gap). */
+function place(raw: RawSeg[]): Seg[] {
   let at = 0;
-  return segs.map(({ own, ...s }) => {
+  return raw.map(({ own, ...s }) => {
     const parts = s.parts ?? [{ id: "p0", start: s.start, end: s.end }];
     const len = s.editable ? parts.reduce((t, p) => t + pieceLen(p, speedOf(s.adjust)), 0) : Math.max(0.5, s.end - s.start);
     at += s.gap;
@@ -143,6 +146,23 @@ export function timeline(run: Run, source: Reference | null): Seg[] {
     return seg;
   });
 }
+
+/**
+ * The run's timeline: the hook when it is in the video (hookIn), then the demo clips that have a video. No hook = the
+ * video starts on demo clip 1; no demo = just the hook; neither = empty.
+ */
+export function timeline(run: Run, source: Reference | null): Seg[] {
+  const segs: RawSeg[] = hookIn(run) ? [rawHook(run, source)] : [];
+  const clips = demoClips(run).filter((c) => clipSrc(c));
+  clips.forEach((c, i) => {
+    const seconds = c.seconds ?? 3;
+    segs.push({ id: c.id, label: clips.length > 1 ? `${i + 1}. ${c.label}` : c.label, src: clipSrc(c), seconds, start: c.start ?? 0, end: c.end ?? seconds, parts: partsOf({ start: c.start ?? 0, end: c.end ?? seconds, parts: c.parts }), adjust: c.adjust, editable: true, gap: Math.max(0, c.gap ?? 0), own: c.layers, ...(c.place ? { place: c.place } : {}) });
+  });
+  return place(segs);
+}
+
+/** The hook as a clip at the start, also while it is not in the video (step 4 shows and edits it there). */
+export const hookSegment = (run: Run, source: Reference | null): Seg => place([rawHook(run, source)])[0];
 
 /**
  * Text edges that sit a hair off a clip's start or end (older texts were rounded to 0.1s while clips are placed to
@@ -367,6 +387,9 @@ export function remapTexts(texts: TextLayer[], offset: number, from: Pieces, to:
   });
 }
 
+/** The id a hook text gets once it is no longer the hook's (the hook left the video, the text stayed on a demo clip). */
+export const FREED_HOOK_TEXT = "freed-hook-text";
+
 /** Removes a clip of on-screen length `len` at `offset`: texts only inside it go, later texts move up. */
 export function cutOutTexts(texts: TextLayer[], offset: number, len: number): TextLayer[] {
   const out: TextLayer[] = [];
@@ -386,12 +409,15 @@ export function removeDemoClip(run: Run, clipId: string, texts: TextLayer[], hol
   const index = segs.findIndex((s) => s.id === clipId);
   const seg = segs[index];
   const after = segs[index + 1];
-  // The last clip on the timeline never goes: a video always has something to play (with the hook deleted, that can
-  // be a demo clip).
-  if (seg && segs.length < 2) return { hook: run.hook, demo: run.demo, texts };
+  // With a hook made, the last clip on the timeline never goes: there is always something to play (with the hook
+  // deleted, that can be a demo clip). With no hook made, the only demo clip can go and the video is empty again, as
+  // before the hook slot left the timeline (founder 2026-12-03).
+  if (seg && segs.length < 2 && run.hook.generated) return { hook: run.hook, demo: run.demo, texts };
   // The hook goes like a clip (its texts with it), but stays in the run marked removed: Undo and a new hook bring it
   // back (founder 2026-11-19: the editor edits anything).
   const hook = clipId === "hook" && seg ? { ...run.hook, removed: true } : run.hook;
+  // A hook text moved off the hook stays, as a plain text: with no hook in the video no text is the hook's (2026-12-03).
+  if (clipId === "hook" && seg) texts = texts.map((t) => (t.id === "hook" && !(t.start >= seg.offset - 0.05 && t.end <= seg.offset + seg.len + 0.05) ? { ...t, id: FREED_HOOK_TEXT } : t));
   let clips = demoClips(run).filter((c) => c.id !== clipId);
   if (!seg) return { hook, demo: { ...run.demo, clips }, texts };
   if (hold && after) clips = clips.map((c) => c.id === after.id ? { ...c, gap: roundTime((c.gap ?? 0) + seg.gap + seg.len) } : c);

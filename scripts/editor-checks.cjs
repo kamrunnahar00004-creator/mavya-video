@@ -21,7 +21,8 @@ const eq = (a, b, msg) => { checks++; assert.equal(JSON.stringify(a), JSON.strin
 const T = (id, start, end) => ({ id, text: id, start, end, x: 50, y: 20, size: 4.6, font: 'TikTok Sans', color: '#fff', style: 'outline' });
 const media = (n) => `00000000-0000-4000-8000-00000000000${n}.mp4`;
 const clip = (id, n, extra = {}) => ({ id, label: id, mediaId: media(n), name: id, seconds: 3, start: 0, end: 3, ...extra });
-const hook = { mode: 'upload', text: '', clip: { mediaId: media(0), name: 'hook', kind: 'video', offset: 0, length: 3 }, start: 0, end: 3 };
+// A made hook (3 s) in front: only a made hook is on the timeline (founder 2026-12-03).
+const hook = { mode: 'upload', text: '', clip: null, generated: { src: `/api/media/${media(0)}`, seconds: 3, at: '2026-11-07T00:00:00Z' }, start: 0, end: 3 };
 const runOf = (clips, texts) => ({ id: 'r', title: 't', hook, demo: { clip: null, frame: 'none', mode: 'clips', clips }, texts });
 const three = () => [clip('g', 1), clip('b', 2), clip('o', 3)];
 
@@ -50,7 +51,7 @@ const three = () => [clip('g', 1), clip('b', 2), clip('o', 3)];
   eq(out.demo.clips.map((c) => c.id), ['g'], 'whole clips go');
   ok(!out.texts.some((t) => t.id === 'tb' || t.id === 'tc'), 'texts only on deleted clips go with them');
   out = ops.deleteSelection(run, null, [], [{ seg: 'hook', part: 'p0' }, { seg: 'b', part: 'p0' }]);
-  ok(out.hook.clip && out.hook.removed === true, 'the hook can be deleted (founder 2026-11-19); it stays in the run, marked removed');
+  ok(out.hook.generated && out.hook.removed === true, 'the hook can be deleted (founder 2026-11-19); it stays in the run, marked removed');
   eq(timeline({ ...run, ...out }, null).map((s) => [s.id, s.offset]), [['g', 0], ['o', 3]], 'magnet on: the video starts on the first demo clip');
   // Magnet off: deleting blue keeps orange in place (a gap takes blue's space).
   out = ops.deleteSelection(run, null, [], [{ seg: 'b', part: 'p0' }], true);

@@ -8,21 +8,19 @@ import { type Adjust, contrastId, contrastTable, exposureId, exposureTable, full
 import { type Seg, fileAt, pieceAdjust, pieceSpans, segAt, showsAt, timeline, videoLength } from "@/lib/edit";
 import { pieceEnd, soundPieces } from "@/lib/sound";
 import { Pause, Play } from "lucide-react";
-import { AVATAR_TONES, round1 } from "@/lib/client";
+import { round1 } from "@/lib/client";
 import { fontCss, loadFonts } from "@/lib/studio-data";
 import { textLook } from "@/lib/text-styles";
 import { textLines } from "@/lib/text-lines";
 import type { Reference, Run, TextLayer } from "@/lib/types";
-import { AvatarPlaceholder } from "@/components/frames";
 import { ClipLayers, cropPlacement } from "@/components/clip-layers";
 import { boxOf } from "@/lib/layers";
 
 /**
- * The finished video on a phone, to watch: hook, then the demo clips, with texts and sound, on one clock.
+ * The finished video on a phone, to watch: the hook (if made), then the demo clips, with texts and sound, on one clock.
  * Watch only (every edit happens in its step); play / pause and a progress bar you can scrub.
  */
-export function RunPreview({ run, source, texts, hookCover }: { run: Run; source: Reference | null; texts: TextLayer[]; /** Shown over the hook part while it is generated. */ hookCover?: React.ReactNode }) {
-  const hook = run.hook;
+export function RunPreview({ run, source, texts, hookCover }: { run: Run; source: Reference | null; texts: TextLayer[]; /** Shown over the preview while the hook is made. */ hookCover?: React.ReactNode }) {
   const segs = useMemo(() => timeline(run, source), [run, source]);
   const total = videoLength(segs);
   const pieces = useMemo(() => soundPieces(run, total), [run, total]);
@@ -71,10 +69,13 @@ export function RunPreview({ run, source, texts, hookCover }: { run: Run; source
     return () => cancelAnimationFrame(raf);
   }, [playing, total]);
 
-  const time = Math.min(t, total - 0.001);
+  // An empty video (founder 2026-12-03) stays at 0.
+  const time = total > 0 ? Math.min(t, total - 0.001) : 0;
+  const pct = (x: number) => (total > 0 ? (x / total) * 100 : 0);
   const hit = segAt(segs, time);
-  const seg = hit ?? segs[segs.length - 1];
-  const { file: at, i: piece } = fileAt(seg, time - seg.offset);
+  // Nothing to play yet (no hook made and no demo clip): an empty phone (founder 2026-12-03, no empty hook slot).
+  const seg: Seg | undefined = hit ?? segs[segs.length - 1];
+  const { file: at, i: piece } = seg ? fileAt(seg, time - seg.offset) : { file: 0, i: 0 };
   const bar = useRef<HTMLDivElement>(null);
 
   function scrub(e: React.PointerEvent) {
@@ -140,31 +141,21 @@ export function RunPreview({ run, source, texts, hookCover }: { run: Run; source
             {/* The video is 9:16 like the export and the clip editors, so its texts wrap and sit the same in all of them.
                 The taller phone screen shows it full width, like TikTok does on a tall phone. */}
             <div className="absolute inset-x-0 top-1/2 aspect-[9/16] w-full -translate-y-1/2 overflow-hidden [container-type:size]">
-            {!hit ? null : seg.src ? (
+            {!seg ? (
+              <div className="absolute inset-0 flex items-center justify-center bg-[#1c2633] px-6 text-center text-[12px] font-semibold text-white/40">Your hook and demo play here</div>
+            ) : !hit ? null : seg.src ? (
               <>
                 <SegmentVideos segs={segs} seg={seg} at={at} piece={piece} playing={playing} masterRef={masterRef} />
                 <ClipLayers layers={seg.layers} rel={time - seg.offset} playing={playing} />
-                {seg.id === "hook" && hook.face && hook.face.kind !== "described" && !hook.clip && !hook.generated && (
-                  <span className="pointer-events-none absolute left-2 top-8 flex items-center gap-1.5 rounded-lg bg-black/55 px-2 py-1 text-[10.5px] font-bold text-white">
-                    <span className="relative h-4 w-4 overflow-hidden rounded-full">
-                      {hook.face.kind === "ai" ? (
-                        <AvatarPlaceholder tones={AVATAR_TONES[hook.face.index]} />
-                      ) : (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={hook.face.kind === "character" ? `/characters/thumbs/${hook.face.id}.jpg` : `/api/media/${hook.face.mediaId}`} alt="" className="h-full w-full object-cover" />
-                      )}
-                    </span>
-                    Face swap preview
-                  </span>
-                )}
               </>
             ) : (
               <div className="absolute inset-0 flex items-center justify-center bg-[#1c2633] text-[12px] font-semibold text-white/40">{seg.id === "hook" ? "Your hook" : "Your demo"}</div>
             )}
-            {seg.id === "hook" && hookCover}
+            {/* The hook being made, with nothing else to play yet: its progress shows here (with a demo, the demo plays). */}
+            {!seg && hookCover}
             {texts.filter((x) => x.text.trim() && showsAt(x, time)).map((x) => <TextOverlay key={x.id} x={x} />)}
             </div>
-            {!playing && (
+            {!playing && seg && (
               <span className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center">
                 <span className="flex h-14 w-14 items-center justify-center rounded-none bg-black/45 text-white">
                   <Play className="ml-1 h-6 w-6" fill="currentColor" />
@@ -199,11 +190,11 @@ export function RunPreview({ run, source, texts, hookCover }: { run: Run; source
         }} onPointerDown={scrub} className="relative h-6 min-w-0 flex-1 cursor-pointer touch-none focus-visible:outline-2 focus-visible:outline-accent">
           <div className="absolute inset-x-0 top-1/2 flex h-1.5 -translate-y-1/2 gap-[2px] overflow-hidden rounded-none">
             {segs.map((x) => (
-              <span key={x.id} className="absolute h-full bg-line" style={{ left: `${(x.offset / total) * 100}%`, width: `${(x.len / total) * 100}%` }} />
+              <span key={x.id} className="absolute h-full bg-line" style={{ left: `${pct(x.offset)}%`, width: `${pct(x.len)}%` }} />
             ))}
           </div>
-          <div className="pointer-events-none absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-none bg-accent" style={{ width: `${(time / total) * 100}%` }} />
-          <span className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-accent shadow" style={{ left: `${(time / total) * 100}%` }} />
+          <div className="pointer-events-none absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-none bg-accent" style={{ width: `${pct(time)}%` }} />
+          <span className="pointer-events-none absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-accent shadow" style={{ left: `${pct(time)}%` }} />
         </div>
         <span className="shrink-0 text-[12.5px] tabular-nums text-muted">
           {fmtClock(time)} / {fmtClock(total)}

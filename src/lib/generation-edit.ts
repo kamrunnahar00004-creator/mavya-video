@@ -1,6 +1,5 @@
-import { containTexts, retimeTexts, timeline } from "@/lib/edit";
-import { DEFAULT_FONT } from "@/lib/studio-data";
-import { runTexts, TEXT_Y } from "@/lib/client";
+import { containTexts, hookIn, retimeTexts, timeline } from "@/lib/edit";
+import { hookTextItem, runTexts } from "@/lib/client";
 import { speedOf } from "@/lib/adjust";
 import type { Run, TextLayer } from "@/lib/types";
 
@@ -20,16 +19,19 @@ export function generationPatch(run: Run, input: Run, generated: Generated, sugg
   if (hook.generated?.src === generated.src) return { hook, texts: runTexts(run) };
   const speed = speedOf(hook.adjust);
   const newLen = Math.round(generated.seconds / speed * 1000) / 1000;
-  // A hook deleted in the editor (hook.removed) comes back in front: every text moves later by the new hook's length.
-  // The completion (mavya_complete_generation) writes only hook and texts, so texts move by the whole hook length here; a
-  // gap a magnet-off delete left stays in front of the demo.
-  const texts = hook.removed
+  // No hook in the video (none made yet, or deleted in the editor): the new one goes in front and every text moves later
+  // by its length (founder 2026-12-03: the hook is a clip like any other). The completion (mavya_complete_generation)
+  // writes only hook and texts, so texts move by the whole hook length here; a gap a magnet-off delete left stays in
+  // front of the demo.
+  const out = !hookIn(run);
+  const old = out ? undefined : timeline(run, null).find((s) => s.id === "hook");
+  const texts = out || !old
     ? runTexts(run).map((t) => ({ ...t, start: Math.round((t.start + newLen) * 1000) / 1000, end: Math.round((t.end + newLen) * 1000) / 1000 }))
-    : retimeTexts(runTexts(run), 0, { start: 0, end: timeline(run, null)[0].len * speed, speed }, { start: 0, end: generated.seconds, speed });
-  const base = hook.removed ? undefined : texts.find((t) => t.id === "hook");
-  const item: TextLayer = base
-    ? { ...base, text: suggested && (!base.text || base.text === "How is this tool even legal?" || placeholders.includes(base.text)) ? suggested : base.text || suggested }
-    : { id: "hook", text: suggested, start: 0, end: newLen, x: 50, y: TEXT_Y.top, size: 4.6, font: DEFAULT_FONT, color: "#ffffff", style: "outline" };
+    : retimeTexts(runTexts(run), 0, { start: 0, end: old.len * speed, speed }, { start: 0, end: generated.seconds, speed });
+  const base = out ? undefined : texts.find((t) => t.id === "hook");
+  const pick = (own: string | undefined) => (suggested && (!own || own === "How is this tool even legal?" || placeholders.includes(own)) ? suggested : own || suggested);
+  // A hook text not on the timeline yet keeps the words and look saved on the hook.
+  const item: TextLayer = base ? { ...base, text: pick(base.text) } : hookTextItem(hook, pick(hook.text), newLen);
   if (hook.generated) versions.push(hook.generated);
   // A new hook video may have another shape: its place starts again at Full (Codex 2026-11-29).
   const nextHook = { ...hook, generated, versions: versions.slice(-50), start: 0, end: generated.seconds, parts: undefined, text: item.text, removed: undefined, place: undefined };

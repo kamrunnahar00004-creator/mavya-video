@@ -5,7 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { advanceExport, cancelBrowserExport, exportJob, noteBrowserAlive } from "@/lib/server/export-jobs";
 import { randomUUID } from "node:crypto";
 import { fullAdjust } from "@/lib/adjust";
-import { segSpeed, timeline, videoLength } from "@/lib/edit";
+import { segSpeed, timeline, videoLength, hookIn } from "@/lib/edit";
 import { cloud, getRun, libraryLink, mediaAccess, mediaLink, mediaUploadLink, newUpload } from "@/lib/server/store";
 import { currentUser, signInFirst } from "@/lib/server/who";
 import { exportSource, masterKey, masterReady, previewKey, previewReady, requestPreview } from "@/lib/server/previews";
@@ -65,8 +65,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/e
     const sent = typeof body.sent === "number" && Number.isFinite(body.sent) ? Math.min(1, Math.max(0, body.sent)) : null;
     return Response.json({ ok: await noteBrowserAlive(who, id, body.job, sent) });
   }
-  // A video with its hook deleted in the editor exports its demo clips alone.
-  if (!run.hook.generated && !run.hook.removed) return Response.json({ error: "Generate the hook first." }, { status: 400 });
+  // Anything to play exports (founder 2026-12-03): the hook alone, the demo alone, or both.
+  if (!timeline(run, null).some((s) => s.src)) return Response.json({ error: "Add a hook or a demo clip first." }, { status: 400 });
   const sourceSegments = timeline(run, null).filter(s => s.src);
   const bounds = renderLimitError(sourceSegments, exportLayers(run).length, soundPieces(run, videoLength(sourceSegments)).length, videoLength(sourceSegments));
   if (bounds) return Response.json({ error: bounds }, { status: 400 });
@@ -98,7 +98,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/e
   const origin = new URL(request.url).origin;
   const segs = timeline(run, null).filter((s) => s.src);
   const edited = videoLength(segs);
-  if (!segs.length || edited <= 0) return Response.json({ error: "Nothing to export yet." }, { status: 400 });
+  if (!segs.length || edited <= 0) return Response.json({ error: "Add a hook or a demo clip first." }, { status: 400 });
   if (edited > RENDER_LIMITS.seconds) return Response.json({ error: "Videos can be up to 3 minutes." }, { status: 400 });
 
   const segments = [];
@@ -172,7 +172,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/e
     if (url && url !== "wait") sounds.push({ url, at: p.at, dur: end - p.at, start: p.start, volume: p.volume / 100 });
   }
 
-  if (mode === "sources") return Response.json({ spec: { width: W, height: H, fps: FPS, total, segments, sounds, overlays: [], pips } }, { headers: { "Cache-Control": "no-store" } });
+  // No hook in the video: clip 1 is the demo's own start, so no separate demo part is cut (render.mjs demoAt).
+  const noHook = hookIn(run) ? {} : { noHook: true };
+  if (mode === "sources") return Response.json({ spec: { width: W, height: H, fps: FPS, total, segments, sounds, overlays: [], pips, ...noHook } }, { headers: { "Cache-Control": "no-store" } });
   const overlays=[];
   for(const t of texts){
     if(typeof t.x!=="number"||typeof t.y!=="number"||!Number.isFinite(t.x)||!Number.isFinite(t.y)||t.x<0||t.x>W||t.y<0||t.y>H)return Response.json({error:"Invalid text position."},{status:400});
@@ -184,9 +186,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/e
   }
   const {mediaId}=newUpload("video/mp4"), job=randomUUID();
   // The demo part (after the hook) is saved as its own clip too (My files, Demos): its own file id.
-  const spec={width:W,height:H,fps:FPS,total,segments,sounds,overlays};
-  // No hook (deleted in the editor): the whole video is the demo, so no separate demo part.
-  const at=run.hook.removed?null:demoAt(spec), demoMedia=at!==null?newUpload("video/mp4").mediaId:null;
+  const spec={width:W,height:H,fps:FPS,total,segments,sounds,overlays,...noHook};
+  // No hook in the video (none made, or deleted in the editor): the whole video is the demo, so no separate demo part.
+  const at=hookIn(run)?demoAt(spec):null, demoMedia=at!==null?newUpload("video/mp4").mediaId:null;
   // Browser export: which picture setting the user's browser used and the rate it reached (browser-export.ts), to check
   // production files (Codex 2026-11-05).
   const encoder=mode==="local"&&typeof body?.encoder==="string"&&/^[\w .-]{1,80}$/.test(body.encoder)?body.encoder:null;

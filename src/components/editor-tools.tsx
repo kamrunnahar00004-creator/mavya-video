@@ -69,7 +69,9 @@ function startWithSound(v: HTMLVideoElement | null) {
   void v.play().catch(() => { v.muted = true; return v.play().catch(() => undefined); });
 }
 
-export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, firstTextPlaceholder = "Text", onRegenerateFirst, onParts, onSplit, onAdjust, onPieceAdjust, onPatch, onAdd, onRemove, onApplyAll, onLayers, onAddLayer, onLayerFiles, layerPhone, onPlace }: {
+export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, noTexts = false, firstTextPlaceholder = "Text", onRegenerateFirst, onParts, onSplit, onAdjust, onPieceAdjust, onPatch, onAdd, onRemove, onApplyAll, onLayers, onAddLayer, onLayerFiles, layerPhone, onPlace }: {
+  /** No texts here (a hook not made yet is not in the video, so it has no texts of its own; founder 2026-12-03). */
+  noTexts?: boolean;
   /**
    * Phones (founder 2026-12-01: editing happens on a computer): when set, the timeline, settings and texts are hidden
    * below the md breakpoint and this shows under the video instead (Save to phone, finish on your computer).
@@ -706,7 +708,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, f
         </div>
       </div>
 
-      {mine.length > 0 ? (
+      {noTexts ? null : mine.length > 0 ? (
         <div className={`space-y-2 ${phone ? "max-md:hidden" : ""}`}>
           {mine.map((x, i) => (
             <TextRow key={x.id} t={x} placeholder={i === 0 ? firstTextPlaceholder : "More text"} onRegenerate={i === 0 && onRegenerateFirst ? () => onRegenerateFirst(x.id) : undefined} onPatch={(patch) => onPatch(x.id, patch)} onAdd={() => onAdd(x.id, span)} onRemove={() => onRemove(x.id)} onApplyAll={onApplyAll && texts.length > 1 ? () => onApplyAll(x.id) : undefined} />
@@ -1029,6 +1031,8 @@ function WholeMedia({ playback, segs, texts, playing, onTextMove, onTextPick, cl
   const time = Math.min(usePlaybackTime(playback), Math.max(0.001, videoLength(segs)) - 0.001);
   const hit = segAt(segs, time);
   const seg = hit ?? segs[segs.length - 1];
+  // Nothing to play yet: no hook made and no demo clip (founder 2026-12-03, no empty hook slot).
+  if (!seg) return <div className={`relative flex aspect-[9/16] items-center justify-center overflow-hidden rounded-2xl border border-line bg-[#1c2633] px-6 text-center text-[12px] font-semibold text-white/40 ${cls}`} style={style}>Your hook and demo play here</div>;
   const { file: at, i: piece } = fileAt(seg, time - seg.offset);
   return (
     <div data-layer-frame className={`relative aspect-[9/16] overflow-hidden rounded-2xl border border-line bg-[#1c2633] [container-type:size] ${cls}`} style={style}
@@ -2125,7 +2129,7 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
       v.src = seg.id === "hook" ? src : previewOf(src);
     }
   }, [segs]);
-  const canDelete = Boolean(multi.length > 1 || selText || selLayer || (selSeg && (selSeg.parts.length > 1 || segs.length > 1)) || (!sel && sounds.selId));
+  const canDelete = Boolean(multi.length > 1 || selText || selLayer || (selSeg && (selSeg.parts.length > 1 || segs.length > 1 || !run.hook.generated)) || (!sel && sounds.selId));
 
   /** ✂ at the playhead: the selected sound or text, else the clip under the playhead (two pieces, side by side). */
   const cut = (time: number) => {
@@ -2244,6 +2248,8 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
       return;
     }
     if (copied.kind === "text") {
+      // An empty video has nowhere to put a text (founder 2026-12-03: a video can be empty now).
+      if (videoLen <= 0) return;
       const len = copied.t.end - copied.t.start;
       const at = r3(Math.max(0, Math.min(time, videoLen - 0.3)));
       onAddText(texts.some((x) => x.id === copied.t.id) ? copied.t.id : null, [at, r3(Math.min(videoLen, at + len))], copied.t.text, copied.t);
@@ -2340,8 +2346,9 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
       if (selSeg.parts.length > 1) {
         remember();
         onParts(selSeg.id, selSeg.parts.filter((x) => x.id !== sel.part), !magnet);
-      } else if (segs.length > 1) {
-        // The last piece of a clip removes the clip; the hook too (founder 2026-11-19), never the only clip.
+      } else if (segs.length > 1 || !run.hook.generated) {
+        // The last piece of a clip removes the clip; the hook too (founder 2026-11-19), never the only clip while a hook
+        // is made (removeDemoClip).
         remember();
         onDeleteClip(selSeg.id, !magnet);
       }
@@ -2528,7 +2535,8 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
       </label>
       <button
         type="button"
-        title="Add text here"
+        title={videoLen > 0 ? "Add text here" : "Add a clip first"}
+        disabled={videoLen <= 0}
         onClick={() => {
           const at = r3(Math.max(0, Math.min(time(), videoLen - 0.5)));
           remember();

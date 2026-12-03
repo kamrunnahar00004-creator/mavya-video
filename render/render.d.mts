@@ -4,7 +4,7 @@ export type Probe = { file: string; hasAudio: boolean; duration: number | null; 
 /** A photo or video on top of one clip (src/lib/layers.ts): times are the clip's own, the box in output pixels. */
 export type SpecPip = { seg: number; kind: "video" | "image"; url: string; fallback?: string; at: number; end: number; from: number; x: number; y: number; w: number; h: number; crop: [number, number, number, number]; volume: number; speed?: number; look: Look | null };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type Spec = { width: number; height: number; fps: number; total: number; segments: any[]; sounds: any[]; overlays: any[]; pips?: SpecPip[] };
+export type Spec = { width: number; height: number; fps: number; total: number; segments: any[]; sounds: any[]; overlays: any[]; pips?: SpecPip[]; /** No hook in the video: no demo part to cut (demoAt). */ noHook?: boolean };
 export function plan(spec: Spec): Step[];
 export function planLength(spec: Pick<Spec, "fps" | "segments">): number;
 export type FrameRange = { from: number; to: number; start: number; end: number };

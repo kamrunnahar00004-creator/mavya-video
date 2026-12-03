@@ -4,7 +4,7 @@ import type { Run } from "@/lib/types";
 import { validRunPatch } from "@/lib/server/run-validation";
 import { currentUser, signInFirst } from "@/lib/server/who";
 import { renderLimitError } from "@/lib/render-limits";
-import { containTexts, timeline, videoLength } from "@/lib/edit";
+import { FREED_HOOK_TEXT, containTexts, hookIn, timeline, videoLength } from "@/lib/edit";
 import { runTexts } from "@/lib/client";
 import { STALE_MESSAGE, byGeneration, staleEdit, touchesEdit } from "@/lib/edit-version";
 import { pickedWith } from "@/lib/my-files";
@@ -43,10 +43,13 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/runs/[id]"
   if (body?.hook || body?.demo) {
     current = await getRun(id, who);
     if (!current) return Response.json({ error: "Not found" }, { status: 404 });
-    // The browser sends the whole hook section, and no action removes a generated clip. A save without one was made
-    // before the clip landed (the script's hook line can arrive seconds after a reused clip): the clip and its timing
-    // stay, only the words are taken.
-    if (body?.hook && !body.hook.generated && current.hook.generated) {
+    // The browser sends the whole hook section. A save without the generated clip was made before the clip landed (the
+    // script's hook line can arrive seconds after a reused clip): the clip and its timing stay, only the words are
+    // taken. Replace is the one action that takes the clip out on purpose: it moves the clip into the hook's history
+    // first, so a save whose history holds the current clip is kept (Codex 2026-12-03: Replace came back on reload).
+    const gone = current.hook.generated;
+    const replaced = Boolean(gone && body?.hook?.versions?.some((v) => v.src === gone.src && v.at === gone.at));
+    if (body?.hook && !body.hook.generated && current.hook.generated && !replaced) {
       const words = body.hook.text;
       body.hook = { ...current.hook, text: words };
       if (Array.isArray(body.texts) && current.texts) body.texts = current.texts.map((t) => (t.id === "hook" ? { ...t, text: words } : t));
@@ -79,7 +82,10 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/runs/[id]"
     if (current) {
       const merged = { ...current, ...patch } as Run;
       const texts = runTexts(merged);
-      const contained = containTexts(texts, timeline(merged, null));
+      // No hook in the video: no text is the hook's (founder 2026-12-03; an older open tab could still send one, Codex
+      // 2026-12-03). One left on the timeline (moved onto a demo clip before the hook was deleted) stays, as a plain text.
+      const own = hookIn(merged) || !texts.some((t) => t.id === "hook") ? texts : texts.map((t) => (t.id === "hook" ? { ...t, id: FREED_HOOK_TEXT } : t));
+      const contained = containTexts(own, timeline(merged, null));
       if (contained !== texts) patch.texts = contained;
     }
   }

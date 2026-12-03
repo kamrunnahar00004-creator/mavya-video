@@ -257,6 +257,8 @@ export const pipTime = (spec, frames, pip, n) => pip.from + ((n - frames.from) /
  * the video has no demo.
  */
 export function demoAt(spec) {
+  // A video with no hook (founder 2026-12-03: hook and demo are independent) is all demo: nothing to cut out.
+  if (spec.noHook) return null;
   const steps = plan(spec);
   const i = steps.findIndex((st) => st.kind === "gap" || (st.si ?? 0) > 0);
   if (i <= 0) return null;

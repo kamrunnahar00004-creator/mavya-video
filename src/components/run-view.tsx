@@ -18,10 +18,10 @@ import { reconcileGeneration } from "@/lib/generation-edit";
 import { soundPieces } from "@/lib/sound";
 import { deleteSelection, insertClipsChange, partsChange } from "@/lib/edit-ops";
 
-import { type Seg, clipGroup, clipSrc, exampleShots, containTexts, demoClips, moveClipPiece, removeDemoClip, roomForHook, videoLength, remapLayers, remapTexts, retimeTexts, runSteps, shotList, snapTexts, timeline } from "@/lib/edit";
+import { type Seg, clipGroup, clipSrc, cutOutTexts, exampleShots, containTexts, demoClips, hookIn, hookSegment, moveClipPiece, removeDemoClip, roomForHook, videoLength, remapLayers, remapTexts, retimeTexts, runSteps, shotList, snapTexts, timeline } from "@/lib/edit";
 
 import { loadFiles } from "@/lib/files-client";
-import { AVATAR_TONES, STALE_RUN_EVENT, abandonCopy, adoptGeneratedVersion, generationFollows, refusedByGeneration, setEditVersion, takeRefusedSections, unsavedSections, TEXT_Y, clipFromAsset, clipFromFile, saveStateOf, saveErrorOf, subscribeSaves, flushRunSaves, waitRunSaves, patchRun, remixHook, round1, runTexts, uid, uploadFile } from "@/lib/client";
+import { AVATAR_TONES, STALE_RUN_EVENT, abandonCopy, adoptGeneratedVersion, hookTextItem, generationFollows, refusedByGeneration, setEditVersion, takeRefusedSections, unsavedSections, TEXT_Y, clipFromAsset, clipFromFile, saveStateOf, saveErrorOf, subscribeSaves, flushRunSaves, waitRunSaves, patchRun, remixHook, round1, runTexts, uid, uploadFile } from "@/lib/client";
 import { STALE_MESSAGE } from "@/lib/edit-version";
 import { pageLoad, startCreate } from "@/lib/pending-runs";
 import { fmtTime, type DemoClip, type Frame, type Part, type Reference, type Run, type TextLayer, type TextPos } from "@/lib/types";
@@ -278,6 +278,9 @@ export function RunView() {
         const next = r.script.hookText;
         if (cur && line && next && placeholders.includes(line.text)) {
           save({ hook: { ...cur.hook, text: next }, texts: runTexts(cur).map((x) => (x.id === "hook" ? { ...x, text: next } : x)) });
+        } else if (cur && !line && next && placeholders.includes(cur.hook.text)) {
+          // No hook in the video yet: its words wait on the hook until it is made (founder 2026-12-03).
+          save({ hook: { ...cur.hook, text: next } });
         }
         if (copyPending.current === id && cur && r.script.shots.length && !demoClips(cur).some((c) => clipSrc(c))) {
           copyPending.current = null;
@@ -650,8 +653,8 @@ export function RunView() {
 
   const source = refs.find((r) => r.id === run.sourceRefId) ?? null;
   const hook = run.hook;
-  // A video with its hook deleted (hook.removed) exports its demo clips alone.
-  const ready = (Boolean(hook.generated) || Boolean(hook.removed)) && demoClips(run).some((c) => clipSrc(c));
+  // Anything to play exports (founder 2026-12-03): the hook alone, the demo alone, or both.
+  const ready = hookIn(run) || demoClips(run).some((c) => clipSrc(c));
   const texts = runTexts(run);
   const pickHook = async (ref: Reference, from: HookSource = "library") => {
     if (ref.partial) {
@@ -665,13 +668,17 @@ export function RunView() {
     // Prefill the hook text with the stolen hook's on-screen text, unless the user already wrote their own.
     const base = texts.find((x) => x.id === "hook");
     const stolen = ref.recipe?.onScreenText?.[0]?.text ?? (from === "library" ? ref.title : "");
-    const keep = base && base.text && base.text !== DEFAULT_HOOK_TEXT;
+    // The seller's own words: on the hook text, or (no hook in the video yet) on the hook. The default and the previous
+    // hook's caption and title were never theirs.
+    const own = base?.text ?? hook.text;
+    const keep = Boolean(own) && ![DEFAULT_HOOK_TEXT, source?.recipe?.onScreenText?.[0]?.text, source?.title].includes(own);
     const named = base && !keep && stolen ? texts.map((x) => (x.id === "hook" ? { ...x, text: stolen } : x)) : texts;
     const nextHook = { ...hook, source: from, start: seg?.start ?? 0, end: seg?.end ?? 3, clip: hook.face ? null : hook.clip, text: keep || !stolen ? hook.text : stolen };
     // The hook's length changes with the clip: its text still covers the whole hook, later texts move with the demo.
-    const oldHook = timeline(run, source)[0];
-    const newHook = timeline({ ...run, sourceRefId: ref.id, hook: nextHook }, ref)[0];
-    const nextTexts = Math.abs(oldHook.len - newHook.len) > 0.0005 ? retimeTexts(named, 0, { start: 0, end: oldHook.len, speed: 1 }, { start: 0, end: newHook.len, speed: 1 }) : named;
+    // Only a hook in the video has a length on the timeline (founder 2026-12-03).
+    const oldHook = timeline(run, source).find((s) => s.id === "hook");
+    const newHook = timeline({ ...run, sourceRefId: ref.id, hook: nextHook }, ref).find((s) => s.id === "hook");
+    const nextTexts = oldHook && newHook && Math.abs(oldHook.len - newHook.len) > 0.0005 ? retimeTexts(named, 0, { start: 0, end: oldHook.len, speed: 1 }, { start: 0, end: newHook.len, speed: 1 }) : named;
     save({
       sourceRefId: ref.id,
       title: run.title === "Untitled run" || run.title === "Untitled video" ? (ref.author ? `Hook from @${ref.author}` : "Untitled video") : run.title,
@@ -701,8 +708,8 @@ export function RunView() {
     await pickHook(r, "upload");
   };
   const segs = timeline(run, source);
-  // The hook as a clip, also while it is deleted from the video (hook.removed): step 4 still shows and edits it.
-  const hookSeg = segs.find((s) => s.id === "hook") ?? timeline({ ...run, hook: { ...run.hook, removed: undefined } }, source)[0];
+  // The hook as a clip, also while it is not in the video (not made yet, or deleted): step 4 still shows and edits it.
+  const hookSeg = segs.find((s) => s.id === "hook") ?? hookSegment(run, source);
   const videoLen = videoLength(segs);
   const hasDemo = demoClips(run).some((c) => clipSrc(c));
   const job = productJob?.runId === run.id ? productJob : null;
@@ -801,15 +808,19 @@ export function RunView() {
     const sp = speedOf(hook.adjust);
     const nextSpeed = "adjust" in extra ? speedOf(extra.adjust) : sp;
     const end = ms(generated.seconds / nextSpeed);
-    // A deleted hook comes back in front: everything moves later by the new hook's length.
-    const room = hook.removed ? roomForHook(run, end, texts) : null;
+    // No hook in the video (none yet, or deleted): the new one goes in front, everything moves later by its length.
+    const out = !hookIn(run);
+    const room = out ? roomForHook(run, end, texts) : null;
     const moved = room
       ? (room.texts ?? texts)
       : retimeTexts(texts, 0, { start: 0, end: hookSeg.len * sp, speed: sp }, { start: 0, end: generated.seconds, speed: nextSpeed });
-    const base = hook.removed ? undefined : moved.find((x) => x.id === "hook");
+    const base = out ? undefined : moved.find((x) => x.id === "hook");
+    // No hook text on the timeline yet: the seller's own words saved on the hook win over the suggested line (Codex
+    // 2026-12-03); the default and the picked hook's caption and title were never theirs.
+    const own = hook.text && ![DEFAULT_HOOK_TEXT, source?.recipe?.onScreenText?.[0]?.text, source?.title].includes(hook.text) ? hook.text : "";
     const item: TextLayer = base
       ? { ...base, text: blankText ? "" : base.text && base.text !== DEFAULT_HOOK_TEXT ? base.text : text }
-      : { id: "hook", text: blankText ? "" : text, start: 0, end, x: 50, y: TEXT_Y.top, size: 4.6, font: DEFAULT_FONT, color: "#ffffff", style: "outline" };
+      : hookTextItem(hook, blankText ? "" : own || text, end);
     const versions = hook.generated && (hook.generated.src !== generated.src || hook.generated.at !== generated.at) ? [...(hook.versions ?? []), hook.generated].slice(-50) : hook.versions;
     save({
       ...(sourceRefId !== undefined ? { sourceRefId } : {}),
@@ -1429,9 +1440,13 @@ export function RunView() {
                 onReplace={() => {
                   // Back to the start of this step (Generate hook, Upload, Check library). The hook stays in My files.
                   if (!hook.generated) return;
-                  const next = { ...hook, generated: undefined, versions: [...(hook.versions ?? []), hook.generated].slice(-50), start: undefined, end: undefined, parts: undefined, removed: undefined };
-                  const oldLen = hook.removed ? 0 : hookSeg.len, newLen = timeline({ ...run, hook: next }, source)[0]?.len ?? 0, d = newLen - oldLen;
-                  save({ hook: next, texts: texts.map((x) => (x.id !== "hook" && x.start >= oldLen - 0.001 ? { ...x, start: ms(x.start + d), end: ms(x.end + d) } : x.id === "hook" ? { ...x, end: Math.max(0.1, Math.min(x.end, newLen)) } : x)) });
+                  // The hook leaves the video (founder 2026-12-03: no empty hook slot): its texts go with it, later texts
+                  // move up. The hook text's words and look stay on the hook for the next one.
+                  const line = texts.find((x) => x.id === "hook");
+                  const look = line ? { text: line.text, textX: line.x, textY: line.y, textSize: line.size, font: line.font as Run["hook"]["font"], color: line.color, textStyle: line.style } : {};
+                  const next = { ...hook, ...look, generated: undefined, versions: [...(hook.versions ?? []), hook.generated].slice(-50), start: undefined, end: undefined, parts: undefined, removed: undefined };
+                  const rest = texts.filter((x) => x.id !== "hook");
+                  save({ hook: next, texts: hookIn(run) ? cutOutTexts(rest, 0, hookSeg.len) : rest });
                 }}
                 onRegenerateText={run.product?.brief ? regenerateHookText : undefined}
                 onPatch={patchText}
@@ -1624,7 +1639,7 @@ export function RunView() {
                 const mediaId = demo.src.split("/").pop();
                 const seconds = clipSeconds(demo.seconds);
                 const clip = { id: uid(), label: "Demo", mediaId, name: "Demo", seconds, start: 0, end: seconds };
-                const demoStart = hook.removed ? 0 : hookSeg.len;
+                const demoStart = hookIn(run) ? hookSeg.len : 0;
                 save({ demo: { ...run.demo, clip: null, mode: "single", clips: [clip] }, texts: texts.filter((x) => x.id === "hook" || x.start < demoStart - 0.05) });
                 closeLibrary();
                 setToast("Demo replaced");
@@ -2286,7 +2301,8 @@ function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, 
     <ClipEditor
       seg={seg}
       version={hook.generated?.at}
-      texts={texts}
+      texts={hook.generated ? texts : []}
+      noTexts={!hook.generated}
       cover={cover}
       phone={hook.generated && !busy ? <PhoneHookReady runId={run.id} src={hook.generated.src} title={run.title} /> : undefined}
       onParts={onParts}

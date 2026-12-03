@@ -444,22 +444,25 @@ export const TEXT_Y = { top: 22, center: 50, bottom: 76 } as const;
 export function runTexts(run: Run): TextLayer[] {
   if (run.texts) return run.texts;
   const h = run.hook;
-  if (!h.text) return [];
-  const len = Math.max(0.5, (h.end ?? 3) - (h.start ?? 0));
-  return [
-    {
-      id: "hook",
-      text: h.text,
-      start: 0,
-      end: Math.round(len * 1000) / 1000,
-      x: h.textX ?? 50,
-      y: h.textY ?? TEXT_Y[h.textPos ?? "top"],
-      size: h.textSize ?? 4.6,
-      font: h.font ?? DEFAULT_FONT,
-      color: h.color ?? "#ffffff",
-      style: h.textStyle ?? "outline",
-    },
-  ];
+  // No hook clip in the video yet: its words wait in hook.text (founder 2026-12-03, the hook is a clip like any other).
+  if (!h.text || !h.generated || h.removed) return [];
+  return [hookTextItem(h, h.text, Math.max(0.5, (h.end ?? 3) - (h.start ?? 0)))];
+}
+
+/** The hook's text over the hook (0 to `end`), in the place and look last saved on the hook. */
+export function hookTextItem(h: Run["hook"], text: string, end: number): TextLayer {
+  return {
+    id: "hook",
+    text,
+    start: 0,
+    end: Math.round(end * 1000) / 1000,
+    x: h.textX ?? 50,
+    y: h.textY ?? TEXT_Y[h.textPos ?? "top"],
+    size: h.textSize ?? 4.6,
+    font: h.font ?? DEFAULT_FONT,
+    color: h.color ?? "#ffffff",
+    style: h.textStyle ?? "outline",
+  };
 }
 
 /** Placeholder people for the not-yet-connected AI avatar step. */

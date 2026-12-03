@@ -18,7 +18,7 @@ const valid = load('src/lib/server/run-validation.ts', { '@/lib/client': { AVATA
 const VID = '0f8b2c1e-1111-4222-8333-944455556666.mp4';
 const IMG = '0f8b2c1e-1111-4222-8333-944455556667.png';
 
-finish('clip-layers-checks', 173, () => checks, async () => {
+finish('clip-layers-checks', 174, () => checks, async () => {
   // Adding one: over the whole clip, centred, its own shape.
   const land = L.newLayer({ mediaId: VID, kind: 'video', name: 'screen.mp4', ratio: 16 / 9, seconds: 20 }, 4, 'a');
   eq([land.at, land.end, land.from, land.w], [0, 4, 0, 60], 'a video over a 4 s clip: the whole clip, 60% wide');
@@ -85,7 +85,9 @@ finish('clip-layers-checks', 173, () => checks, async () => {
   const run = { hook: { mode: 'avatar', text: '', clip: null, avatarIndex: null, variationIndex: null, generated: { src: '/api/media/x.mp4', seconds: 3, at: 'a' }, layers: [{ ...tall, end: 9 }] }, demo: { clip: null, frame: 'none', clips: [{ id: 'd1', label: 'Demo', mediaId: VID, seconds: 4, start: 0, end: 4, layers: [v] }] } };
   const segs = edit.timeline(run, null);
   eq([segs[0].layers.length, segs[0].layers[0].end, segs[1].layers[0].id], [1, 3, 'a'], 'the hook and each demo clip carry their own, cut to their length');
-  eq(edit.timeline({ ...run, hook: { ...run.hook, generated: undefined } }, null)[0].layers, [], 'a hook not made yet has none');
+  // A hook not made yet is not on the timeline (founder 2026-12-03); as a clip (step 4) it carries nothing on top.
+  eq(edit.timeline({ ...run, hook: { ...run.hook, generated: undefined } }, null).map((x) => x.id), ['d1'], 'a hook not made yet: the video starts on the demo');
+  eq(edit.hookSegment({ ...run, hook: { ...run.hook, generated: undefined } }, null).layers, [], 'a hook not made yet has none');
   const split = edit.splitDemoClip(run, 'd1', 2, 'd2', 'p9').demo.clips;
   eq([split[0].layers.map((x) => [x.at, x.end]), split[1].layers.map((x) => [x.at, x.end, x.from])], [[[1, 2]], [[0, 1, 3]]], 'Split: each half keeps its own part, the second on its own clock');
 
@@ -369,5 +371,5 @@ finish('clip-layers-checks', 173, () => checks, async () => {
   eq([render.pipFrames(spec, null, { seg: 1, at: 1, end: 3 }), render.pipFrames(spec, null, { seg: 0, at: 0, end: 9 })], [{ from: 120, to: 180 }, { from: 0, to: 90 }], 'a layer shows on its own clip\'s frames, never past its clip');
   const browser = fs.readFileSync('src/lib/browser-export.ts', 'utf8');
   const route = fs.readFileSync('src/app/api/runs/[id]/export/route.ts', 'utf8');
-  ok(/Photos and videos on top first \(under the texts\)[\s\S]*Texts on top, then one encoded frame/.test(browser) && /Videos on top play with their own sound/.test(browser) && /segments, sounds, overlays: \[\], pips \}/.test(route) && /if \(pips\.length && !mode\) return Response\.json/.test(route) && /segments\.some\(s=>s\.layers\.length\)\)throw Error/.test(fs.readFileSync('src/components/export-button.tsx', 'utf8')), 'the browser export draws them under the texts with their sound; the server export (Safari) says to use Chrome, Edge or Firefox');
+  ok(/Photos and videos on top first \(under the texts\)[\s\S]*Texts on top, then one encoded frame/.test(browser) && /Videos on top play with their own sound/.test(browser) && /segments, sounds, overlays: \[\], pips(, \.\.\.noHook)? \}/.test(route) && /if \(pips\.length && !mode\) return Response\.json/.test(route) && /segments\.some\(s=>s\.layers\.length\)\)throw Error/.test(fs.readFileSync('src/components/export-button.tsx', 'utf8')), 'the browser export draws them under the texts with their sound; the server export (Safari) says to use Chrome, Edge or Firefox');
 });
