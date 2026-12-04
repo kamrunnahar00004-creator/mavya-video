@@ -51,11 +51,11 @@ export function Landing() {
         <div className="relative mx-auto grid max-w-[1160px] items-start gap-12 px-5 pb-24 pt-16 lg:grid-cols-[1fr_1fr] lg:pt-24">
           <div className="lg:pt-[96px]">
             <h1 className="text-[38px] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px] lg:text-[56px]">
-              <span className="block">Turn your app demo</span>
-              <span className="block text-balance text-accent">into a viral reel</span>
+              <span className="block">Remake any viral reel</span>
+              <span className="block text-balance text-accent">for your app</span>
             </h1>
             <p className="mt-6 max-w-[470px] text-pretty text-[18px] leading-[1.6] text-muted">
-              Pick a viral reel. Mavya remakes the hook with an AI face (or yours) and rewrites the script for your app. Ready in under 2 minutes.
+              No filming. An AI face says the hook, then your app demo plays. Ready in 2 minutes.
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-3">

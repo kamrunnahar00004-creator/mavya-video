@@ -5,11 +5,13 @@ const landing = fs.readFileSync("src/components/landing.tsx", "utf8");
 const page = fs.readFileSync("src/app/page.tsx", "utf8");
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
-ok(landing.includes("Turn your app demo"), "hero line 1");
-ok(landing.includes("into a viral reel"), "hero line 2");
-ok(landing.includes("Pick a viral reel. Mavya remakes the hook with an AI face (or yours) and rewrites the script for your app. Ready in under 2 minutes."), "subhead (founder 2026-11-26: AI-face hook + script rewritten for your app)");
+// Founder 2026-12-05: clearer headline and subhead (what it does, for whom, no filming).
+ok(landing.includes('<span className="block">Remake any viral reel</span>'), "hero line 1");
+ok(landing.includes('<span className="block text-balance text-accent">for your app</span>'), "hero line 2");
+ok(landing.includes("No filming. An AI face says the hook, then your app demo plays. Ready in 2 minutes."), "subhead (founder 2026-12-05: no filming first)");
+ok(!landing.includes("Turn your app demo") && !landing.includes("into a viral reel"), "old headline gone");
 ok(!landing.includes("AI made building easy"), "old slogan gone from hero");
-ok(page.includes('title: "Mavya: turn your app demo into a viral reel"'), "page title");
+ok(page.includes('title: "Mavya: remake any viral reel for your app"'), "page title");
 ok(!/[–—]/.test(landing + page), "no em/en dashes");
 ok(/<h1 className="[^"]*tracking-\[-0\.02em\]/.test(landing), "hero tracking -0.02em");
 const pair = fs.readFileSync("src/components/hook-pair.tsx", "utf8");
