@@ -6,7 +6,9 @@ const page = fs.readFileSync("src/app/page.tsx", "utf8");
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 // Founder 2026-12-05: clearer headline and subhead (what it does, for whom, no filming).
-ok(landing.includes('<span className="block">Remake any viral reel</span>'), "hero line 1");
+// Founder 2026-12-05: three lines looked weird. Line 1 never wraps; the size shrinks on phones so it still fits.
+ok(landing.includes('<span className="block whitespace-nowrap">Remake any viral reel</span>'), "hero line 1, one line");
+ok(/<h1 className="text-\[clamp\(30px,8\.6vw,38px\)\][^"]*sm:text-\[52px\]"/.test(landing) && !/lg:text-\[56px\]/.test(landing), "hero size fits line 1 on phones and in the desktop column");
 ok(landing.includes('<span className="block text-balance text-accent">for your app</span>'), "hero line 2");
 ok(landing.includes("No filming. An AI face says the hook, then your app demo plays. Ready in 2 minutes."), "subhead (founder 2026-12-05: no filming first)");
 ok(!landing.includes("Turn your app demo") && !landing.includes("into a viral reel"), "old headline gone");

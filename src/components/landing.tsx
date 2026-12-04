@@ -50,8 +50,8 @@ export function Landing() {
         {/* Top-aligned: the tabs change the right side's height, and the headline must not move when they do (founder 2026-12-02). */}
         <div className="relative mx-auto grid max-w-[1160px] items-start gap-12 px-5 pb-24 pt-16 lg:grid-cols-[1fr_1fr] lg:pt-24">
           <div className="lg:pt-[96px]">
-            <h1 className="text-[38px] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px] lg:text-[56px]">
-              <span className="block">Remake any viral reel</span>
+            <h1 className="text-[clamp(30px,8.6vw,38px)] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px]">
+              <span className="block whitespace-nowrap">Remake any viral reel</span>
               <span className="block text-balance text-accent">for your app</span>
             </h1>
             <p className="mt-6 max-w-[470px] text-pretty text-[18px] leading-[1.6] text-muted">
