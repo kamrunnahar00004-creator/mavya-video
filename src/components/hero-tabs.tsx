@@ -240,6 +240,8 @@ function Result() {
     <div className={`${FRAME.replace("aspect-[9/8]", "aspect-[3/4] sm:aspect-[9/8]")} grid grid-cols-2 gap-[2px]`}>
       <div className="relative bg-black">
         <video ref={ref} src={REEL.src} poster={REEL.poster} muted loop playsInline preload="metadata" aria-label="A reel made with Mavya: an AI-face hook, then the app demo" className="absolute inset-0 h-full w-full object-cover" />
+        {/* Dark fade behind the bars: in the demo part the laptop's key row sits right under them and read as a broken line. */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[72px] bg-gradient-to-t from-black/85 via-black/50 to-transparent" />
         <div className="absolute inset-x-2 bottom-2 flex gap-[3px]">
           <Seg label="Hook" fill={Math.min(1, t / REEL.hookEnd)} on={inHook} grow={1} />
           <Seg label="Your app demo" fill={Math.max(0, Math.min(1, (t - REEL.hookEnd) / (REEL.length - REEL.hookEnd)))} on={!inHook} grow={2.6} />

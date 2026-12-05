@@ -44,5 +44,6 @@ ok(!/[—–]/.test(ht), 'no em or en dashes');
 ok(/items-start gap-12/.test(landing) && /lg:pt-\[96px\]/.test(landing), 'the headline stays put when a tab changes the right side\'s height');
 ok(/click \*New video\*/.test(ht) && /\{bold\(st\)\}/.test(ht) && /text\.split\(\/\\\*\(\[\^\*\]\+\)\\\*\/g\)/.test(ht), 'Do this: the button names and key words are bold');
 ok(/<FoldRow icon=\{<Smartphone \/>\} title="Do this"/.test(ht) && /<FoldRow icon=\{<Camera \/>\} title="How to film"/.test(ht) && /<FoldRow icon=\{<Type \/>\} title="Text on screen"/.test(ht) && /useState<Fold \| null>\(null\)/.test(ht) && /setFold\(null\); \}/.test(ht) && /aria-expanded=\{open\}/.test(ht), 'Do this, How to film, Text on screen open on tap with a preview when closed; all start closed, also on a new shot');
-assert.equal(checks, 35);
+ok(/bottom-0 h-\[72px\] bg-gradient-to-t from-black\/85/.test(ht), 'a dark fade sits behind the Hook / Your app demo bars so the video under them never looks like a broken line');
+assert.equal(checks, 36);
 console.log(`hero-tabs-checks: ${checks} checks pass`);
