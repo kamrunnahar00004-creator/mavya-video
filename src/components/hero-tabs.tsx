@@ -259,7 +259,7 @@ function Seg({ label, fill, on, grow }: { label: string; fill: number; on: boole
   return (
     <div className="min-w-0" style={{ flexGrow: grow, flexBasis: 0 }}>
       <span className={`mb-1 inline-block px-1.5 py-0.5 text-[10.5px] font-bold sm:text-[11.5px] ${on ? "bg-accent text-white" : "bg-black/55 text-white/80"}`}>{label}</span>
-      <div className="h-[5px] bg-white/30">
+      <div className="h-[5px] bg-[#5c5c5c]">
         <div className="h-full bg-white" style={{ width: `${fill * 100}%` }} />
       </div>
     </div>
