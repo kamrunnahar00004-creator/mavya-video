@@ -5,15 +5,29 @@ import { thumbOf } from "@/lib/thumb";
 /**
  * A list's still picture of a stored video (thumbOf), never a video (founder 2026-11-09). A picture not made yet (a big
  * clip waiting for its light copy) is tried again after 5 s and 20 s; then a plain tile. A new `src` starts afresh.
+ * Not eager: the picture is asked for only when its tile is on screen or near it (founder 2026-12-05, My files asked
+ * for 30 pictures at once on opening; the browser's own lazy loading starts far below the screen).
  */
 export function ThumbImg({ src, className, eager }: { src: string; className?: string; eager?: boolean }) {
   const [state, setState] = useState({ src, tries: 0 });
   const tries = state.src === src ? state.tries : 0;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [near, setNear] = useState(Boolean(eager));
+  const spot = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    if (near) return;
+    const el = spot.current;
+    if (!el || typeof IntersectionObserver === "undefined") { setNear(true); return; }
+    const io = new IntersectionObserver((seen) => { if (seen.some((e) => e.isIntersecting)) { setNear(true); io.disconnect(); } }, { rootMargin: "200px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near]);
   // A retry waiting for another clip's picture is dropped.
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); timer.current = null; }, [src]);
   const thumb = thumbOf(src);
   if (tries > 2 || !thumb) return <span className={`bg-raised ${className ?? ""}`} />;
+  // Block, so the caller's width and shape size it before the picture comes (Codex 2026-12-05: inline, it collapsed).
+  if (!near) return <span ref={spot} className={`block bg-raised ${className ?? ""}`} />;
   const retry = () => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setState({ src, tries: tries + 1 }), tries ? 20_000 : 5_000);

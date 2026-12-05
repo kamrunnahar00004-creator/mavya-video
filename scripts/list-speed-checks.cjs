@@ -11,7 +11,7 @@ const { load, finish } = require('./check-module.cjs');
 process.chdir(path.join(__dirname, '..'));
 
 let checks = 0;
-const EXPECTED = 31;
+const EXPECTED = 32;
 const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
 const ff = require('ffmpeg-static');
 
@@ -73,6 +73,7 @@ finish('list-speed-checks', EXPECTED, () => checks, async () => {
   ok(/const thumb = thumbOf\(src\);/.test(img) && /<img key=\{`\$\{src\}\|\$\{tries\}`\} src=\{tries \? `\$\{thumb\}\?try=\$\{tries\}` : thumb\}/.test(img) && !/<video/.test(img), 'the list picture: an image of the stored picture');
   ok(/setTimeout\(\(\) => setState\(\{ src, tries: tries \+ 1 \}\), tries \? 20_000 : 5_000\)/.test(img) && /onError=\{retry\}/.test(img), 'a picture not ready yet is tried again');
   ok(/const tries = state\.src === src \? state\.tries : 0;/.test(img) && /useEffect\(\(\) => \(\) => \{ if \(timer\.current\) clearTimeout\(timer\.current\);/.test(img), 'a new clip starts afresh; an old retry is dropped (Codex 2026-11-09)');
+  ok(/new IntersectionObserver\([\s\S]{0,160}rootMargin: "200px"/.test(img) && /if \(!near\) return <span ref=\{spot\} className=\{`block bg-raised /.test(img) && /useState\(Boolean\(eager\)\)/.test(img), 'a list picture is asked for only near the screen (founder 2026-12-05: My files asked for 30 at once)');
   const panel = src('src/components/history-panel.tsx');
   ok(!/MediaVideo/.test(panel) && /function Still[\s\S]{0,200}<ThumbImg src=\{src\}/.test(panel), 'My files cards: pictures, not videos');
   ok((panel.match(/^\s*<video$/gm) ?? []).length === 1 && /function PlayPopup/.test(panel), 'only the popup (after a click) plays a video');

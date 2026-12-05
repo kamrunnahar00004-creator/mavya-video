@@ -10,7 +10,8 @@ const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
 const read = (f) => fs.readFileSync(f, 'utf8');
 
 const px = read('src/components/meta-pixel.tsx');
-ok(/else later\(addScript\)/.test(px) && /\["scroll", "pointerdown", "keydown", "touchstart"\]/.test(px) && /window\.setTimeout\(go, 5000\)/.test(px) && /document\.readyState === "complete"/.test(px) && /if \(done\) return;/.test(px), 'Meta script loads on the first scroll, tap or key press, or 5 s after the page loads, once (founder 2026-12-05: it froze phones about 0.9 s)');
+ok(/else later\(addScript, /.test(px) && /\["scroll", "pointerdown", "keydown", "touchstart"\]/.test(px) && /window\.setTimeout\(go, waitMs\)/.test(px) && /later\(addScript, fromAd\(\) \? 1000 : 5000\)/.test(px) && /document\.readyState === "complete"/.test(px) && /if \(done\) return;/.test(px), 'Meta script loads on the first scroll, tap or key press, or 5 s after the page loads (1 s for ad visitors), once (founder 2026-12-05: it froze phones about 0.9 s)');
+ok(/has\("fbclid"\)/.test(px) && /try \{ sessionStorage\.setItem\(AD_KEY, "1"\); \} catch/.test(px) && /\n      return true;\n    \}/.test(px) && /sessionStorage\.getItem\(AD_KEY\) === "1"/.test(px), 'Ad visitors (fbclid, remembered for the tab) get the Meta script after 1 s so quick bounces still count as landing page views (founder 2026-12-05)');
 ok(px.indexOf('fbq("init", id)') < px.indexOf('if (now) addScript') && /if \(added\) return;/.test(px), 'fbq is set up first, so events queue; the script is added once');
 ok(/load\(id, Boolean\(signup \|\| conversion\)\)/.test(px) && /if \(!window\.fbq\) \{[\s\S]*?\}\n  if \(now\) addScript\(\);/.test(px), 'a signup or purchase loads it at once, even with an idle load pending (Codex)');
 ok(/<Script id="clarity-init" strategy="lazyOnload">/.test(read('src/app/layout.tsx')), 'Clarity loads after the page');
@@ -23,6 +24,6 @@ ok(/loading=\{eager \? "eager" : "lazy"\} fetchPriority=\{eager \? "high" : unde
 const cfg = read('next.config.ts');
 ok(/"\/landing\/:path\*", "\/characters\/:path\*"/.test(cfg) && /public, max-age=86400, stale-while-revalidate=3600/.test(cfg), 'landing and character files cached a day');
 
-const EXPECTED = 8;
+const EXPECTED = 9;
 assert.equal(checks, EXPECTED, `page-speed-checks: ${checks} of ${EXPECTED}`);
 console.log(`page-speed-checks: ${checks} checks pass`);

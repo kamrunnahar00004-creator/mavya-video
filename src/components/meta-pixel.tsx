@@ -23,6 +23,8 @@ function addScript() {
  * 2026-11-26, later 2026-12-05): Meta's script froze phones for about 0.9 s while the page started, so it loads on the
  * visitor's first scroll, tap or key press, or 5 s after the page has loaded, whichever comes first; fbq() queues every
  * event until then. A signup or purchase loads it at once, even if a later load is still waiting (Codex 2026-11-26).
+ * A visitor from a Meta ad (fbclid in the link) gets it 1 s after load instead of 5 s (founder 2026-12-05): a quick
+ * bounce must still count as a landing page view, or the ad has less to learn from.
  */
 function load(id: string, now: boolean) {
   if (!window.fbq) {
@@ -32,12 +34,25 @@ function load(id: string, now: boolean) {
     fbq("init", id);
   }
   if (now) addScript();
-  else later(addScript);
+  else later(addScript, fromAd() ? 1000 : 5000);
+}
+
+const AD_KEY = "mavya_ad";
+/** True when this visit came from a Meta ad: fbclid in the link now, or earlier in this tab. */
+export function fromAd(): boolean {
+  try {
+    if (new URLSearchParams(window.location.search).has("fbclid")) {
+      // Remembered when storage allows; the link alone is enough (Codex 2026-12-05).
+      try { sessionStorage.setItem(AD_KEY, "1"); } catch { /* Storage can be unavailable. */ }
+      return true;
+    }
+    return sessionStorage.getItem(AD_KEY) === "1";
+  } catch { return false; }
 }
 
 const FIRST_TOUCH = ["scroll", "pointerdown", "keydown", "touchstart"] as const;
-/** Runs `fn` once: on the first scroll, tap or key press, or 5 s after the page has loaded. */
-function later(fn: () => void) {
+/** Runs `fn` once: on the first scroll, tap or key press, or `wait` ms after the page has loaded. */
+function later(fn: () => void, waitMs: number) {
   let done = false;
   let timer = 0;
   const go = () => {
@@ -48,7 +63,7 @@ function later(fn: () => void) {
     fn();
   };
   for (const e of FIRST_TOUCH) window.addEventListener(e, go, { once: true, passive: true });
-  const wait = () => { timer = window.setTimeout(go, 5000); };
+  const wait = () => { timer = window.setTimeout(go, waitMs); };
   if (document.readyState === "complete") wait();
   else window.addEventListener("load", wait, { once: true });
 }

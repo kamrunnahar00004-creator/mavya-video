@@ -61,8 +61,13 @@ export function useHandoff(runId: string, src: string, title: string) {
   useEffect(() => {
     if (!window.matchMedia(PHONE_QUERY).matches) return;
     queueMicrotask(() => setShare(canSaveToPhone()));
-    // The video loads now, so the tap on Save to phone can open the share sheet at once (iPhone needs that).
-    prepare(save.href);
+    // The video loads ahead, so the tap on Save to phone can open the share sheet at once (iPhone needs that). It
+    // waits 3 s, or the first touch, so the hook's own playback goes first (founder 2026-12-05: the two competed).
+    let started = false;
+    const go = () => { if (started) return; started = true; clearTimeout(timer); window.removeEventListener("touchstart", go); prepare(save.href); };
+    const timer = setTimeout(go, 3000);
+    window.addEventListener("touchstart", go, { once: true, passive: true });
+    return () => { clearTimeout(timer); window.removeEventListener("touchstart", go); };
   }, [save.href]);
   // Re-checked when the screen turns phone-sized (a window narrowed later still sends; Codex 2026-12-01).
   const phoneWidth = usePhoneWidth();

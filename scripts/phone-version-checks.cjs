@@ -103,6 +103,7 @@ ok(/edit=\{onLayers && !lock \?/.test(ed) && /if \(!layerSel \|\| lock\) return;
 ok(/edit=\{onPlace && seg\.place && !lock \?/.test(ed) && /\{full && live && seg\.src && !lock && \(/.test(ed), 'phones: a placed hook has no edit box; a full screen opened before narrowing closes (Codex)');
 ok(/const running = sending\.get\(runId\);\s*if \(running\) \{ void running\.then/.test(next), 'a video reopened while its email sends waits for the same answer (never stuck on Sending) (Codex)');
 ok(/phoneTabs=\{phoneWidth\}/.test(rv) && /PHONE_TABS: Tab\[\] = \["generated", "characters", "hooks"\]/.test(panel) && /phoneTabs && !PHONE_TABS\.includes\(pickedTab\) \? "generated" : pickedTab/.test(panel), 'phones inside a video: My files shows only hooks, characters and generated hooks (Use never changes demo or sound) (Codex)');
+ok(/const timer = setTimeout\(go, 3000\);/.test(next) && /window\.addEventListener\("touchstart", go, \{ once: true, passive: true \}\);/.test(next) && /if \(started\) return; started = true;[\s\S]{0,120}prepare\(save\.href\)/.test(next) && !/^\s*prepare\(save\.href\);$/m.test(next), 'phones: the Save to phone copy loads 3 s later or on the first touch, so the hook plays first (founder 2026-12-05)');
 ok(/\}, \[save\.href\]\);/.test(next) && /\}, \[runId, phoneWidth\]\);/.test(next) && /if \(alive\.current\) setMail\(m\)/.test(next), 'a rename while the email sends never leaves it stuck on Sending (Codex)');
   ok(/border-l border-line bg-raised p-6 max-md:hidden/.test(rv), 'phones: no full preview with Edit video');
   ok(/<div className="max-md:hidden">\s*<ExportButton/.test(rv), 'phones: no Export');
@@ -162,6 +163,6 @@ ok(/if \(sentFor\.has\(runId\) \|\| tried\.has\(runId\)\) return;/.test(next) &&
   ok(/onClearHook=\{\(\) => save\(\{ sourceRefId: null, hook: \{ \.\.\.hook, source: undefined, describeReady: false \} \}\)\}/.test(rv), 'Change clears the hook and any old description (Codex)');
   ok(/passAppStep\(run\.id\);\s*setProductOk\(run\.id\);\s*setPicked\(undefined\);\s*\}\}\s*onSave/.test(rv), 'sending app notes also remembers the app step (Codex)');
   ok(/No viral hooks to show right now\. Use Upload or Describe\./.test(rv) && !/Loading hooks\.\.\./.test(rv), 'an empty library says so (never stuck on Loading)');
-  assert.equal(checks, 107);
+  assert.equal(checks, 108);
   console.log(`phone-version-checks: ${checks} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });
