@@ -223,19 +223,31 @@ const REEL = { src: "/landing/result-reel.mp4", poster: "/landing/result-reel.we
 
 function Result() {
   const ref = useRef<HTMLVideoElement>(null);
-  const [t, setT] = useState(0);
+  const hookBar = useRef<HTMLDivElement>(null);
+  const demoBar = useRef<HTMLDivElement>(null);
+  const [inHook, setInHook] = useState(true);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // Speed (2026-12-05): the bars are moved straight on the page, once a frame and only while playing; React redraws
+    // only when the reel crosses from hook to demo. (A state update every frame cost about 4 s of blocking on phones.)
     let raf = 0;
-    const tick = () => { setT(el.currentTime); raf = requestAnimationFrame(tick); };
-    raf = requestAnimationFrame(tick);
+    const draw = () => {
+      const t = el.currentTime;
+      if (hookBar.current) hookBar.current.style.transform = `scaleX(${Math.min(1, t / REEL.hookEnd)})`;
+      if (demoBar.current) demoBar.current.style.transform = `scaleX(${Math.max(0, Math.min(1, (t - REEL.hookEnd) / (REEL.length - REEL.hookEnd)))})`;
+      setInHook(t < REEL.hookEnd);
+    };
+    const tick = () => { draw(); raf = requestAnimationFrame(tick); };
+    const onPlay = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); };
+    const onPause = () => { cancelAnimationFrame(raf); draw(); };
+    el.addEventListener("play", onPlay);
+    el.addEventListener("pause", onPause);
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const io = new IntersectionObserver(([e]) => { if (e.isIntersecting && !still) void el.play().catch(() => undefined); else el.pause(); }, { threshold: 0.25 });
     io.observe(el);
-    return () => { cancelAnimationFrame(raf); io.disconnect(); el.pause(); };
+    return () => { cancelAnimationFrame(raf); io.disconnect(); el.removeEventListener("play", onPlay); el.removeEventListener("pause", onPause); el.pause(); };
   }, []);
-  const inHook = t < REEL.hookEnd;
   return (
     <div className={`${FRAME.replace("aspect-[9/8]", "aspect-[3/4] sm:aspect-[9/8]")} grid grid-cols-2 gap-[2px]`}>
       <div className="relative bg-black">
@@ -243,8 +255,8 @@ function Result() {
         {/* Dark fade behind the bars: in the demo part the laptop's key row sits right under them and read as a broken line. */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[72px] bg-gradient-to-t from-black/85 via-black/50 to-transparent" />
         <div className="absolute inset-x-2 bottom-2 flex gap-[3px]">
-          <Seg label="Hook" fill={Math.min(1, t / REEL.hookEnd)} on={inHook} grow={1} />
-          <Seg label="Your app demo" fill={Math.max(0, Math.min(1, (t - REEL.hookEnd) / (REEL.length - REEL.hookEnd)))} on={!inHook} grow={2.6} />
+          <Seg label="Hook" bar={hookBar} on={inHook} grow={1} />
+          <Seg label="Your app demo" bar={demoBar} on={!inHook} grow={2.6} />
         </div>
       </div>
       <div className="grid grid-rows-[auto_1fr] gap-[2px] overflow-hidden">
@@ -255,12 +267,12 @@ function Result() {
   );
 }
 
-function Seg({ label, fill, on, grow }: { label: string; fill: number; on: boolean; grow: number }) {
+function Seg({ label, bar, on, grow }: { label: string; bar: React.RefObject<HTMLDivElement | null>; on: boolean; grow: number }) {
   return (
     <div className="min-w-0" style={{ flexGrow: grow, flexBasis: 0 }}>
       <span className={`mb-1 inline-block px-1.5 py-0.5 text-[10.5px] font-bold sm:text-[11.5px] ${on ? "bg-accent text-white" : "bg-black/55 text-white/80"}`}>{label}</span>
       <div className="h-[5px] bg-[#5c5c5c]">
-        <div className="h-full bg-white" style={{ width: `${fill * 100}%` }} />
+        <div ref={bar} className="h-full origin-left bg-white" style={{ transform: "scaleX(0)" }} />
       </div>
     </div>
   );
