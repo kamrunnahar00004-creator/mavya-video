@@ -7,8 +7,8 @@ import { HookSlides, type HookPairData } from "@/components/hook-pair";
 /**
  * Landing hero (founder 2026-12-02): three tabs over one card the size of the Hook pair. Hook: viral hook next to the
  * same hook made in Mavya (the slides as before). App demo: a viral script for an app, shot by shot, each shot with
- * its matching labelled moment from a real viral reel ("Like this"). Result: a reel made with Mavya and example
- * numbers (hover a day for its count). Only the open tab's videos load.
+ * its matching labelled moment from a real viral reel ("Like this"). Result (open first, founder 2026-12-05): a reel
+ * made with Mavya, its Instagram insights and a subscribers chart. Only the open tab's videos load.
  */
 
 type Tab = "hook" | "demo" | "result";
@@ -22,7 +22,7 @@ const TABS: { id: Tab; label: string; hidden?: true }[] = [
 const SHOWN = TABS.filter((t) => !t.hidden);
 
 export function HeroTabs({ pairs }: { pairs: HookPairData[] }) {
-  const [tab, setTab] = useState<Tab>("hook");
+  const [tab, setTab] = useState<Tab>("result");
   return (
     // Up to 560 px wide (founder 2026-12-02: the 460 px pair looked small); the pair and the other cards fill it.
     <div className="flex w-full max-w-[560px] flex-col items-center gap-4">
@@ -216,125 +216,151 @@ function bold(text: string) {
   return text.split(/\*([^*]+)\*/g).map((part, i) => (i % 2 ? <b key={i} className="font-bold">{part}</b> : part));
 }
 
-/* Result: a reel made with Mavya, and example numbers with a realistic shape (posted, spikes, tails off). */
-const VIEWS = [["Oct 31", 412], ["Nov 1", 388], ["Nov 2", 1960], ["Nov 3", 14210], ["Nov 4", 11380], ["Nov 5", 7920], ["Nov 6", 5640], ["Nov 7", 3980], ["Nov 8", 2321]] as const;
-const VISITS = [["Oct 31", 12], ["Nov 1", 9], ["Nov 2", 14], ["Nov 3", 31], ["Nov 4", 88], ["Nov 5", 164], ["Nov 6", 187], ["Nov 7", 151], ["Nov 8", 139], ["Nov 9", 131], ["Nov 10", 128], ["Nov 11", 122]] as const;
+/* Result (founder 2026-12-05): the "500 users from 1 reel" reel playing, with a bar that shows its two parts (hook,
+   then app demo), next to an Instagram "Reel insights" card and a Stripe-style subscribers card. */
+// The AI-face hook runs 0 to 2 s, then the app demo.
+const REEL = { src: "/landing/result-reel.mp4", poster: "/landing/result-reel.webp", hookEnd: 2, length: 9.47 };
 
 function Result() {
-  const reel = useRef<HTMLVideoElement>(null);
+  const ref = useRef<HTMLVideoElement>(null);
+  const [t, setT] = useState(0);
   useEffect(() => {
-    const el = reel.current;
-    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    // Plays only while on screen (Codex 2026-12-02: it kept looping below the fold).
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) void el.play().catch(() => undefined); else el.pause(); }, { threshold: 0.25 });
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const tick = () => { setT(el.currentTime); raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting && !still) void el.play().catch(() => undefined); else el.pause(); }, { threshold: 0.25 });
     io.observe(el);
-    return () => { io.disconnect(); el.pause(); };
+    return () => { cancelAnimationFrame(raf); io.disconnect(); el.pause(); };
   }, []);
+  const inHook = t < REEL.hookEnd;
   return (
-    <div className={`${FRAME} grid grid-cols-2 gap-[2px]`}>
+    <div className={`${FRAME.replace("aspect-[9/8]", "aspect-[3/4] sm:aspect-[9/8]")} grid grid-cols-2 gap-[2px]`}>
       <div className="relative bg-black">
-        <video ref={reel} src="/landing/result-reel.mp4" poster="/landing/result-reel.webp" muted loop playsInline preload="metadata" aria-label="A reel made with Mavya" className="absolute inset-0 h-full w-full object-cover" />
-        <span className="absolute bottom-2.5 left-2.5 bg-accent px-2 py-1 text-[11.5px] font-bold text-white">Made with Mavya</span>
+        <video ref={ref} src={REEL.src} poster={REEL.poster} muted loop playsInline preload="metadata" aria-label="A reel made with Mavya: an AI-face hook, then the app demo" className="absolute inset-0 h-full w-full object-cover" />
+        <div className="absolute inset-x-2 bottom-2 flex gap-[3px]">
+          <Seg label="Hook" fill={Math.min(1, t / REEL.hookEnd)} on={inHook} grow={1} />
+          <Seg label="Your app demo" fill={Math.max(0, Math.min(1, (t - REEL.hookEnd) / (REEL.length - REEL.hookEnd)))} on={!inHook} grow={2.6} />
+        </div>
       </div>
-      <div className="grid grid-rows-2 gap-[2px]">
-        <ViewsCard />
-        <VisitorsCard />
+      <div className="grid grid-rows-[auto_1fr] gap-[2px] overflow-hidden">
+        <InsightsCard />
+        <StripeCard />
       </div>
     </div>
   );
 }
 
-/** `w`: the card's width; the tip stays inside it (the hero frame clips anything past its edge; Codex 2026-12-02). */
-function Tip({ x, y, w, head, value }: { x: number; y: number; w: number; head: string; value: string }) {
-  const left = Math.min(Math.max(x, 58), Math.max(58, w - 58));
+function Seg({ label, fill, on, grow }: { label: string; fill: number; on: boolean; grow: number }) {
   return (
-    <span role="status" className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-full whitespace-nowrap bg-ink px-2 py-1 text-white shadow-[0_8px_18px_-8px_rgba(0,0,0,0.5)]" style={{ left, top: y }}>
-      <span className="block text-[10.5px] text-[#c9d2dc]">{head}</span>
-      <b className="block text-[12.5px]">{value}</b>
-    </span>
-  );
-}
-
-function CardHead({ logo, title }: { logo: React.ReactNode; title: string }) {
-  return (
-    <div className="flex items-center gap-2">
-      {logo}
-      <b className="whitespace-nowrap text-[12px] sm:text-[13px]">{title}</b>
-      {/* Phones: no room for it beside the title. */}
-      <span className="ml-auto hidden text-[10.5px] font-bold text-soft sm:inline">30 days</span>
-    </div>
-  );
-}
-
-function ViewsCard() {
-  const [tip, setTip] = useState<{ i: number; x: number; y: number; w: number } | null>(null);
-  const box = useRef<HTMLDivElement>(null);
-  const max = Math.max(...VIEWS.map((v) => v[1]));
-  const show = (i: number, el: HTMLElement) => {
-    const r = el.getBoundingClientRect(), c = box.current!.getBoundingClientRect();
-    setTip({ i, x: r.left - c.left + r.width / 2, y: r.top - c.top - 4, w: c.width });
-  };
-  return (
-    <div ref={box} className="relative flex min-w-0 flex-col bg-panel p-2.5 sm:p-3.5">
-      <CardHead title="Reel views" logo={
-        <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-label="Instagram"><defs><radialGradient id="ig-hero" cx="30%" cy="107%" r="150%"><stop offset="0" stopColor="#fdf497" /><stop offset=".45" stopColor="#fd5949" /><stop offset=".6" stopColor="#d6249f" /><stop offset=".9" stopColor="#285AEB" /></radialGradient></defs><rect width="24" height="24" rx="6" fill="url(#ig-hero)" /><rect x="5" y="5" width="14" height="14" rx="4" fill="none" stroke="#fff" strokeWidth="1.8" /><circle cx="12" cy="12" r="3.3" fill="none" stroke="#fff" strokeWidth="1.8" /><circle cx="16.4" cy="7.6" r="1" fill="#fff" /></svg>
-      } />
-      <div className="mt-1.5 text-[20px] font-black leading-none tracking-[-0.03em] sm:mt-2 sm:text-[28px]">48,231</div>
-      <div className="mt-1 text-[10.5px] font-bold text-soundtrack sm:text-[11.5px]">▲ 40× my usual reel</div>
-      <div className="mt-auto flex h-[30px] shrink-0 items-end gap-[3px] sm:h-[52px]" onMouseLeave={() => setTip(null)}>
-        {VIEWS.map(([d, v], i) => (
-          <button key={d} type="button" aria-label={`${d}: ${v.toLocaleString()} views`} onMouseEnter={(e) => show(i, e.currentTarget)} onFocus={(e) => show(i, e.currentTarget)} onBlur={() => setTip(null)} onClick={(e) => show(i, e.currentTarget)}
-            className={`flex-1 transition-opacity ${i < 2 ? "bg-line-strong" : "bg-accent"} ${tip && tip.i !== i ? "opacity-45" : ""}`} style={{ height: `${Math.max(12, (v / max) * 100)}%` }} />
-        ))}
+    <div className="min-w-0" style={{ flexGrow: grow, flexBasis: 0 }}>
+      <span className={`mb-1 inline-block px-1.5 py-0.5 text-[10.5px] font-bold sm:text-[11.5px] ${on ? "bg-accent text-white" : "bg-black/55 text-white/80"}`}>{label}</span>
+      <div className="h-[5px] bg-white/30">
+        <div className="h-full bg-white" style={{ width: `${fill * 100}%` }} />
       </div>
-      <div className="mt-1.5 flex gap-3 border-t border-line pt-1 text-[10.5px] text-muted sm:mt-2 sm:pt-1.5 sm:text-[11px]"><span><b className="text-text">2.9K</b> likes</span><span><b className="text-text">1.4K</b> shares</span></div>
-      {tip && <Tip x={tip.x} y={tip.y} w={tip.w} head={VIEWS[tip.i][0] + (tip.i === 3 ? " · reel posted" : "")} value={`${VIEWS[tip.i][1].toLocaleString()} views`} />}
     </div>
   );
 }
 
-function VisitorsCard() {
-  // The picked day and where its point is drawn, measured when picked (never during render).
-  const [at, setAt] = useState<{ i: number; px: number; py: number; w: number } | null>(null);
-  const wrap = useRef<HTMLDivElement>(null);
-  const max = Math.max(...VISITS.map((v) => v[1]));
-  const pts = VISITS.map(([, v], i) => [(i / (VISITS.length - 1)) * 200, 48 - (v / max) * 42] as const);
-  const path = "M" + pts.map((p) => p.join(" ")).join(" L");
-  const place = (i: number) => {
-    const r = wrap.current!.getBoundingClientRect(), card = wrap.current!.parentElement!.getBoundingClientRect();
-    setAt({ i, px: (pts[i][0] / 200) * r.width, py: (pts[i][1] / 50) * r.height, w: card.width - (r.left - card.left) * 2 });
-  };
+/* Instagram "Reel insights", dark mode: the reel's cover, then Overview with views in a followers ring. */
+function InsightsCard() {
+  return (
+    <div className="flex min-w-0 flex-col bg-black px-3 pb-3 pt-2.5 font-[system-ui,-apple-system,'Segoe_UI',Roboto,sans-serif] text-[#f5f5f5] sm:px-4 sm:pt-3">
+      <div className="flex items-center gap-2">
+        <svg viewBox="0 0 24 24" className="h-[18px] w-[18px] shrink-0 sm:h-5 sm:w-5" aria-hidden>
+          <defs><linearGradient id="ig-g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="#feda75" /><stop offset=".35" stopColor="#fa7e1e" /><stop offset=".6" stopColor="#d62976" /><stop offset="1" stopColor="#4f5bd5" /></linearGradient></defs>
+          <rect x="2" y="2" width="20" height="20" rx="6" fill="none" stroke="url(#ig-g)" strokeWidth="2.2" />
+          <circle cx="12" cy="12" r="4.4" fill="none" stroke="url(#ig-g)" strokeWidth="2.2" />
+          <circle cx="17.4" cy="6.6" r="1.3" fill="url(#ig-g)" />
+        </svg>
+        <b className="text-[12.5px] font-semibold sm:text-[14px]">Reel insights</b>
+      </div>
+      <div className="mt-2.5 flex items-center gap-3 sm:mt-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/landing/result-reel.webp" alt="" className="h-[54px] w-[31px] shrink-0 rounded-[4px] object-cover sm:h-[70px] sm:w-[40px]" />
+        <div className="min-w-0 text-[10.5px] leading-snug text-[#a8a8a8] sm:text-[12px]">500 users from 1 reel??<br />Nov 26</div>
+      </div>
+      <div className="mt-2.5 border-t border-[#262626] pt-2 sm:mt-3 sm:pt-2.5">
+        <b className="text-[12px] font-semibold sm:text-[13.5px]">Overview</b>
+        {/* Ring with the views in the middle, then the followers / non-followers split. */}
+        <div className="mt-2 flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3">
+          <div className="relative shrink-0">
+            <Ring nonFollowers={0.99} />
+            <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
+              <span className="text-[8.5px] text-[#a8a8a8] sm:text-[9.5px]">Views</span>
+              <b className="mt-0.5 text-[14px] font-bold tracking-[-0.02em] sm:text-[17px]">20.2K</b>
+            </div>
+          </div>
+          <div className="w-full min-w-0 space-y-1 text-[10px] sm:w-auto sm:flex-1 sm:text-[11px]">
+            <div className="flex items-center gap-1.5"><i className="h-1.5 w-1.5 rounded-full bg-[#7638fa]" /><span className="text-[#a8a8a8]">Followers</span><b className="ml-auto font-semibold">1%</b></div>
+            <div className="flex items-center gap-1.5"><i className="h-1.5 w-1.5 rounded-full bg-[#e1306c]" /><span className="text-[#a8a8a8]">Non-followers</span><b className="ml-auto font-semibold">99%</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* Stripe dashboard look: white, purple line, light grid, y axis on the right, dates under it. */
+// One value a day, Nov 26 to Dec 26.
+const SUBS = [0, 0, 1, 1, 2, 3, 4, 6, 7, 8, 10, 12, 13, 15, 17, 19, 21, 23, 26, 28, 30, 33, 35, 38, 41, 43, 46, 49, 52, 55, 58];
+const subDay = (i: number) => new Date(2026, 10, 26 + i).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+/* Like Stripe's card: the chart fills the card under the number, 5 grid lines, y labels on the right; hover, tap or
+   arrow keys show a day's date and count. */
+function StripeCard() {
+  const [at, setAt] = useState<number | null>(null);
+  const plot = useRef<HTMLDivElement>(null);
+  const max = 60, last = SUBS.length - 1;
+  const x = (i: number) => (i / last) * 100, y = (v: number) => 100 - (v / max) * 100;
+  const path = "M" + SUBS.map((v, i) => `${x(i)} ${y(v)}`).join(" L");
   const pick = (clientX: number) => {
-    const r = wrap.current!.getBoundingClientRect();
-    place(Math.round((Math.min(Math.max(clientX - r.left, 0), r.width) / r.width) * (VISITS.length - 1)));
+    const r = plot.current!.getBoundingClientRect();
+    setAt(Math.round((Math.min(Math.max(clientX - r.left, 0), r.width) / r.width) * last));
   };
-  // Keyboard: focus the chart, arrows move day by day (Codex 2026-12-02).
   const key = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
-    const now = at?.i ?? VISITS.length - 1;
-    place(Math.min(VISITS.length - 1, Math.max(0, now + (e.key === "ArrowRight" ? 1 : -1))));
+    setAt(Math.min(last, Math.max(0, (at ?? last) + (e.key === "ArrowRight" ? 1 : -1))));
   };
   return (
-    <div className="relative flex min-w-0 flex-col bg-panel p-2.5 sm:p-3.5">
-      <CardHead title="Site visitors" logo={<svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-label="Vercel"><rect width="24" height="24" rx="6" fill="#000" /><path d="M12 6.5 18 17H6z" fill="#fff" /></svg>} />
-      <div className="mt-1.5 text-[20px] font-black leading-none tracking-[-0.03em] sm:mt-2 sm:text-[28px]">3,142</div>
-      <div className="mt-1 text-[10.5px] font-bold text-soundtrack sm:text-[11.5px]">▲ from 140</div>
-      <div ref={wrap} className="relative mt-auto h-[30px] shrink-0 cursor-crosshair sm:h-[52px]" onMouseMove={(e) => pick(e.clientX)} onTouchStart={(e) => pick(e.touches[0].clientX)} onMouseLeave={() => setAt(null)}
-        tabIndex={0} role="group" aria-label="Visitors per day; use the arrow keys for each day" onFocus={() => place(at?.i ?? VISITS.length - 1)} onBlur={() => setAt(null)} onKeyDown={key}>
-        <svg viewBox="0 0 200 50" preserveAspectRatio="none" className="block h-full w-full" aria-hidden>
-          <path d={`${path} L200 50 L0 50Z`} fill="#23726422" />
-          <path d={path} fill="none" stroke="#237264" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-        </svg>
-        {at !== null && (
-          <>
-            <i className="absolute inset-y-0 w-px bg-line-strong" style={{ left: at.px }} />
-            <i className="absolute h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-soundtrack bg-white" style={{ left: at.px, top: at.py }} />
-            <Tip x={at.px} y={at.py - 8} w={at.w} head={VISITS[at.i][0]} value={`${VISITS[at.i][1]} visitors`} />
-          </>
-        )}
+    <div className="flex min-h-0 min-w-0 flex-col bg-white px-3 pb-2.5 pt-3 font-[system-ui,-apple-system,'Segoe_UI',Roboto,sans-serif] text-[#30313d] sm:px-4 sm:pt-3.5">
+      <div className="text-[11.5px] font-semibold sm:text-[13px]">Active subscribers</div>
+      <div className="mt-0.5 text-[20px] font-bold leading-none sm:text-[24px]">{SUBS[last]}</div>
+      <div className="mt-2 flex min-h-[60px] flex-1 gap-1.5">
+        <div ref={plot} className="relative flex-1 cursor-crosshair outline-none" tabIndex={0} role="group" aria-label="Active subscribers per day; use the arrow keys for each day"
+          onMouseMove={(e) => pick(e.clientX)} onTouchStart={(e) => pick(e.touches[0].clientX)} onMouseLeave={() => setAt(null)} onFocus={() => setAt(at ?? last)} onBlur={() => setAt(null)} onKeyDown={key}>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden>
+            {[0, 25, 50, 75, 100].map((g) => <line key={g} x1="0" x2="100" y1={g} y2={g} stroke={g === 100 ? "#c0c8d2" : "#ebeef1"} vectorEffect="non-scaling-stroke" />)}
+            <path d={path} fill="none" stroke="#9966ff" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          </svg>
+          {at !== null && (
+            <>
+              <i className="absolute inset-y-0 w-px bg-[#c0c8d2]" style={{ left: `${x(at)}%` }} />
+              <i className="absolute h-[9px] w-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#9966ff] bg-white" style={{ left: `${x(at)}%`, top: `${y(SUBS[at])}%` }} />
+              <span role="status" className={`pointer-events-none absolute top-0 z-10 whitespace-nowrap border border-[#e3e8ee] bg-white px-2 py-1 shadow-[0_6px_16px_-6px_rgba(48,49,61,0.35)] ${at > last / 2 ? "-translate-x-[calc(100%+8px)]" : "translate-x-2"}`} style={{ left: `${x(at)}%` }}>
+                <span className="block text-[10px] text-[#6a7383] sm:text-[11px]">{subDay(at)}</span>
+                <b className="block text-[12px] sm:text-[13px]">{SUBS[at]}</b>
+              </span>
+            </>
+          )}
+        </div>
+        <div className="flex flex-col justify-between text-[9.5px] leading-none text-[#6a7383] sm:text-[10.5px]">{[60, 45, 30, 15, 0].map((n) => <span key={n} className="-my-[0.5em]">{n}</span>)}</div>
       </div>
-      <div className="mt-1.5 border-t border-line pt-1 text-[10.5px] text-muted sm:mt-2 sm:pt-1.5 sm:text-[11px]"><b className="text-text">71%</b> from Instagram</div>
+      <div className="mt-1.5 flex justify-between pr-5 text-[9.5px] text-[#6a7383] sm:text-[10.5px]"><span>{subDay(0)}</span><span>{subDay(last)}</span></div>
     </div>
+  );
+}
+
+/* Instagram's views ring: pink for non-followers, purple for followers, round caps, a small gap between them. */
+function Ring({ nonFollowers }: { nonFollowers: number }) {
+  const r = 15.9, c = 2 * Math.PI * r, gap = 1.6;
+  const a = c * nonFollowers - gap, b = Math.max(0.01, c * (1 - nonFollowers) - gap); // tiny slices still show as a dot (round caps)
+  return (
+    <svg viewBox="0 0 36 36" className="h-[66px] w-[66px] shrink-0 -rotate-90 sm:h-[84px] sm:w-[84px]" aria-hidden>
+      <circle cx="18" cy="18" r={r} fill="none" stroke="#e1306c" strokeWidth="3.4" strokeLinecap="round" strokeDasharray={`${a} ${c - a}`} />
+      <circle cx="18" cy="18" r={r} fill="none" stroke="#7638fa" strokeWidth="3.4" strokeLinecap="round" strokeDasharray={`${b} ${c - b}`} strokeDashoffset={-(a + gap)} />
+    </svg>
   );
 }

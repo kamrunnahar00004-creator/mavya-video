@@ -8,7 +8,7 @@ const landing = fs.readFileSync('src/components/landing.tsx', 'utf8');
 const pair = fs.readFileSync('src/components/hook-pair.tsx', 'utf8');
 
 ok(/<HeroTabs pairs=\{PAIRS\} \/>/.test(landing) && !/<HookSlides/.test(landing), 'the landing hero shows the three tabs');
-ok(/\{ id: "hook", label: "Hook" \},\s*\{ id: "demo", label: "App demo", hidden: true \},\s*\{ id: "result", label: "Result" \}/.test(ht) && /useState<Tab>\("hook"\)/.test(ht), 'Hook, App demo, Result; Hook open by default (nothing changes for people who do not tap)');
+ok(/\{ id: "hook", label: "Hook" \},\s*\{ id: "demo", label: "App demo", hidden: true \},\s*\{ id: "result", label: "Result" \}/.test(ht) && /useState<Tab>\("result"\)/.test(ht), 'Hook, App demo, Result in that order; Result open by default (founder 2026-12-05)');
 ok(/const SHOWN = TABS\.filter\(\(t\) => !t\.hidden\)/.test(ht) && /\{SHOWN\.map\(/.test(ht) && !/\{TABS\.map\(/.test(ht) && /SHOWN\.length === 3 \? "grid-cols-3" : "grid-cols-2"/.test(ht) && /function ScriptDemo\(/.test(ht), 'App demo hidden, not deleted: only Hook and Result show, two columns (founder 2026-12-03)');
 ok(/aria-pressed=\{tab === t\.id\}/.test(ht) && /bg-accent text-white/.test(ht), 'the open tab is Mavya blue, the others white');
 ok(/\{tab === "demo" && <ScriptDemo \/>\}/.test(ht) && /\{tab === "result" && <Result \/>\}/.test(ht), 'App demo and Result mount only when open, so only their videos load');
@@ -22,8 +22,6 @@ ok(/const LIKE = \{ src: "\/landing\/film-like-this\.mp4"/.test(ht) && fs.exists
 ok(/const end = Math\.min\(at\[1\] - 0\.05, \(el\.duration \|\| at\[1\] \+ 1\) - 0\.08\);/.test(ht) && /raf = requestAnimationFrame\(tick\)/.test(ht) && /el\.addEventListener\("ended", onEnd\)/.test(ht) && /el\.addEventListener\("play", onPlay\)/.test(ht) && /el\.addEventListener\("pause", onPause\)/.test(ht) && /const onEnd = \(\) => \{ el\.currentTime = at\[0\]; if \(seen\) void el\.play\(\)/.test(ht), 'only that shot\'s moment loops, checked every frame; the last shot restarts at the end of the file, also with reduced motion; the frame check runs only while playing (Codex)');
 ok((ht.match(/new IntersectionObserver/g) ?? []).length === 2, 'both videos pause off screen (Codex)');
 ok(/<LikeThis at=\{s\.at\} label=\{s\.title\}/.test(ht) && /e\.intersectionRatio >= 0\.25/.test(ht) && /Example of how to film/.test(ht), 'each open shot plays its own moment; click to play or pause; named for screen readers (Codex)');
-ok(/const left = Math\.min\(Math\.max\(x, 58\), Math\.max\(58, w - 58\)\);/.test(ht), 'tooltips stay inside the card (Codex)');
-ok(/tabIndex=\{0\}/.test(ht) && /e\.key !== "ArrowLeft" && e\.key !== "ArrowRight"/.test(ht) && /onBlur=\{\(\) => setTip\(null\)\}/.test(ht) && /Math\.max\(12, \(v \/ max\) \* 100\)/.test(ht), 'keyboard: arrows through the visitors chart; bars clear on blur and are big enough to tap (Codex)');
 ok(/aria-expanded=\{on\}/.test(ht) && /setOpen\(i === open \? -1 : i\)/.test(ht), 'tapping a shot opens it (again closes it)');
 ok(/\{film\.map\(\(\[b, rest\]\) => \(/.test(ht) && !/steps: \[[^\]]*", "[^\]]*", "[^\]]*"\]/.test(ht) && /title="Do this"/.test(ht) && /title="How to film"/.test(ht) && /title="Text on screen"/.test(ht) && /Upload clip/.test(ht) && /Film on phone/.test(ht), 'each shot: Do this, How to film, Text on screen, Upload clip and Film on phone');
 ok(/overflow-y-scroll/.test(ht), 'the shot list scrolls inside the card (the header stays)');
@@ -31,14 +29,20 @@ ok(/From a \{LIKE\.views\}-view reel/.test(ht) && />Film like this</.test(ht), '
 ok(!/grid-cols-\[1fr_78px\]/.test(ht) && !/usePhoneWidth/.test(ht) && /relative aspect-square w-full overflow-hidden bg-black sm:aspect-\[4\/3\]/.test(ht) && /object-contain/.test(ht) && !/object-\[center_45%\]/.test(ht) && /label=\{s\.title\} className="absolute inset-0" \/>/.test(ht) && /focus-visible:outline-offset-\[-3px\]/.test(ht) && /\[contain:inline-size\]/.test(ht), 'one layout on phones and computers: the whole clip uncropped on black on top of the open shot; nothing widens the card past the screen');
 ok(!/One click\.\.\./.test(ht) && /One click and it made the hook for my app/.test(ht), 'text on screen in full sentences');
 // Result
-ok(/src="\/landing\/result-reel\.mp4"/.test(ht) && fs.existsSync('public/landing/result-reel.mp4') && fs.statSync('public/landing/result-reel.mp4').size < 2_000_000, 'the founder\'s reel, made light for the web');
-ok(/aria-label="Instagram"/.test(ht) && /aria-label="Vercel"/.test(ht), 'Instagram and Vercel marks on the two cards');
-ok(/aria-label=\{`\$\{d\}: \$\{v\.toLocaleString\(\)\} views`\}/.test(ht) && /onMouseEnter=\{\(e\) => show\(i, e\.currentTarget\)\}/.test(ht) && /onFocus=/.test(ht), 'hover, tap or focus a bar for its day\'s views');
-ok(/setAt\(\{ i, px:/.test(ht) && /onTouchStart=/.test(ht), 'hover or touch the line for that day\'s visitors (measured on pick, never in render)');
+ok(/src: "\/landing\/result-reel\.mp4"/.test(ht) && /src={REEL\.src}/.test(ht) && fs.existsSync('public/landing/result-reel.mp4') && fs.statSync('public/landing/result-reel.mp4').size < 2_000_000, 'the founder\'s reel, made light for the web');
+ok(/<Seg label="Hook"/.test(ht) && /<Seg label="Your app demo"/.test(ht) && /hookEnd: 2/.test(ht), 'the reel shows its two parts as it plays: Hook, then Your app demo');
+ok(/>Reel insights</.test(ht) && /id="ig-g"/.test(ht) && /src="\/landing\/result-reel\.webp"/.test(ht) && /500 users from 1 reel\?\?<br \/>Nov 26/.test(ht), 'Instagram card: logo, "Reel insights", the reel\'s own cover and caption');
+ok(/>20\.2K</.test(ht) && /<Ring nonFollowers=\{0\.99\} \/>/.test(ht) && /Followers<\/span><b className="ml-auto font-semibold">1%/.test(ht) && /Non-followers<\/span><b className="ml-auto font-semibold">99%/.test(ht), '20.2K views in the ring; followers 1%, non-followers 99% (founder 2026-12-05)');
+ok(/Math\.max\(0\.01, c \* \(1 - nonFollowers\) - gap\)/.test(ht), 'a tiny ring slice never goes negative (a negative dash drew the whole ring purple)');
+ok(/Active subscribers/.test(ht) && /const SUBS = \[[^\]]*, 58\];/.test(ht) && /\[60, 45, 30, 15, 0\]/.test(ht), 'Stripe-style card: active subscribers line rising to 58, 5 grid lines');
+ok(/min-h-\[60px\] flex-1/.test(ht) && /onMouseMove=\{\(e\) => pick\(e\.clientX\)\}/.test(ht) && /\{subDay\(at\)\}/.test(ht) && /\{SUBS\[at\]\}/.test(ht) && /setAt\(Math\.min\(last, Math\.max\(0,/.test(ht), 'subscribers chart fills the card (no empty gap); hover, tap or arrows show the date and count');
+ok(/grid grid-rows-\[auto_1fr\]/.test(ht), 'the Instagram card takes its own height so the ring is never cut off');
+ok(/FRAME\.replace\("aspect-\[9\/8\]", "aspect-\[3\/4\] sm:aspect-\[9\/8\]"\)\} grid grid-cols-2/.test(ht) && /flex flex-col items-start gap-2 sm:flex-row/.test(ht), 'phones: the Result card is taller so the subscribers chart fits, and the ring legend sits under the ring (99% was clipped at 360 px)');
+ok(!/EXAMPLE/.test(ht) && !/48,231|3,142/.test(ht), 'no EXAMPLE tags and none of the old made-up stats');
 ok(/prefers-reduced-motion: reduce/.test(ht), 'no autoplay for people who prefer reduced motion');
 ok(!/[—–]/.test(ht), 'no em or en dashes');
 ok(/items-start gap-12/.test(landing) && /lg:pt-\[96px\]/.test(landing), 'the headline stays put when a tab changes the right side\'s height');
 ok(/click \*New video\*/.test(ht) && /\{bold\(st\)\}/.test(ht) && /text\.split\(\/\\\*\(\[\^\*\]\+\)\\\*\/g\)/.test(ht), 'Do this: the button names and key words are bold');
 ok(/<FoldRow icon=\{<Smartphone \/>\} title="Do this"/.test(ht) && /<FoldRow icon=\{<Camera \/>\} title="How to film"/.test(ht) && /<FoldRow icon=\{<Type \/>\} title="Text on screen"/.test(ht) && /useState<Fold \| null>\(null\)/.test(ht) && /setFold\(null\); \}/.test(ht) && /aria-expanded=\{open\}/.test(ht), 'Do this, How to film, Text on screen open on tap with a preview when closed; all start closed, also on a new shot');
-assert.equal(checks, 31);
+assert.equal(checks, 35);
 console.log(`hero-tabs-checks: ${checks} checks pass`);
