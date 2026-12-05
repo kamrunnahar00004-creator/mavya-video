@@ -4,6 +4,7 @@ import { MarketingFooter, MarketingHeader } from "@/components/marketing-chrome"
 import { HeroTabs } from "@/components/hero-tabs";
 import { HookDemoExplainer } from "@/components/hook-demo-explainer";
 import { HowItWorks } from "@/components/how-it-works";
+import { LibraryStrip } from "@/components/library-strip";
 
 
 /*
@@ -76,8 +77,10 @@ export function Landing() {
         </div>
       </section>
 
+      <LibraryStrip />
+
       {/* What a hook + demo video is, shown with a real one */}
-      <section className="mx-auto max-w-[1160px] px-5 pb-20">
+      <section className="mx-auto max-w-[1160px] px-5 py-20">
         <HookDemoExplainer src={`/landing/lib-${EXPLAIN.code}-full.mp4`} poster={`/landing/lib-${EXPLAIN.code}.webp`} strip="/landing/explain-strip.webp" hookEnd={EXPLAIN.hookEnd} length={EXPLAIN.length} />
       </section>
 
