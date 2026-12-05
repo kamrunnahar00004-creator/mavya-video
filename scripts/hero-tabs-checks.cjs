@@ -47,5 +47,6 @@ ok(/<FoldRow icon=\{<Smartphone \/>\} title="Do this"/.test(ht) && /<FoldRow ico
 ok(/bottom-0 h-\[72px\] bg-gradient-to-t from-black\/85/.test(ht), 'a dark fade sits behind the Hook / Your app demo bars so the video under them never looks like a broken line');
 ok(/h-\[5px\] bg-\[#5c5c5c\]/.test(ht) && !/h-\[5px\] bg-white\/30/.test(ht), 'the part bars are solid, so the moving video never flickers through them');
 ok(!/setT\(/.test(ht) && /hookBar\.current\.style\.transform = `scaleX\(/.test(ht) && /el\.addEventListener\("play", onPlay\)/.test(ht) && /const onPause = \(\) => \{ cancelAnimationFrame\(raf\); draw\(\); \}/.test(ht), 'speed: the part bars move without a React redraw every frame, and only while the reel plays (was about 4 s of blocking on phones)');
-assert.equal(checks, 38);
+ok(/aria-label="A reel made with Mavya: an AI-face hook, then the app demo" className="absolute inset-0 h-full w-full object-contain sm:object-cover"/.test(ht), 'phones: the Result reel shows whole on black, never cropped or squeezed (founder 2026-12-05)');
+assert.equal(checks, 39);
 console.log(`hero-tabs-checks: ${checks} checks pass`);
