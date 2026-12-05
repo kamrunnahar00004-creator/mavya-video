@@ -4,7 +4,7 @@
    edges (blue and near-black bands both looked off).
    50 hand-picked library hooks (on-screen people picked to match the US audience, founder: "close to home"; real view
    counts from the library table) drift past on a loop, each playing a 2.8 s silent preview. Videos play only while
-   the band is on screen; hovering pauses the drift; reduced motion: no drift, no autoplay, scroll by hand. */
+   the band is on screen; the drift never stops (founder: continuous); reduced motion: no drift, no autoplay, scroll by hand. */
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 
@@ -38,7 +38,7 @@ export function LibraryStrip() {
         </Link>
       </div>
       <div className="mt-10 overflow-x-auto [scrollbar-width:none] motion-safe:overflow-hidden motion-safe:[mask-image:linear-gradient(90deg,transparent,#000_6%,#000_94%,transparent)]">
-        <div className="flex w-max gap-3 px-5 pb-2.5 pr-2 motion-safe:animate-[hooks-drift_160s_linear_infinite] motion-safe:group-hover/band:[animation-play-state:paused] sm:gap-4">
+        <div className="flex w-max gap-3 px-5 pb-2.5 pr-2 motion-safe:animate-[hooks-drift_160s_linear_infinite] sm:gap-4">
           {row.map(([code, views], i) => (
             <div key={i} aria-hidden={i >= HOOKS.length || undefined} className="relative aspect-[9/16] w-[128px] shrink-0 overflow-hidden border-2 border-ink bg-ink shadow-[4px_4px_0_var(--ink)] sm:w-[168px]">
               <video src={`/landing/hooks/${code}.mp4`} poster={`/landing/hooks/${code}.webp`} muted loop playsInline preload="none" className="absolute inset-0 h-full w-full object-cover" />

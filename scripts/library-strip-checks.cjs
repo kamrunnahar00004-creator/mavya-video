@@ -14,7 +14,7 @@ ok(bytes < 3_000_000, `all 50 previews stay light (${(bytes / 1e6).toFixed(1)} M
 ok(/<LibraryStrip \/>\s*\n\s*\{\/\* What a hook \+ demo video is/.test(landing) && landing.indexOf('<LibraryStrip />') > landing.indexOf('<HeroTabs'), 'sits between the hero and the explainer');
 ok(/>Pick a hook that already went viral\.</.test(ls) && !/296|hand-picked reels/.test(ls), 'heading only, no library count (founder)');
 ok(/border-y border-line bg-panel/.test(ls) && !/bg-accent py|bg-\[#0c1117\]/.test(ls), 'white band with hairline edges, not blue or black (founder)');
-ok(/const row = \[\.\.\.HOOKS, \.\.\.HOOKS\]/.test(ls) && /@keyframes hooks-drift \{ to \{ transform: translateX\(-50%\); \} \}/.test(ls) && /group-hover\/band:\[animation-play-state:paused\]/.test(ls), 'loops without a seam; hover pauses it');
+ok(/const row = \[\.\.\.HOOKS, \.\.\.HOOKS\]/.test(ls) && /@keyframes hooks-drift \{ to \{ transform: translateX\(-50%\); \} \}/.test(ls) && !/animation-play-state/.test(ls), 'loops without a seam and never stops, not even on hover (founder: continuous)');
 ok(/aria-hidden=\{i >= HOOKS\.length \|\| undefined\}/.test(ls), 'the repeated copy is hidden from screen readers');
 ok(/muted loop playsInline preload="none"/.test(ls) && /new IntersectionObserver/.test(ls) && /else v\.pause\(\)/.test(ls) && /prefers-reduced-motion: reduce/.test(ls), 'previews load and play only near the screen, pause off it, never autoplay with reduced motion');
 ok(/motion-safe:animate-\[hooks-drift/.test(ls) && /overflow-x-auto/.test(ls), 'reduced motion: no drift, scroll by hand');
