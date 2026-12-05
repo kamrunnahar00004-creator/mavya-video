@@ -10,9 +10,9 @@ const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
 const read = (f) => fs.readFileSync(f, 'utf8');
 
 const px = read('src/components/meta-pixel.tsx');
-ok(/requestIdleCallback\(addScript, \{ timeout: 1500 \}\)/.test(px), 'Meta script loads when the page is idle, within 1.5 s');
-ok(px.indexOf('fbq("init", id)') < px.indexOf('if (now ||') && /if \(added\) return;/.test(px), 'fbq is set up first, so events queue; the script is added once');
-ok(/load\(id, Boolean\(signup \|\| conversion\)\)/.test(px) && /if \(!window\.fbq\) \{[\s\S]*?\}\n  if \(now \|\| /.test(px), 'a signup or purchase loads it at once, even with an idle load pending (Codex)');
+ok(/else later\(addScript\)/.test(px) && /\["scroll", "pointerdown", "keydown", "touchstart"\]/.test(px) && /window\.setTimeout\(go, 5000\)/.test(px) && /document\.readyState === "complete"/.test(px) && /if \(done\) return;/.test(px), 'Meta script loads on the first scroll, tap or key press, or 5 s after the page loads, once (founder 2026-12-05: it froze phones about 0.9 s)');
+ok(px.indexOf('fbq("init", id)') < px.indexOf('if (now) addScript') && /if \(added\) return;/.test(px), 'fbq is set up first, so events queue; the script is added once');
+ok(/load\(id, Boolean\(signup \|\| conversion\)\)/.test(px) && /if \(!window\.fbq\) \{[\s\S]*?\}\n  if \(now\) addScript\(\);/.test(px), 'a signup or purchase loads it at once, even with an idle load pending (Codex)');
 ok(/<Script id="clarity-init" strategy="lazyOnload">/.test(read('src/app/layout.tsx')), 'Clarity loads after the page');
 
 const list = read('src/components/runs-list.tsx');

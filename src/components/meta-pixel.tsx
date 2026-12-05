@@ -20,9 +20,9 @@ function addScript() {
 
 /**
  * Meta's standard loader, written out so nothing runs until the time-zone check passes. Page speed (founder
- * 2026-11-26): Meta's script was the largest block on a phone, so it loads once the page is idle (1.5 s at most);
- * fbq() queues every event until then. A signup or purchase loads it at once, even if an idle load is still waiting
- * (Codex 2026-11-26).
+ * 2026-11-26, later 2026-12-05): Meta's script froze phones for about 0.9 s while the page started, so it loads on the
+ * visitor's first scroll, tap or key press, or 5 s after the page has loaded, whichever comes first; fbq() queues every
+ * event until then. A signup or purchase loads it at once, even if a later load is still waiting (Codex 2026-11-26).
  */
 function load(id: string, now: boolean) {
   if (!window.fbq) {
@@ -31,8 +31,26 @@ function load(id: string, now: boolean) {
     window.fbq = fbq; window._fbq = fbq;
     fbq("init", id);
   }
-  if (now || !("requestIdleCallback" in window)) addScript();
-  else window.requestIdleCallback(addScript, { timeout: 1500 });
+  if (now) addScript();
+  else later(addScript);
+}
+
+const FIRST_TOUCH = ["scroll", "pointerdown", "keydown", "touchstart"] as const;
+/** Runs `fn` once: on the first scroll, tap or key press, or 5 s after the page has loaded. */
+function later(fn: () => void) {
+  let done = false;
+  let timer = 0;
+  const go = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    for (const e of FIRST_TOUCH) window.removeEventListener(e, go);
+    fn();
+  };
+  for (const e of FIRST_TOUCH) window.addEventListener(e, go, { once: true, passive: true });
+  const wait = () => { timer = window.setTimeout(go, 5000); };
+  if (document.readyState === "complete") wait();
+  else window.addEventListener("load", wait, { once: true });
 }
 
 /** PageView on each page, CompleteRegistration once after a new account's first sign-in (set by /auth/continue). */

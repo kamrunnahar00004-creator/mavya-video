@@ -318,15 +318,15 @@ function InsightsCard() {
 }
 
 /* Stripe dashboard look: white, purple line, light grid, y axis on the right, dates under it. */
-// One value a day, Nov 26 to Dec 26.
-const SUBS = [0, 0, 1, 1, 2, 3, 4, 6, 7, 8, 10, 12, 13, 15, 17, 19, 21, 23, 26, 28, 30, 33, 35, 38, 41, 43, 46, 49, 52, 55, 58];
+// One value a day, Nov 26 to Dec 26, up to 582 active users (founder 2026-12-05).
+const SUBS = [0, 3, 8, 15, 23, 33, 44, 57, 70, 85, 100, 117, 134, 153, 172, 192, 213, 235, 257, 280, 304, 329, 354, 380, 407, 435, 463, 492, 521, 551, 582];
 const subDay = (i: number) => new Date(2026, 10, 26 + i).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 /* Like Stripe's card: the chart fills the card under the number, 5 grid lines, y labels on the right; hover, tap or
    arrow keys show a day's date and count. */
 function StripeCard() {
   const [at, setAt] = useState<number | null>(null);
   const plot = useRef<HTMLDivElement>(null);
-  const max = 60, last = SUBS.length - 1;
+  const max = 600, last = SUBS.length - 1;
   const x = (i: number) => (i / last) * 100, y = (v: number) => 100 - (v / max) * 100;
   const path = "M" + SUBS.map((v, i) => `${x(i)} ${y(v)}`).join(" L");
   const pick = (clientX: number) => {
@@ -340,10 +340,10 @@ function StripeCard() {
   };
   return (
     <div className="flex min-h-0 min-w-0 flex-col bg-white px-3 pb-2.5 pt-3 font-[system-ui,-apple-system,'Segoe_UI',Roboto,sans-serif] text-[#30313d] sm:px-4 sm:pt-3.5">
-      <div className="text-[11.5px] font-semibold sm:text-[13px]">Active subscribers</div>
+      <div className="text-[11.5px] font-semibold sm:text-[13px]">Active users</div>
       <div className="mt-0.5 text-[20px] font-bold leading-none sm:text-[24px]">{SUBS[last]}</div>
       <div className="mt-2 flex min-h-[60px] flex-1 gap-1.5">
-        <div ref={plot} className="relative flex-1 cursor-crosshair outline-none" tabIndex={0} role="group" aria-label="Active subscribers per day; use the arrow keys for each day"
+        <div ref={plot} className="relative flex-1 cursor-crosshair outline-none" tabIndex={0} role="group" aria-label="Active users per day; use the arrow keys for each day"
           onMouseMove={(e) => pick(e.clientX)} onTouchStart={(e) => pick(e.touches[0].clientX)} onMouseLeave={() => setAt(null)} onFocus={() => setAt(at ?? last)} onBlur={() => setAt(null)} onKeyDown={key}>
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden>
             {[0, 25, 50, 75, 100].map((g) => <line key={g} x1="0" x2="100" y1={g} y2={g} stroke={g === 100 ? "#c0c8d2" : "#ebeef1"} vectorEffect="non-scaling-stroke" />)}
@@ -360,7 +360,7 @@ function StripeCard() {
             </>
           )}
         </div>
-        <div className="flex flex-col justify-between text-[9.5px] leading-none text-[#6a7383] sm:text-[10.5px]">{[60, 45, 30, 15, 0].map((n) => <span key={n} className="-my-[0.5em]">{n}</span>)}</div>
+        <div className="flex flex-col justify-between text-[9.5px] leading-none text-[#6a7383] sm:text-[10.5px]">{[600, 450, 300, 150, 0].map((n) => <span key={n} className="-my-[0.5em]">{n}</span>)}</div>
       </div>
       <div className="mt-1.5 flex justify-between pr-5 text-[9.5px] text-[#6a7383] sm:text-[10.5px]"><span>{subDay(0)}</span><span>{subDay(last)}</span></div>
     </div>
