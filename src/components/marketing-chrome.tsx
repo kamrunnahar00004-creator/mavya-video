@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "@/components/pending-link";
 import { AuthModalHost } from "@/components/auth-modal";
+import { HeaderAuth } from "@/components/header-auth";
 import { MAINTENANCE } from "@/lib/maintenance";
 
 /** A five-point star path centred on (cx, cy). */
@@ -63,16 +64,7 @@ export function MarketingHeader({ active }: { active?: "pricing" }) {
           <Link href="/pricing" className={link(active === "pricing")}>Pricing</Link>
           <Link href="/#faq" className={link(false)}>FAQ</Link>
         </nav>
-        {!MAINTENANCE && (
-          <div className="ml-auto flex items-center gap-3">
-            <Link href="?auth=login" scroll={false} className="text-[14px] font-semibold text-muted hover:text-text">
-              Log in
-            </Link>
-            <Link href="?auth=signup" scroll={false} className="btn-primary px-4 py-2 text-[14px]">
-              Sign up
-            </Link>
-          </div>
-        )}
+        {!MAINTENANCE && <HeaderAuth pricing={active === "pricing"} />}
       </div>
       </div>
       {!MAINTENANCE && (
