@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
-import { CONVERSION_COOKIE, SIGNUP_COOKIE, pixelAllowed, readConversionCookie, readSignupCookie } from "@/lib/meta-pixel";
+import { CONVERSION_COOKIE, PIXEL_OK_COOKIE, SIGNUP_COOKIE, pixelAllowed, readConversionCookie, readSignupCookie } from "@/lib/meta-pixel";
 
 type Fbq = ((...args: unknown[]) => void) & { callMethod?: (...a: unknown[]) => void; queue: unknown[]; loaded: boolean; version: string; push: unknown };
 declare global { interface Window { fbq?: Fbq; _fbq?: Fbq } }
@@ -79,7 +79,11 @@ export function MetaPixel({ id }: { id: string }) {
     if (conversion) document.cookie = `${CONVERSION_COOKIE}=; Max-Age=0; Path=/; SameSite=Lax`;
     let zone: string | undefined;
     try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { zone = undefined; }
-    if (!pixelAllowed(zone)) return;
+    const allowed = pixelAllowed(zone);
+    // Tells the server whether it may report this visitor's signup or trial to Meta too (same rule as the Pixel). Rewritten
+    // on every page and kept one day only, so a changed time zone cannot keep an old "yes" for long (Codex 2026-12-06).
+    document.cookie = `${PIXEL_OK_COOKIE}=${allowed ? 1 : 0}; Max-Age=${86400}; Path=/; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`;
+    if (!allowed) return;
     load(id, Boolean(signup || conversion));
     window.fbq?.("track", "PageView");
     if (signup) window.fbq?.("track", "CompleteRegistration", {}, { eventID: signup });

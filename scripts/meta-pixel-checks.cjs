@@ -59,6 +59,7 @@ finish('meta-pixel-checks', EXPECTED, () => checks, async () => {
       '@/lib/server/welcome-email': { sendWelcome: async (u) => u.id },
       '@/lib/first-touch': { SOURCE_COOKIE: 'mavya_src', readSource: () => null, beforeSignup: () => false },
       '@/lib/server/signup-source': { saveSource: async () => true },
+      '@/lib/server/meta-capi': { PIXEL_OK_COOKIE: 'mv_px', clientIp: () => null, fbcFrom: () => null, sendCapi: async () => 'capi' },
       '@/lib/auth-next': { safeNext: (n) => n || '/studio' },
       '@/lib/server/usage': { allowance: async () => (plan ? { plan: 'starter', limit: 10 } : { plan: null, limit: 0 }) },
       '@/lib/supabase/server': { getSessionUser: async () => user },
@@ -77,7 +78,7 @@ finish('meta-pixel-checks', EXPECTED, () => checks, async () => {
   const r3 = await run(null, false);
   ok(r3.headers.get('location') === 'https://mavya.app/?auth=login' && !(r3.headers.get('set-cookie') || '').includes('mv_signup'), 'signed out: login, no cookie');
   // Welcome email (founder 2026-11-26): queued once, only for the new account, after the response.
-  ok(welcomed.length === 1 && await welcomed[0]() === uid, 'only a new account gets the welcome email, sent after the redirect');
+  ok(welcomed.length === 2 && await welcomed[0]() === uid && await welcomed[1]() === 'capi', 'only a new account gets the welcome email and the server signup event, both after the redirect (founder 2026-12-06)');
 
   // StartTrial / Subscribe for paid ads (founder 2026-11-26).
   const eid = await px.conversionEventId('cs_test_abc');
@@ -88,9 +89,9 @@ finish('meta-pixel-checks', EXPECTED, () => checks, async () => {
   ok(px.readConversionCookie(`${px.CONVERSION_COOKIE}=trial|checkout-xyz|29|USD`) === null && px.readConversionCookie(`${px.CONVERSION_COOKIE}=refund|${eid}|29|USD`) === null, 'anything else is ignored');
   const ret = require('node:fs').readFileSync('src/app/checkout/return/route.ts', 'utf8');
   ok(ret.indexOf('response.cookies.set(CONVERSION_COOKIE') > ret.indexOf('withBillingLock') && /\["trialing", "active"\]\.includes\(sub\.status\)/.test(ret), 'set only after Stripe confirms the buyer\'s own checkout and the subscription is recorded');
-  ok(/kind: sub\.trial_end \? "trial" : "subscribe"/.test(ret) && /session\.created < 3600/.test(ret), 'a trial checkout is always StartTrial, and an old return link opened later sends nothing (no double count)');
+  ok(/const kind = sub\.trial_end \? "trial" : "subscribe";/.test(ret) && /session\.created < 3600/.test(ret), 'a trial checkout is always StartTrial, and an old return link opened later sends nothing (no double count)');
   ok(/ZERO_DECIMAL\.has\(currency\.toLowerCase\(\)\) \? 1 : 100/.test(ret) && /"jpy"/.test(ret), 'values right for zero-decimal currencies too');
   const comp = require('node:fs').readFileSync('src/components/meta-pixel.tsx', 'utf8');
-  ok(/"StartTrial"/.test(comp) && /eventID: conversion\.eventId/.test(comp) && comp.indexOf('readConversionCookie(document.cookie)') < comp.indexOf('if (!pixelAllowed(zone)) return;'), 'fired once with its id, and the cookie is deleted even where the Pixel may not run (EU)');
+  ok(/"StartTrial"/.test(comp) && /eventID: conversion\.eventId/.test(comp) && comp.indexOf('readConversionCookie(document.cookie)') < comp.indexOf('if (!allowed) return;'), 'fired once with its id, and the cookie is deleted even where the Pixel may not run (EU)');
   ok(/<Suspense fallback=\{null\}><MetaPixel id=\{META_PIXEL_ID\} \/><\/Suspense>/.test(require('node:fs').readFileSync('src/app/layout.tsx', 'utf8')), 'the Pixel sits in its own Suspense (with the id set the build failed: usePathname outside Suspense)');
 });

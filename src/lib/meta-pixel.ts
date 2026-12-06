@@ -6,6 +6,12 @@
 /** The cookie /auth/continue sets for a brand-new account; the browser reads it once, fires the event, deletes it. */
 export const SIGNUP_COOKIE = "mv_signup";
 
+/**
+ * Set by the browser on every page: "1" when the Pixel may run there (not Europe), else "0". The server's Conversions
+ * API (src/lib/server/meta-capi.ts) sends only for "1", so it follows the same rule as the Pixel (founder 2026-12-06).
+ */
+export const PIXEL_OK_COOKIE = "mv_px";
+
 /** An account counts as new on its first arrival at /auth/continue within this window of being created. */
 export const NEW_ACCOUNT_MS = 10 * 60 * 1000;
 
@@ -30,6 +36,8 @@ export function isNewSignup(createdAt: string | undefined, now: number): boolean
 export function pixelAllowed(timeZone: string | undefined): boolean {
   if (!timeZone) return false;
   if (timeZone.startsWith("Europe/")) return false;
+  // Cyprus is in the EU but uses Asia/ names (Codex 2026-12-06).
+  if (timeZone === "Asia/Nicosia" || timeZone === "Asia/Famagusta") return false;
   return !["Atlantic/Reykjavik", "Atlantic/Canary", "Atlantic/Madeira", "Atlantic/Azores", "Atlantic/Faroe", "Arctic/Longyearbyen"].includes(timeZone);
 }
 

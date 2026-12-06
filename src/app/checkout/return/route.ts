@@ -1,10 +1,12 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse, after, type NextRequest } from "next/server";
 import type Stripe from "stripe";
 import { billingRpc, withBillingLock } from "@/lib/server/billing-state";
 import { stripe, subscriptionRow } from "@/lib/server/stripe";
 import { createSupabaseAdminClient, getSessionUser } from "@/lib/supabase/server";
 import { advanceDeletion } from "@/lib/server/account-deletion";
 import { CONVERSION_COOKIE, conversionCookie, conversionEventId } from "@/lib/meta-pixel";
+import { SOURCE_COOKIE, readSource } from "@/lib/first-touch";
+import { PIXEL_OK_COOKIE, clientIp, fbcFrom, sendCapi } from "@/lib/server/meta-capi";
 
 /**
  * Stripe Checkout's success page (founder 2026-10-26: someone who pays goes straight into the app and can start at
@@ -73,7 +75,18 @@ export async function GET(request: NextRequest) {
       const price = sub.items?.data?.[0]?.price;
       const currency = price?.currency ?? "usd";
       const value = typeof price?.unit_amount === "number" ? price.unit_amount / (ZERO_DECIMAL.has(currency.toLowerCase()) ? 1 : 100) : 0;
-      response.cookies.set(CONVERSION_COOKIE, conversionCookie({ kind: sub.trial_end ? "trial" : "subscribe", eventId: await conversionEventId(session.id), value, currency }), { path: "/", maxAge: 600, sameSite: "lax", secure: true });
+      const kind = sub.trial_end ? "trial" : "subscribe";
+      const eventId = await conversionEventId(session.id);
+      response.cookies.set(CONVERSION_COOKIE, conversionCookie({ kind, eventId, value, currency }), { path: "/", maxAge: 600, sameSite: "lax", secure: true });
+      // The same event from the server (founder 2026-12-06), same id as the Pixel's; the ad click from Meta's cookie, the
+      // source cookie, or the source saved on the account at signup.
+      const c = request.cookies;
+      const saved = readSource(JSON.stringify(user.app_metadata?.signup_source ?? null));
+      after(() => sendCapi({
+        name: kind === "trial" ? "StartTrial" : "Subscribe", eventId, userId: user.id, email: user.email, value, currency,
+        fbc: fbcFrom(c.get("_fbc")?.value, readSource(c.get(SOURCE_COOKIE)?.value) ?? saved), fbp: c.get("_fbp")?.value ?? null,
+        ip: clientIp(request.headers.get("x-forwarded-for")), userAgent: request.headers.get("user-agent"), url: `${origin}/pricing`,
+      }, c.get(PIXEL_OK_COOKIE)?.value === "1"));
     }
     return response;
   } catch (error) {

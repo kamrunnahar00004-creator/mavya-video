@@ -7,6 +7,7 @@ import { NEW_ACCOUNT_MS, SIGNUP_COOKIE, isNewSignup, signupEventId } from "@/lib
 import { sendWelcome } from "@/lib/server/welcome-email";
 import { SOURCE_COOKIE, beforeSignup, readSource } from "@/lib/first-touch";
 import { saveSource } from "@/lib/server/signup-source";
+import { PIXEL_OK_COOKIE, clientIp, fbcFrom, sendCapi } from "@/lib/server/meta-capi";
 
 /**
  * Where people land after signing in or signing up (password, Google or the email link).
@@ -18,13 +19,22 @@ export async function GET(request: NextRequest) {
   const response = await destination(request, user);
   // A brand-new account: the Meta Pixel fires CompleteRegistration once on the next page (src/components/meta-pixel.tsx).
   if (user && isNewSignup(user.created_at, Date.now())) {
-    response.cookies.set(SIGNUP_COOKIE, await signupEventId(user.id), { path: "/", maxAge: NEW_ACCOUNT_MS / 1000, sameSite: "lax", secure: true });
+    const eventId = await signupEventId(user.id);
+    response.cookies.set(SIGNUP_COOKIE, eventId, { path: "/", maxAge: NEW_ACCOUNT_MS / 1000, sameSite: "lax", secure: true });
     // Welcome email with the link to open on a computer (founder 2026-11-26), after the redirect: signup never waits.
     after(() => sendWelcome(user));
     // Where they came from (the ad's codes from their first tagged visit, made before the account), saved on the account.
     // The cookie stays until it expires: a failed save can be retried, and a saved one is never overwritten (Codex).
     const source = readSource(request.cookies.get(SOURCE_COOKIE)?.value);
     if (source && beforeSignup(source, user.created_at)) after(() => saveSource(user.id, source));
+    // The same signup from the server too (founder 2026-12-06: Meta saw 2 of 6 ad signups), with the Pixel's event id so
+    // Meta counts it once. Only where the Pixel may run (mv_px=1, set by the browser before signup).
+    const c = request.cookies;
+    after(() => sendCapi({
+      name: "CompleteRegistration", eventId, userId: user.id, email: user.email,
+      fbc: fbcFrom(c.get("_fbc")?.value, source), fbp: c.get("_fbp")?.value ?? null,
+      ip: clientIp(request.headers.get("x-forwarded-for")), userAgent: request.headers.get("user-agent"), url: `${new URL(request.url).origin}/`,
+    }, c.get(PIXEL_OK_COOKIE)?.value === "1"));
   }
   return response;
 }
