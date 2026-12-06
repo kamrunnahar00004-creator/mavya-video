@@ -124,6 +124,88 @@ function useViewer(): Viewer {
   return viewer;
 }
 
+/** Opens Stripe Checkout for a plan (the free trial when the account can still start it). Returns an error message, or
+ * null once the browser is on its way to Checkout. */
+let opening = false;
+async function openCheckout(plan: string, cycle: BillingCycle): Promise<string | null> {
+  // One checkout at a time across every button on the page (Codex 2026-12-07): a second tap while the first is still
+  // opening just waits for that navigation.
+  if (opening) return null;
+  opening = true;
+  try {
+    const r = await fetch("/api/billing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "checkout", plan, cycle }) });
+    const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
+    if (r.ok && j.url) {
+      window.location.assign(j.url);
+      // Back from Stripe can restore this page as it was; free the guard so the buttons work again.
+      setTimeout(() => (opening = false), 5000);
+      return null;
+    }
+    opening = false;
+    return j.error ?? "Something went wrong. Try again.";
+  } catch {
+    opening = false;
+    return "Something went wrong. Try again.";
+  }
+}
+
+const TRIAL_PLAN = planById("starter");
+
+/**
+ * One "Start free trial" button for the Starter plan, shown right under the heading and again at the end of the page
+ * (founder 2026-12-07: an ad signup tapped the trial heading, the end "Sign up" link and "Open app" for 50 minutes,
+ * each one landed back on /pricing, and the plan buttons sat below the phone screen). Signed out: sign up first, then
+ * back here. Signed in with the trial still open: straight to Checkout, $0 today and Starter after the trial.
+ * Everyone else sees nothing here; their plan buttons say what to do.
+ */
+export function TrialButton({ viewer, cycle, className = "" }: { viewer: Viewer; cycle: BillingCycle; className?: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const cls = `inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-accent px-8 text-[15px] font-semibold text-white transition-colors hover:bg-accent-hover ${className}`;
+  const terms = <p className="mt-2 text-center text-[12.5px] text-soft">{trialTerms(TRIAL_PLAN, cycle)}</p>;
+  const label = (
+    <>
+      Start free trial
+      <ArrowRight className="h-4 w-4" aria-hidden />
+    </>
+  );
+  if (viewer.kind === "loading") {
+    return (
+      <div className="flex flex-col items-center">
+        <button type="button" disabled className={`${cls} opacity-60`}>{label}</button>
+        {terms}
+      </div>
+    );
+  }
+  if (viewer.kind === "out") {
+    return (
+      <div className="flex flex-col items-center">
+        <Link href="/?auth=signup&next=%2Fpricing" scroll={false} className={cls}>{label}</Link>
+        {terms}
+      </div>
+    );
+  }
+  if (viewer.kind !== "none" || !viewer.trial) return null;
+  async function start() {
+    setBusy(true);
+    setError(null);
+    const failed = await openCheckout(TRIAL_PLAN.id, cycle);
+    if (failed) {
+      setError(failed);
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex flex-col items-center">
+      <button type="button" disabled={busy} onClick={() => void start()} className={`${cls} cursor-pointer disabled:opacity-60`}>
+        {busy ? "Opening checkout..." : label}
+      </button>
+      {terms}
+      {error && <p role="alert" className="mt-2 text-[12.5px] font-semibold text-red-700">{error}</p>}
+    </div>
+  );
+}
+
 export function PlanButton({ plan, cycle, viewer }: { plan: Plan; cycle: BillingCycle; viewer: Viewer }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -153,15 +235,11 @@ export function PlanButton({ plan, cycle, viewer }: { plan: Plan; cycle: Billing
   async function checkout() {
     setBusy(true);
     setError(null);
-    try {
-      const r = await fetch("/api/billing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "checkout", plan: plan.id, cycle }) });
-      const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
-      if (r.ok && j.url) return window.location.assign(j.url);
-      setError(j.error ?? "Something went wrong. Try again.");
-    } catch {
-      setError("Something went wrong. Try again.");
+    const failed = await openCheckout(plan.id, cycle);
+    if (failed) {
+      setError(failed);
+      setBusy(false);
     }
-    setBusy(false);
   }
   return (
     <>
@@ -244,6 +322,7 @@ export function PricingPage() {
 
       <main className="mx-auto max-w-[1240px] px-5 pb-24 pt-14 sm:pt-20">
         <PricingHeading viewer={viewer} />
+        <TrialButton viewer={viewer} cycle={cycle} className="mt-6" />
 
         {/* Monthly / Yearly */}
         <div className="mt-8 flex items-center justify-center gap-2.5">
@@ -324,10 +403,15 @@ export function PricingPage() {
 
         <section className="mx-auto mt-20 max-w-[620px] text-center">
           <h2 className="text-[26px] font-semibold tracking-[-0.02em]">Your first video, today</h2>
-          <Link href="/studio" className="mx-auto mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-accent px-7 text-[14.5px] font-semibold text-white transition-colors hover:bg-accent-hover">
-            Sign up
-            <ArrowRight className="h-4 w-4" />
-          </Link>
+          {/* Founder 2026-12-07: this was "Sign up" to /studio, which sends anyone without a plan back here. */}
+          {viewer.kind === "out" || (viewer.kind === "none" && viewer.trial) || viewer.kind === "loading" ? (
+            <TrialButton viewer={viewer} cycle={cycle} className="mt-5" />
+          ) : viewer.kind === "plan" ? (
+            <Link href="/studio" className="mx-auto mt-5 inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-accent px-7 text-[14.5px] font-semibold text-white transition-colors hover:bg-accent-hover">
+              Open app
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          ) : null}
         </section>
       </main>
 
