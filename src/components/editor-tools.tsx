@@ -2973,6 +2973,8 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
   const [dragId, setDragId] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
   const [fileOver, setFileOver] = useState(false);
+  // A video dragged over the open empty clip's drop box.
+  const [slotOver, setSlotOver] = useState(false);
   /** Videos on their way up: shown right away from the file on this computer. */
   const [pending, setPending] = useState<{ url: string; name: string; slot?: string }[]>([]);
   const uploads = useRef<AbortController | null>(null);
@@ -3118,6 +3120,19 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
   // One panel at a time (founder 2026-12-01): opening "Upload several" closes the open clip, and opening a clip closes it.
   const toggleMany = () => { const open = !(manyOpen && !openId); setManyOpen(open); setManyPhone(false); if (open) { setOpenId(null); setPhoneOpen(false); } };
 
+  // Before the early return below: hooks run on every render. The open row stays in sight (a new clip lands at the end of a long list), and a row moved with the arrow keys keeps
+  // the focus, so the next press moves it again (Codex 2026-12-07).
+  const listRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>(`[data-clip="${openId}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [openId, clips.length]);
+  const keepFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!keepFocus.current) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-clip="${keepFocus.current}"]`)?.focus();
+    keepFocus.current = null;
+  });
+
   if (!mode) {
     // One box of choices, like step 2: upload, plan it shot by shot, or reuse a demo from My files.
     return (
@@ -3174,25 +3189,16 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
   const selIndex = selected ? tiles.findIndex((g) => g.includes(selected)) : -1;
   // A list on the left, the open clip's editor on the right (founder 2026-12-07: clips in a vertical list, the ⠿ handle
   // shows they can be dragged). Drop one row on another to put it in that place; a click opens it on the right.
-  const rowCls = "flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left";
-  // The open row stays in sight (a new clip lands at the end of a long list), and a row moved with the arrow keys keeps
-  // the focus, so the next press moves it again (Codex 2026-12-07).
-  const listRef = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    listRef.current?.querySelector<HTMLElement>(`[data-clip="${openId}"]`)?.scrollIntoView({ block: "nearest" });
-  }, [openId, clips.length]);
-  const keepFocus = useRef<string | null>(null);
-  useEffect(() => {
-    if (!keepFocus.current) return;
-    listRef.current?.querySelector<HTMLElement>(`[data-clip="${keepFocus.current}"]`)?.focus();
-    keepFocus.current = null;
-  });
+  const added = tiles.filter((g) => Boolean(clipSrc(g[0]))).length;
+  const rowCls = "flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left";
+
   return (
     <div {...dropZone} className={`space-y-4 rounded-xl ${dropRing}`}>
       <div className="grid grid-cols-[208px_minmax(0,1fr)] items-start gap-4">
       <div className="sticky top-20 flex max-h-[calc((100dvh-290px)/1.15)] min-h-[150px] flex-col overflow-hidden rounded-2xl border border-line bg-panel">
       <div className="flex items-center justify-between border-b border-line px-3 py-2 text-[12px] font-semibold text-soft">
-        <span>{tiles.length} {tiles.length === 1 ? "clip" : "clips"}</span>
+        {/* Progress while clips are still to add; just the count once they are all in. */}
+        <span>{added < tiles.length ? `${added} of ${tiles.length} added` : `${tiles.length} ${tiles.length === 1 ? "clip" : "clips"}`}</span>
         {tiles.length > 1 && <span className="flex items-center gap-0.5"><GripVertical className="h-3.5 w-3.5" />Drag to move</span>}
       </div>
       <ol ref={listRef} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5" aria-label="Demo clips">
@@ -3209,7 +3215,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
                 type="button"
                 draggable={tiles.length > 1}
                 data-clip={c.id}
-                aria-label={`${c.label}${filmed ? "" : ", not filmed yet"}`}
+                aria-label={`${c.label}${filmed ? "" : coming || busy === c.id ? ", uploading" : ", not added yet"}`}
                 aria-current={on || undefined}
                 title={tiles.length > 1 ? "Click to open. Drag it, or use the up and down arrow keys, to move it." : undefined}
                 // A click on the open row keeps the part already open (a cut clip's second part stays).
@@ -3252,7 +3258,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
               >
                 {tiles.length > 1 && <GripVertical aria-hidden className="h-4 w-4 shrink-0 text-line-strong" />}
                 <span className="w-4 shrink-0 text-center text-[12px] font-bold tabular-nums text-soft">{i + 1}</span>
-                <span className={`relative aspect-[9/16] w-[30px] shrink-0 overflow-hidden ${filmed || coming ? "bg-ink" : "border border-dashed border-line-strong bg-panel"}`}>
+                <span className={`relative aspect-[9/16] w-[26px] shrink-0 overflow-hidden ${filmed || coming ? "bg-ink" : "bg-raised"}`}>
                   {filmed ? (
                     <MediaVideo src={`${previewOf(clipSrc(c))}#t=0.5`} muted preload="metadata" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
                   ) : coming ? (
@@ -3262,12 +3268,13 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
                       <span className="absolute inset-0 flex items-center justify-center bg-black/35 text-white"><Loader2 className="h-3.5 w-3.5 animate-spin" /></span>
                     </>
                   ) : (
-                    <span className="absolute inset-0 flex items-center justify-center text-soft">
-                      {busy === c.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
-                    </span>
+                    busy === c.id ? <span className="absolute inset-0 flex items-center justify-center text-soft"><Loader2 className="h-3.5 w-3.5 animate-spin" /></span> : null
                   )}
                 </span>
-                <p className="min-w-0 flex-1 line-clamp-2 text-[13px] font-semibold leading-tight text-text">{c.label}</p>
+                <span className="min-w-0 flex-1">
+                  <p className="line-clamp-2 text-[13px] font-semibold leading-tight text-text">{c.label}</p>
+                  {!filmed && <span className="mt-0.5 block text-[11.5px] leading-tight text-soft">{coming || busy === c.id ? "Uploading" : "Not added yet"}</span>}
+                </span>
                 {len ? <span className="shrink-0 text-[12px] font-semibold tabular-nums text-muted">{filmed ? `${len.toFixed(1)}s` : `~${len}s`}</span> : null}
               </button>
             </li>
@@ -3294,6 +3301,9 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
           {manyBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
           <span className="leading-tight">Upload several</span>
         </button>
+        <button type="button" onClick={() => { stopUploads(); onReset(); }} className="justify-self-center rounded-lg px-2 py-1 text-[12px] font-semibold text-soft hover:text-text">
+          Start over
+        </button>
       </div>
       </div>
       <div className="min-w-0 space-y-4">
@@ -3317,9 +3327,6 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
             {!(run.hook.removed && clipSrc(selected) && segs.length < 2) && <button type="button" onClick={() => { onDelete(selected.id); setOpenId(members.find((m) => m.id !== selected.id)?.id ?? null); }} aria-label={members.length > 1 ? `Delete part ${members.indexOf(selected) + 1}` : `Delete clip ${selIndex + 1}`} title={members.length > 1 ? "Delete this part" : "Delete clip"} className="rounded-lg p-2 text-soft hover:bg-red-50 hover:text-red-600">
               <Trash2 className="h-4 w-4" />
             </button>}
-            <button type="button" onClick={() => setOpenId(null)} aria-label="Close" className="rounded-lg p-2 text-soft hover:bg-raised hover:text-text">
-              <X className="h-4 w-4" />
-            </button>
           </div>
           {members.length > 1 && (
             // The halves of a cut clip, in order and to scale: pick one to edit it on its own.
@@ -3345,8 +3352,34 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
             </button>
           </div>
           ) : (
-          <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
-            <button type="button" aria-pressed={phoneOpen && phoneSlot === selected.id} onClick={() => { onPhoneFor?.(selected.id); setManyPhone(false); const opening = !(phoneOpen && phoneSlot === selected.id); if (opening) claimPhone("demo"); setPhoneSlot(selected.id); setPhoneOpen(opening); }} className={optionBtn(phoneOpen && phoneSlot === selected.id)}>
+          // An empty clip (founder 2026-12-07: the panel looked empty): one big box to drop its video on, with the
+          // same 3 ways in. A filled clip's Replace keeps the plain row.
+          <div
+            {...(!clipSrc(selected) ? {
+              // Only while nothing uploads (a drop then would be ignored); the step-wide highlight gives way to this one.
+              onDragOver: (e: React.DragEvent) => { if (hasFiles(e) && !busy) { e.preventDefault(); e.stopPropagation(); setFileOver(false); setSlotOver(true); } },
+              onDragLeave: (e: React.DragEvent) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSlotOver(false); },
+              onDrop: (e: React.DragEvent) => {
+                if (!hasFiles(e)) return;
+                e.preventDefault();
+                e.stopPropagation();
+                setSlotOver(false);
+                setFileOver(false);
+                if (!busy) void takeMany(e.dataTransfer.files, selected.id);
+              },
+            } : {})}
+            className={clipSrc(selected) ? "flex flex-wrap items-center gap-2 px-4 pt-3" : `mx-4 mt-4 flex flex-col items-center gap-4 rounded-2xl border-2 border-dashed px-5 py-9 text-center transition-colors ${slotOver ? "border-accent bg-accent-tint/50" : "border-line-strong bg-raised/40"}`}
+          >
+            {!clipSrc(selected) && (
+              <div>
+                <Upload aria-hidden className={`mx-auto h-7 w-7 ${slotOver ? "text-accent" : "text-soft"}`} />
+                <p className="mt-2.5 text-[16px] font-bold text-text">Add the video for {selected.label}</p>
+                <p className="mt-1 text-[13.5px] text-muted">Drop it here, or pick where it is.</p>
+              </div>
+            )}
+            <div className={`flex flex-wrap items-center gap-2 ${clipSrc(selected) ? "" : "justify-center"}`}>
+            {/* While an upload runs it has the empty clips: the other ways in wait, or its video would replace theirs (Codex 2026-12-07). */}
+            <button type="button" disabled={Boolean(busy)} aria-pressed={phoneOpen && phoneSlot === selected.id} onClick={() => { onPhoneFor?.(selected.id); setManyPhone(false); const opening = !(phoneOpen && phoneSlot === selected.id); if (opening) claimPhone("demo"); setPhoneSlot(selected.id); setPhoneOpen(opening); }} className={`${optionBtn(phoneOpen && phoneSlot === selected.id)} disabled:opacity-60`}>
               <Smartphone className="h-4 w-4" />
               Phone
             </button>
@@ -3364,10 +3397,11 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
                 void done.then(() => (e.target.value = ""));
               }} />
             </label>
-            <button type="button" onClick={() => onFilesFor?.(selected.id)} className={optionBtn(false)}>
+            <button type="button" disabled={Boolean(busy)} onClick={() => onFilesFor?.(selected.id)} className={`${optionBtn(false)} disabled:opacity-60`}>
               <FolderOpen className="h-4 w-4" />
               From My files
             </button>
+            </div>
           </div>
           )}
           {/* Only under the slot it fills (Codex 2026-11-29: it showed under another slot while filling the first). */}
@@ -3382,12 +3416,6 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
         </div>
       )}
       </div>
-      </div>
-
-      <div className="flex justify-end">
-        <button type="button" onClick={() => { stopUploads(); onReset(); }} className="rounded-lg px-2 py-1.5 text-[13px] font-semibold text-soft hover:text-text">
-          Start over
-        </button>
       </div>
     </div>
   );

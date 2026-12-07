@@ -245,6 +245,35 @@ const foot = await ev(`(()=>{const b=[...document.querySelectorAll('button')].fi
 check(foot.bottom <= foot.h, `on a short window Upload several stays on screen (${JSON.stringify(foot)})`);
 await send("Emulation.clearDeviceMetricsOverride"); await sleep(500);
 
+// 6d. An empty demo, then "Upload on your own" (2026-12-07: the list's hooks sat after an early return and the step
+// crashed with "Rendered more hooks"), and the polished empty clip: progress, "Not added yet", one big drop box.
+const pageErrors = [];
+const onErr = (m) => { if (m.method === "Runtime.exceptionThrown") pageErrors.push(m.params.exceptionDetails?.exception?.description?.slice(0, 200) ?? "error"); };
+handlers.push(onErr);
+{
+  const base = (await api())?.editVersion;
+  const res = await fetch(`${B}/api/runs/${RID}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ demo: { clip: null, frame: "none" }, ...(base ? { base } : {}) }) });
+  check(res.ok, `an empty demo saves (${res.status})`);
+}
+await send("Page.navigate", { url: `${B}/studio/${RID}` });
+await waitFor(`[...document.querySelectorAll('[role=tab]')].some(b=>b.textContent.includes('Demo'))`, 60000); await sleep(1000);
+await tab("Demo"); await sleep(800);
+await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Upload on your own')?.click()`);
+const listed = await waitFor(`!!document.querySelector('ol[aria-label="Demo clips"] > li')`, 10000);
+check(listed >= 0 && pageErrors.length === 0 && !(await ev(`document.body.innerText.includes('Something went wrong')`)), `Upload on your own shows the list without a crash (${pageErrors.join(" | ")})`);
+await sleep(800);
+const look = await ev(`(()=>{const box=document.querySelector('ol[aria-label="Demo clips"]').parentElement;return {head:box.firstElementChild.textContent,notAdded:box.textContent.includes('Not added yet'),startOver:[...box.querySelectorAll('button')].some(b=>b.textContent.trim()==='Start over'),drop:document.body.textContent.includes('Add the video for Clip 1'),close:!!document.querySelector('#step-panel-5 button[aria-label="Close"]')}})()`);
+check(/0 of 1 added/.test(look.head) && look.notAdded && look.startOver && look.drop && !look.close, `empty clip: progress, "Not added yet", Start over in the list, a drop box, no X (${JSON.stringify(look)})`);
+// A video dropped on the open empty clip's box lands in that clip, not the first empty one (Codex 2026-12-07).
+await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Add clip').click()`); await sleep(1200);
+const dropped = await ev(`(async()=>{const box=[...document.querySelectorAll('p')].find(p=>p.textContent.startsWith('Add the video for Clip 2'))?.closest('.border-dashed');if(!box)return 'no box';
+  const blob=await (await fetch('/api/media/${U(3)}')).blob();const dt=new DataTransfer();dt.items.add(new File([blob],'blue.mp4',{type:'video/mp4'}));
+  for(const type of ['dragenter','dragover','drop'])box.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:dt}));return 'ok'})()`);
+check(dropped === "ok", `the drop box for clip 2 is there (${dropped})`);
+r = await until((x) => (x.demo.clips ?? []).some((c) => c.mediaId), RID, "the dropped video");
+check(!r.demo.clips[0]?.mediaId && Boolean(r.demo.clips[1]?.mediaId), `the dropped video fills clip 2, clip 1 stays empty (${JSON.stringify(r.demo.clips.map((c) => c.mediaId ?? null))})`);
+handlers.splice(handlers.indexOf(onErr), 1);
+
 // 7. New video opens at once; a failed create offers Try again on the same video; hover, rename, open: new title.
 await send("Page.navigate", { url: `${B}/studio` });
 await waitFor(`[...document.querySelectorAll('button')].some(b=>b.textContent.includes('New video'))`, 120000);
