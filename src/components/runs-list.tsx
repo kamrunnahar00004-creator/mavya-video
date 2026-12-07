@@ -239,11 +239,11 @@ export function RunsList() {
                 <Link prefetch={null} key={r.id} href={`/studio/${r.id}`} className="group block" onPointerEnter={() => prefetchRun(r.id)} onFocus={() => prefetchRun(r.id)} onTouchStart={() => prefetchRun(r.id)} onClick={(e) => editing === r.id && e.preventDefault()}>
                   <div className="relative aspect-[9/16] overflow-hidden rounded-xl bg-[#243142] transition-transform group-hover:-translate-y-0.5">
                     <Cover run={r} first={i < 6} />
-                    <span className={`absolute left-2 top-2 rounded-md px-2 py-0.5 text-[12px] font-bold ${p.ready ? "bg-yellow text-ink" : "bg-white/90 text-text"}`}>{p.label}</span>
-                    {/* How far the video is: one bar per step, filled in yellow (founder 2026-12-08, more colour). */}
+                    <span className={`absolute left-2 top-2 rounded-md px-2 py-0.5 text-[12px] font-bold ${p.ready ? "bg-done text-white" : "bg-white/90 text-text"}`}>{p.label}</span>
+                    {/* How far the video is: one bar per step, filled in green (founder 2026-12-08, more colour; yellow looked wrong). */}
                     <div aria-hidden data-progress-bar className="absolute inset-x-0 bottom-0 flex gap-1 bg-gradient-to-t from-black/75 to-transparent px-2 pb-2 pt-8">
                       {p.steps.map((on, k) => (
-                        <span key={k} className={`h-1 flex-1 ${on ? "bg-yellow" : "bg-white/20"}`} />
+                        <span key={k} className={`h-1 flex-1 ${on ? "bg-done-bright" : "bg-white/20"}`} />
                       ))}
                     </div>
                     <div className="absolute right-2 top-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">{actions(r, true)}</div>

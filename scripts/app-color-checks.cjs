@@ -1,6 +1,6 @@
 /**
  * App colour pass (founder 2026-12-08: "colour grading looks a little boring", compared with hooked.so). The signed-in
- * app sits on a cool blue ground with lifted white panels; blue marks where you are, yellow marks what is done. The
+ * app sits on a cool blue ground with lifted white panels; blue marks where you are, green marks what is done (yellow on blue looked wrong, founder 2026-12-08). The
  * landing page keeps its light ground. Static checks: each rule below is in the source.
  */
 const fs = require('fs');
@@ -21,10 +21,12 @@ ok(/@layer base \{\n  \* \{\n    scrollbar-width: thin;\n    scrollbar-color: #8
 ok(/::selection \{\n  background: #1c74b438;\n\}/.test(css), 'text selection uses the brand blue and keeps the text colour (dark panels stay readable)');
 ok(/on \? "bg-accent-tint text-accent-hover"/.test(nav), 'sidebar: the open page is blue (5.3:1 on the tint)');
 ok(/\$\{on \? "bg-accent text-white shadow-\[/.test(view), 'editor: the open step tab is filled blue');
-ok(/rounded-full bg-yellow text-ink">\n\s*<Check/.test(view), 'editor: a done step has a yellow check');
-ok(/p\.ready \? "bg-yellow text-ink"/.test(runs), 'video card: Ready is yellow');
-ok(/data-progress-bar[\s\S]{0,300}\{p\.steps\.map\(\(on, k\) => \([\s\S]{0,80}on \? "bg-yellow" : "bg-white\/20"/.test(runs), 'video card: a bar per step, yellow where that step is done');
+ok(/rounded-full \$\{on \? "bg-white text-accent" : "bg-done text-white"\}`\}>\n\s*<Check/.test(view), 'editor: a done step has a green check, white on the open blue tab');
+ok(/--done: #15803d;/.test(css) && /--color-done: var\(--done\);/.test(css), 'done is green');
+ok(/p\.ready \? "bg-done text-white"/.test(runs), 'video card: Ready is green');
+ok(/data-progress-bar[\s\S]{0,300}\{p\.steps\.map\(\(on, k\) => \([\s\S]{0,80}on \? "bg-done-bright" : "bg-white\/20"/.test(runs), 'video card: a bar per step, green where that step is done');
 ok(!/k < p\.done|i < p\.done/.test(runs), 'bars follow each step, not a count (a hook made first is step 4, not step 1)');
 ok(/tab === t\.id \? "border-accent text-text"/.test(files) && /tab === t\.id \? "bg-accent text-white" : "bg-raised text-muted"/.test(files), 'My files: the open tab and its count are blue');
-ok(/on \? "border-white\/15 border-t-yellow"/.test(view), 'editor: the busy ring on the open (blue) tab is yellow, so it shows');
+ok(/on \? "border-white\/15 border-t-white"/.test(view), 'editor: the busy ring on the open (blue) tab is white, so it shows');
+ok(!/yellow/.test(runs.replace(/\/\*[\s\S]*?\*\//g, '')) && !/bg-yellow|border-t-yellow/.test(view), 'no yellow left for done marks');
 console.log(`app-color-checks: ${n} checks pass`);

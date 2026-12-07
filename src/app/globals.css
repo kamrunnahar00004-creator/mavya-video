@@ -31,6 +31,9 @@
   --yellow: #ffc700;
   /* The signed-in app's ground (behind the white panels). */
   --frame: #e6eef7;
+  /* Done (founder 2026-12-08: yellow on blue looked wrong): green, white text 5.0:1; the bright one sits on dark pictures. */
+  --done: #15803d;
+  --done-bright: #4ade80;
   --text-track: #3b5a7a;
   --text-track-tint: #e4ecf4;
   --sound-track: #237264;
@@ -69,6 +72,8 @@
   --color-ink: var(--ink);
   --color-deep: var(--deep);
   --color-yellow: var(--yellow);
+  --color-done: var(--done);
+  --color-done-bright: var(--done-bright);
   --color-texttrack: var(--text-track);
   --color-texttrack-tint: var(--text-track-tint);
   --color-soundtrack: var(--sound-track);
