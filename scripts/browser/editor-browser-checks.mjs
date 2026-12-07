@@ -274,6 +274,19 @@ r = await until((x) => (x.demo.clips ?? []).some((c) => c.mediaId), RID, "the dr
 check(!r.demo.clips[0]?.mediaId && Boolean(r.demo.clips[1]?.mediaId), `the dropped video fills clip 2, clip 1 stays empty (${JSON.stringify(r.demo.clips.map((c) => c.mediaId ?? null))})`);
 handlers.splice(handlers.indexOf(onErr), 1);
 
+// 6e. The top loading bar (founder 2026-12-07: "the user should feel it is fast"): there in the same instant as the
+// click on a link or on New video, gone once the page is there.
+await send("Page.navigate", { url: `${B}/studio` });
+await waitFor(`[...document.querySelectorAll('button')].some(b=>b.textContent.includes('New video'))`, 120000); await sleep(2000);
+const linkBar = await ev(`(()=>{const a=[...document.querySelectorAll('a')].find(x=>x.getAttribute('href')==='/files');if(!a)return 'no link';a.click();return document.querySelector('[data-top-progress="run"]')?'bar':'none'})()`);
+check(linkBar === "bar", `a link click shows the top bar at once (${linkBar})`);
+check((await waitFor(`location.pathname==='/files' && !document.querySelector('[data-top-progress]')`, 30000)) >= 0, "the bar is gone once the page is there");
+await send("Page.navigate", { url: `${B}/studio` });
+await waitFor(`[...document.querySelectorAll('button')].some(b=>b.textContent.includes('New video'))`, 120000); await sleep(2000);
+const newBar = await ev(`(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent.includes('New video')).click();return document.querySelector('[data-top-progress="run"]')?'bar':'none'})()`);
+check(newBar === "bar", `New video shows the top bar at once (${newBar})`);
+check((await waitFor(`location.pathname.startsWith('/studio/') && !document.querySelector('[data-top-progress]')`, 30000)) >= 0, "and it is gone once the new video is open");
+
 // 7. New video opens at once; a failed create offers Try again on the same video; hover, rename, open: new title.
 await send("Page.navigate", { url: `${B}/studio` });
 await waitFor(`[...document.querySelectorAll('button')].some(b=>b.textContent.includes('New video'))`, 120000);

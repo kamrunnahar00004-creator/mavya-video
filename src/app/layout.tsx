@@ -1,3 +1,4 @@
+import { TopProgress } from "@/components/top-progress";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
@@ -43,6 +44,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${fonts} h-full antialiased`}>
       <body className="h-full">
         {children}
+        {/* The thin loading bar on every move between pages (founder 2026-12-07). Its own Suspense: it reads the URL. */}
+        <Suspense fallback={null}><TopProgress /></Suspense>
         {/* Inside Instagram / Facebook / TikTok: asks to open Mavya in the real browser (src/lib/in-app-browser.ts). */}
         <HoverTips />
         <Suspense fallback={null}><FirstTouch /></Suspense>

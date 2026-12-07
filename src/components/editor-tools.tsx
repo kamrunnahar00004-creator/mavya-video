@@ -436,7 +436,9 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
 
   return (
     <div ref={rootRef} className="@container space-y-3">
-      <div className="grid grid-cols-1 items-start gap-4 @min-[600px]:grid-cols-[300px_minmax(0,1fr)]">
+      {/* The clip and its settings side by side, also in the Demo step's narrower column beside the clip list (founder
+          2026-12-07: the settings and camera buttons belong beside the clip, not under it). */}
+      <div className="grid grid-cols-1 items-start gap-4 @min-[340px]:grid-cols-[170px_minmax(0,1fr)] @min-[600px]:grid-cols-[300px_minmax(0,1fr)]">
         <div className="w-full max-w-[300px] space-y-2">
           <div data-layer-frame className="relative aspect-[9/16] w-full overflow-hidden rounded-2xl border border-line bg-raised [container-type:size]">
             {cover ??
@@ -3194,7 +3196,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
 
   return (
     <div {...dropZone} className={`space-y-4 rounded-xl ${dropRing}`}>
-      <div className="grid grid-cols-[208px_minmax(0,1fr)] items-start gap-4">
+      <div className="grid grid-cols-[196px_minmax(0,1fr)] items-start gap-3">
       <div className="sticky top-20 flex max-h-[calc((100dvh-290px)/1.15)] min-h-[150px] flex-col overflow-hidden rounded-2xl border border-line bg-panel">
       <div className="flex items-center justify-between border-b border-line px-3 py-2 text-[12px] font-semibold text-soft">
         {/* Progress while clips are still to add; just the count once they are all in. */}
@@ -3861,11 +3863,12 @@ function ClipControls({ label, src, speed = 1, playing, onPlay, t, len, pieces, 
   }
   return (
     <div className="w-full rounded-2xl border border-line bg-panel p-3">
-      <div className="mb-2 flex items-center gap-2">
+      {/* Narrow (the Demo step beside its clip list): the time stays on one line and Undo / Cut move under it. */}
+      <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <button type="button" onClick={onPlay} className="btn-primary h-7 w-7 p-0" aria-label={playing ? "Pause" : "Play"}>
           {playing ? <Pause className="h-3.5 w-3.5" fill="currentColor" /> : <Play className="ml-0.5 h-3.5 w-3.5" fill="currentColor" />}
         </button>
-        <span className="text-[12.5px] tabular-nums text-muted">
+        <span className="whitespace-nowrap text-[12.5px] tabular-nums text-muted">
           {clock(t)} / {clock(len)}
         </span>
         <div className="ml-auto flex items-center gap-1">

@@ -277,3 +277,9 @@ input[type="range"] {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
+
+/* The top loading bar (src/components/top-progress.tsx): a fast start, then a slow crawl that never quite ends. */
+@keyframes top-progress {
+  from { transform: scaleX(0.12); }
+  to { transform: scaleX(0.92); }
+}

@@ -79,6 +79,8 @@ try {
   check(await ev(`(${CAM}).title === "Add photos/videos" && (${CAM}).textContent.trim() === "" && !!(${CAM}).querySelector('svg')`), "icon only, its name on hover");
   if (!has) console.log("page:", (await ev("document.body.innerText.slice(0, 2500) + ' || ' + [...document.querySelectorAll('[aria-label]')].map(e=>e.getAttribute('aria-label')).join(',')")).replace(/\n+/g, " / "));
   check(await ev(`(${CAM}).parentElement.parentElement === document.querySelector('[aria-label="More settings"]').parentElement`), "it sits right beside the settings button");
+  // Founder 2026-12-07: in the Demo step (beside the clip list) the settings and camera buttons sit beside the clip, not under it.
+  check(await ev(`(()=>{const f=document.querySelector('#step-panel-5 [data-layer-frame]')?.getBoundingClientRect();const b=document.querySelector('#step-panel-5 [aria-label="More settings"]')?.getBoundingClientRect();return !!f&&!!b&&b.left>=f.right&&b.top<f.bottom})()`), "the settings sit beside the clip in the Demo step");
 
   // 1. Three ways in; My files opens the real My files panel, on its Uploaded tab.
   // Any press outside the menu closes it.

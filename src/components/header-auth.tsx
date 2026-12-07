@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import Link from "@/components/pending-link";
 
 /** True when this browser holds a Mavya sign-in (Supabase's auth cookie, readable by the page). */
@@ -16,9 +17,14 @@ export function hasSession(cookie: string): boolean {
  */
 export function HeaderAuth({ pricing = false }: { pricing?: boolean }) {
   const [signedIn, setSignedIn] = useState(false);
+  const router = useRouter();
   useEffect(() => {
-    if (hasSession(document.cookie)) queueMicrotask(() => setSignedIn(true));
-  }, []);
+    if (!hasSession(document.cookie)) return;
+    queueMicrotask(() => setSignedIn(true));
+    // Signed in only: the app is loaded in the background, so Open app opens at once (founder 2026-12-07). Signed-out
+    // visitors load nothing extra.
+    if (!pricing) router.prefetch("/studio");
+  }, [router, pricing]);
   if (signedIn && pricing) return <div className="ml-auto" />;
   if (signedIn) {
     return (
