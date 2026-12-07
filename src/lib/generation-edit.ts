@@ -34,7 +34,8 @@ export function generationPatch(run: Run, input: Run, generated: Generated, sugg
   const item: TextLayer = base ? { ...base, text: pick(base.text) } : hookTextItem(hook, pick(hook.text), newLen);
   if (hook.generated) versions.push(hook.generated);
   // A new hook video may have another shape: its place starts again at Full (Codex 2026-11-29).
-  const nextHook = { ...hook, generated, versions: versions.slice(-50), start: 0, end: generated.seconds, parts: undefined, text: item.text, removed: undefined, place: undefined };
+  // The reel's moment survives the new trim (refStart/refEnd), so making it again cuts the same moment (2026-12-07).
+  const nextHook = { ...hook, generated, versions: versions.slice(-50), start: 0, end: generated.seconds, refStart: hook.refStart ?? (hook.generated ? undefined : hook.start), refEnd: hook.refEnd ?? (hook.generated ? undefined : hook.end), parts: undefined, text: item.text, removed: undefined, place: undefined };
   // Each text inside its own clip on the new timeline (containTexts).
   const all = [item, ...texts.filter((t) => t.id !== "hook")];
   return { hook: nextHook, texts: containTexts(all, timeline({ ...run, hook: nextHook, texts: all }, null)) };

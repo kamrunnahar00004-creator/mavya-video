@@ -128,8 +128,9 @@ export async function hookVideo(run: Run, source: Reference | null, who: string,
   }
   const info = source.mediaId ? await mediaToFile(source.mediaId, who, dir) : null;
   if (!info || !info.mime.startsWith("video/")) return null;
-  const start = Math.max(0, run.hook.start ?? 0);
-  const end = Math.max(start + 1, Math.min(start + 8, run.hook.end ?? start + 3));
+  // The reel's moment: picked while a made hook was in the video (refStart/refEnd), else the hook's own times.
+  const start = Math.max(0, run.hook.refStart ?? run.hook.start ?? 0);
+  const end = Math.max(start + 1, Math.min(start + 8, run.hook.refEnd ?? run.hook.end ?? start + 3));
   const out = path.join(dir, "hook-cut.mp4");
   // Even sizes: x264 refuses an odd width (Codex 2026-11-21: a 721 px wide upload failed here).
   await ff("-ss", start.toFixed(2), "-i", info.file, "-t", (end - start).toFixed(2), "-an", "-vf", "scale='max(2,trunc(iw/2)*2)':'max(2,trunc(ih/2)*2)'", "-c:v", "libx264", "-crf", "20", "-preset", "veryfast", "-pix_fmt", "yuv420p", out);

@@ -275,6 +275,11 @@ export type Run = {
     describe?: string;
     /** Describe: the user confirmed it ("Use this hook"). */
     describeReady?: boolean;
+    /** The viral reel's moment to copy once a made hook is in the video (whose own trim is start/end): set when a reel
+     * is picked then, or kept from start/end when the first hook is made. Generation uses it (2026-12-07: picking a new
+     * hook overwrote the made hook's trim, the save was refused). */
+    refStart?: number;
+    refEnd?: number;
     /** Step 2: which inline option is open (upload a photo / describe a character). */
     faceMode?: "upload" | "describe";
     /** Step 3: the generated hook clip. */

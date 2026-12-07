@@ -677,7 +677,10 @@ export function RunView() {
     const own = base?.text ?? hook.text;
     const keep = Boolean(own) && ![DEFAULT_HOOK_TEXT, source?.recipe?.onScreenText?.[0]?.text, source?.title].includes(own);
     const named = base && !keep && stolen ? texts.map((x) => (x.id === "hook" ? { ...x, text: stolen } : x)) : texts;
-    const nextHook = { ...hook, source: from, start: seg?.start ?? 0, end: seg?.end ?? 3, clip: hook.face ? null : hook.clip, text: keep || !stolen ? hook.text : stolen };
+    // A made hook in the video keeps its own trim (start/end); the new reel's moment waits in refStart/refEnd for the next
+    // generation (2026-12-07: overwriting the trim could run past the made clip, and the save was refused).
+    const moment = { start: seg?.start ?? 0, end: seg?.end ?? 3 };
+    const nextHook = { ...hook, source: from, ...(hook.generated ? { refStart: moment.start, refEnd: moment.end } : { ...moment, refStart: undefined, refEnd: undefined }), clip: hook.face ? null : hook.clip, text: keep || !stolen ? hook.text : stolen };
     // The hook's length changes with the clip: its text still covers the whole hook, later texts move with the demo.
     // Only a hook in the video has a length on the timeline (founder 2026-12-03).
     const oldHook = timeline(run, source).find((s) => s.id === "hook");
@@ -842,7 +845,8 @@ export function RunView() {
     save({
       ...(sourceRefId !== undefined ? { sourceRefId } : {}),
       // A new hook video may have another shape: its place starts again at Full (Codex 2026-11-29).
-      hook: { ...hook, ...extra, generated, versions, start: 0, end: generated.seconds, parts: undefined, text: item.text, removed: undefined, place: undefined },
+      hook: { ...hook, ...extra, generated, versions, start: 0, end: generated.seconds, // The reel's moment: the one given (My files brings its own video's), else kept, else this hook's times when it is the first.
+      refStart: "refStart" in extra ? extra.refStart : hook.refStart ?? (hook.generated ? undefined : hook.start), refEnd: "refEnd" in extra ? extra.refEnd : hook.refEnd ?? (hook.generated ? undefined : hook.end), parts: undefined, text: item.text, removed: undefined, place: undefined },
       ...(room ? { demo: room.demo } : {}),
       texts: [item, ...moved.filter((x) => x.id !== "hook")],
     });
@@ -1421,7 +1425,9 @@ export function RunView() {
                   {hook.source === "describe" && describePanel}
                 </div>
               )}
-              {source?.analysis && <HookTiming duration={source.analysis.duration} start={hook.start ?? 0} end={hook.end ?? 3} onChange={(start, end) => save({ hook: { ...hook, start, end } })} />}
+              {source?.analysis && (hook.generated
+                ? <HookTiming duration={source.analysis.duration} start={hook.refStart ?? 0} end={hook.refEnd ?? 3} onChange={(refStart, refEnd) => save({ hook: { ...hook, refStart, refEnd } })} />
+                : <HookTiming duration={source.analysis.duration} start={hook.start ?? 0} end={hook.end ?? 3} onChange={(start, end) => save({ hook: { ...hook, start, end } })} />)}
             </Block>
 
             <Block n={3} title="Choose your character" done={stepDone[2]} open={tabStep === 3} summary={stepSummary[2]} tab>
@@ -1471,7 +1477,8 @@ export function RunView() {
                   // move up. The hook text's words and look stay on the hook for the next one.
                   const line = texts.find((x) => x.id === "hook");
                   const look = line ? { text: line.text, textX: line.x, textY: line.y, textSize: line.size, font: line.font as Run["hook"]["font"], color: line.color, textStyle: line.style } : {};
-                  const next = { ...hook, ...look, generated: undefined, versions: [...(hook.versions ?? []), hook.generated].slice(-50), start: undefined, end: undefined, parts: undefined, removed: undefined };
+                  // No made hook any more: the reel's moment goes back on start/end, where Hook timing and generation read it.
+                  const next = { ...hook, ...look, generated: undefined, versions: [...(hook.versions ?? []), hook.generated].slice(-50), start: hook.refStart, end: hook.refEnd, refStart: undefined, refEnd: undefined, parts: undefined, removed: undefined };
                   const rest = texts.filter((x) => x.id !== "hook");
                   save({ hook: next, texts: hookIn(run) ? cutOutTexts(rest, 0, hookSeg.len) : rest });
                 }}
@@ -1637,7 +1644,7 @@ export function RunView() {
               onUseGenerated={(g, from) => {
                 // Steps 1 to 3 fill from the video it was made in: its viral hook, its character, and this generated hook.
                 // The words do not come along: the hook text box is left empty (same look and spot) and step 3 opens to type them.
-                applyGenerated(g, "", { face: from.hook.face ?? hook.face, source: from.hook.source, describe: from.hook.describe, describeReady: from.hook.describeReady, adjust: from.hook.adjust }, from.sourceRefId, true);
+                applyGenerated(g, "", { refStart: from.hook.refStart ?? from.hook.start, refEnd: from.hook.refEnd ?? from.hook.end, face: from.hook.face ?? hook.face, source: from.hook.source, describe: from.hook.describe, describeReady: from.hook.describeReady, adjust: from.hook.adjust }, from.sourceRefId, true);
                 // A computer stays on the tab it was on (founder 2026-12-07); phones show the hook text step.
                 setPicked((p) => (phoneWidth ? [3] : p));
                 closeLibrary();

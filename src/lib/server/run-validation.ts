@@ -61,6 +61,7 @@ function hook(v: unknown): boolean {
   const gen = (g: unknown) => object(g) && localVideo(g.src) && number(g.seconds, 0.1) && string(g.at) && optional(g.note, string);
   return optional(v.generated, gen) && within(v, object(v.generated) ? v.generated.seconds : undefined)
     && optional(v.source, (s) => ["library", "upload", "describe"].includes(String(s)))
+    && optional(v.refStart, number) && optional(v.refEnd, number) && !(typeof v.refStart === "number" && typeof v.refEnd === "number" && v.refEnd <= v.refStart)
     && optional(v.faceMode, (s) => ["upload", "describe"].includes(String(s)))
     && optional(v.versions, (a) => Array.isArray(a) && a.length <= 50 && a.every(gen)) && optional(v.describeReady, (b) => typeof b === "boolean") && optional(v.removed, (b) => typeof b === "boolean") && optional(v.layers, layers) && optional(v.place, place);
 }
