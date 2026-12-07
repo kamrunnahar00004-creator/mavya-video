@@ -2495,12 +2495,12 @@ function StepTabs({ active, done, pending, onPick }: { active: number; done: boo
         {STEP_TABS.map((name, i) => {
           const on = active === i + 1;
           return (
-            <button key={name} id={`step-tab-${i + 1}`} type="button" role="tab" aria-selected={on} aria-controls={`step-panel-${i + 1}`} tabIndex={on ? 0 : -1} aria-busy={pending[i] || undefined} onClick={(e) => pick(i + 1, e.currentTarget)} className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-[13.5px] font-semibold transition-colors ${on ? "bg-accent-tint text-accent" : "text-muted hover:bg-raised hover:text-text"}`}>
+            <button key={name} id={`step-tab-${i + 1}`} type="button" role="tab" aria-selected={on} aria-controls={`step-panel-${i + 1}`} tabIndex={on ? 0 : -1} aria-busy={pending[i] || undefined} onClick={(e) => pick(i + 1, e.currentTarget)} className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-[13.5px] font-semibold transition-colors ${on ? "bg-accent text-white shadow-[0_1px_2px_rgba(28,38,51,0.12),0_4px_10px_-4px_rgba(28,116,180,0.55)]" : "text-muted hover:bg-raised hover:text-text"}`}>
               {name}
               {done[i] && (
-                <span className="relative flex h-4 w-4 items-center justify-center rounded-full bg-accent text-white">
+                <span className="relative flex h-4 w-4 items-center justify-center rounded-full bg-yellow text-ink">
                   <Check className="h-2.5 w-2.5" strokeWidth={3} aria-label="done" />
-                  {pending[i] && <span aria-hidden className="absolute -inset-[3px] rounded-full border-2 border-accent/20 border-t-accent motion-safe:animate-spin" />}
+                  {pending[i] && <span aria-hidden className={`absolute -inset-[3px] rounded-full border-2 motion-safe:animate-spin ${on ? "border-white/15 border-t-yellow" : "border-accent/20 border-t-accent"}`} />}
                 </span>
               )}
             </button>

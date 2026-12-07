@@ -37,7 +37,7 @@ function TileVideo({ src, first }: { src: string; first?: boolean }) {
 function progress(r: Run) {
   const steps = runSteps(r);
   const done = steps.filter(Boolean).length;
-  return { ready: done === steps.length, label: done === steps.length ? "Ready" : `Step ${steps.findIndex((d) => !d) + 1} of ${steps.length}`, done, total: steps.length };
+  return { ready: done === steps.length, label: done === steps.length ? "Ready" : `Step ${steps.findIndex((d) => !d) + 1} of ${steps.length}`, done, total: steps.length, steps };
 }
 
 /** The title, renamed in place: click it (it does not open the video), Enter saves, Esc cancels. */
@@ -239,7 +239,13 @@ export function RunsList() {
                 <Link prefetch={null} key={r.id} href={`/studio/${r.id}`} className="group block" onPointerEnter={() => prefetchRun(r.id)} onFocus={() => prefetchRun(r.id)} onTouchStart={() => prefetchRun(r.id)} onClick={(e) => editing === r.id && e.preventDefault()}>
                   <div className="relative aspect-[9/16] overflow-hidden rounded-xl bg-[#243142] transition-transform group-hover:-translate-y-0.5">
                     <Cover run={r} first={i < 6} />
-                    <span className={`absolute left-2 top-2 rounded-md px-2 py-0.5 text-[12px] font-bold ${p.ready ? "bg-accent text-white" : "bg-white/90 text-text"}`}>{p.label}</span>
+                    <span className={`absolute left-2 top-2 rounded-md px-2 py-0.5 text-[12px] font-bold ${p.ready ? "bg-yellow text-ink" : "bg-white/90 text-text"}`}>{p.label}</span>
+                    {/* How far the video is: one bar per step, filled in yellow (founder 2026-12-08, more colour). */}
+                    <div aria-hidden data-progress-bar className="absolute inset-x-0 bottom-0 flex gap-1 bg-gradient-to-t from-black/75 to-transparent px-2 pb-2 pt-8">
+                      {p.steps.map((on, k) => (
+                        <span key={k} className={`h-1 flex-1 ${on ? "bg-yellow" : "bg-white/20"}`} />
+                      ))}
+                    </div>
                     <div className="absolute right-2 top-2 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">{actions(r, true)}</div>
                   </div>
                   <Title run={r} editing={editing === r.id} onEdit={(on) => setEditing(on ? r.id : null)} onRename={(t) => void rename(r, t)} className="mt-2.5 text-[14.5px] font-semibold group-hover:text-accent" />
@@ -276,8 +282,8 @@ export function RunsList() {
                   <Title run={r} editing={editing === r.id} onEdit={(on) => setEditing(on ? r.id : null)} onRename={(t) => void rename(r, t)} className="text-[14.5px] font-semibold" />
                   <div className="flex items-center gap-2.5">
                     <div className="flex gap-1">
-                      {Array.from({ length: p.total }, (_, i) => (
-                        <span key={i} className={`h-1.5 w-4 rounded-none ${i < p.done ? "bg-accent" : "bg-hover"}`} />
+                      {p.steps.map((on, i) => (
+                        <span key={i} className={`h-1.5 w-4 rounded-none ${on ? "bg-accent" : "bg-hover"}`} />
                       ))}
                     </div>
                     <span className={`text-[13px] ${p.ready ? "font-semibold text-accent" : "text-muted"}`}>{p.ready ? "Ready" : `${p.done}/${p.total}`}</span>

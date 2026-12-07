@@ -324,10 +324,10 @@ export function HistoryPanel({ run: openRun, refs, refreshKey, initialTab, onClo
               setFilter("all");
               stopSelecting();
             }}
-            className={`-mb-px flex shrink-0 items-center gap-1 border-b-2 py-2.5 ${tab === t.id ? "border-ink text-text" : "border-transparent text-soft hover:text-text"}`}
+            className={`-mb-px flex shrink-0 items-center gap-1 border-b-2 py-2.5 ${tab === t.id ? "border-accent text-text" : "border-transparent text-soft hover:text-text"}`}
           >
             {t.label}
-            {runs && counts[t.id] > 0 && <span className="text-[11.5px] font-semibold text-soft">{counts[t.id]}</span>}
+            {runs && counts[t.id] > 0 && <span className={`min-w-[18px] px-1 text-center text-[11px] font-bold tabular-nums ${tab === t.id ? "bg-accent text-white" : "bg-raised text-muted"}`}>{counts[t.id]}</span>}
           </button>
         ))}
       </div>

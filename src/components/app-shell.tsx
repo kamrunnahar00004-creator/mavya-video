@@ -9,7 +9,7 @@ import { MobileTabs } from "@/components/mobile-tabs";
  */
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex h-full flex-col gap-2 p-2 md:flex-row md:gap-3 md:p-3">
+    <div data-app-frame className="flex h-full flex-col gap-2 p-2 md:flex-row md:gap-3 md:p-3">
       <Suspense fallback={null}>
         <MobileBar />
       </Suspense>
