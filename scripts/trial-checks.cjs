@@ -70,6 +70,12 @@ async function main() {
     assert.equal(params.subscription_data.metadata.user_id, 'u1');
     assert.equal(params.line_items[0].price, 'price_starter_monthly');
   });
+  await ok('trial checkout says "not charged today" above the card button; paid checkout does not', async () => {
+    const { params } = await checkout(true);
+    assert.equal(params.custom_text.submit.message, "You won't be charged today. Cancel anytime in Billing before day 3 and you pay nothing.");
+    assert.ok(!/[\u2013\u2014]/.test(params.custom_text.submit.message), 'no dashes');
+    assert.equal((await checkout(false)).params.custom_text, undefined);
+  });
   await ok('paid checkout: no trial fields, card still collected', async () => {
     const { params } = await checkout(false);
     assert.equal(params.subscription_data.trial_period_days, undefined);

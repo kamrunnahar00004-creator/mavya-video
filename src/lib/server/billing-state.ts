@@ -70,6 +70,8 @@ export async function pendingCheckout(user: { id: string; email?: string }, toke
       // Free trial: Checkout always takes the card; no card at the end cancels instead of billing (founder 2026-11-21).
       subscription_data: { metadata: { user_id: user.id }, ...(trial ? { trial_period_days: TRIAL.days, trial_settings: { end_behavior: { missing_payment_method: "cancel" } } } : {}) },
       payment_method_collection: "always",
+      // Founder 2026-12-08: trial signups opened Checkout but never added a card; say plainly that today costs nothing.
+      ...(trial ? { custom_text: { submit: { message: `You won't be charged today. Cancel anytime in Billing before day ${TRIAL.days} and you pay nothing.` } } } : {}),
       ...(row?.stripe_customer_id ? { customer: row.stripe_customer_id } : { customer_email: user.email }),
       allow_promotion_codes: true, expires_at: Math.floor(Date.now() / 1000) + 3600,
       // The return page confirms the payment with Stripe itself and opens the app at once (no waiting for the webhook).
