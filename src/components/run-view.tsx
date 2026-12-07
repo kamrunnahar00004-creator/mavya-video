@@ -747,10 +747,14 @@ export function RunView() {
     const want = picked ?? [current];
     return phoneWidth && want.some((n) => n >= 5) ? [...new Set([...want.filter((n) => n < 5), 4])] : want;
   })();
-  const toggleStep = (n: number) => {
-    // Opening step 2 by its title moves on: step 1 closes.
-    if (n === 2 && holdProduct) { setProductOk(run.id); return setPicked([2]); }
-    setPicked(openSteps.includes(n) ? openSteps.filter((x) => x !== n) : [...openSteps, n]);
+  // Computer (founder 2026-12-07, like hooked.so): the steps are tabs, one open at a time, in any order; each step's
+  // contents and buttons stay as they were. The step asked for last wins; with none, the first unfinished one, so
+  // finishing a step still moves on by itself.
+  const tabStep = openSteps[openSteps.length - 1] ?? current;
+  const pickTab = (n: number) => {
+    // Opening step 2 moves on from step 1 (it no longer holds itself open for the optional context).
+    if (n === 2 && holdProduct) setProductOk(run.id);
+    setPicked([n]);
   };
   const faceName = hook.face?.kind === "character" ? characterById(hook.face.id)?.name : hook.face?.kind === "photo" ? "Your photo" : hook.face?.kind === "described" ? hook.face.text : undefined;
   const stepSummary = [
@@ -1240,6 +1244,8 @@ export function RunView() {
                         submitLabel="Use this hook"
                         onSubmit={(describe) => {
                           save({ hook: { ...hook, source: "describe", describe, describeReady: true } });
+                          // Done with the hook: the next unfinished step opens, as when a library hook is picked (Codex 2026-12-07).
+                          setPicked(undefined);
                           requestScript();
                         }}
                       />
@@ -1344,12 +1350,13 @@ export function RunView() {
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:grid xl:grid-cols-[minmax(0,1fr)_400px] xl:overflow-hidden">
         <div className="shrink-0 xl:min-h-0 xl:overflow-y-auto">
-          <div className="mx-auto max-w-[760px] divide-y divide-line px-8">
-            <Block n={1} title="Your product" done={stepDone[0]} pending={stepPending[0]} open={openSteps.includes(1)} summary={stepSummary[0]} onToggle={() => toggleStep(1)}>
+          <div className="mx-auto max-w-[760px] px-8">
+            <StepTabs active={tabStep} done={stepDone} pending={stepPending} onPick={pickTab} />
+            <Block n={1} title="Your product" done={stepDone[0]} pending={stepPending[0]} open={tabStep === 1} summary={stepSummary[0]} tab>
               {productStep}
             </Block>
 
-            <Block n={2} title="Steal a hook that already works" done={stepDone[1]} open={openSteps.includes(2)} summary={stepSummary[1]} onToggle={() => toggleStep(2)}>
+            <Block n={2} title="Steal a hook that already works" done={stepDone[1]} open={tabStep === 2} summary={stepSummary[1]} tab>
               {!source && hook.source === "describe" && hook.describeReady && hook.describe?.trim() ? (
                 <div className="flex items-center gap-4 rounded-2xl border border-line bg-panel p-4">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-tint text-[22px] font-black leading-none text-accent">&ldquo;</span>
@@ -1400,7 +1407,7 @@ export function RunView() {
               {source?.analysis && <HookTiming duration={source.analysis.duration} start={hook.start ?? 0} end={hook.end ?? 3} onChange={(start, end) => save({ hook: { ...hook, start, end } })} />}
             </Block>
 
-            <Block n={3} title="Choose your character" done={stepDone[2]} open={openSteps.includes(3)} summary={stepSummary[2]} onToggle={() => toggleStep(3)}>
+            <Block n={3} title="Choose your character" done={stepDone[2]} open={tabStep === 3} summary={stepSummary[2]} tab>
               <CharacterStep
                 face={hook.face ?? null}
                 mode={hook.faceMode}
@@ -1412,7 +1419,7 @@ export function RunView() {
               />
             </Block>
 
-            <Block n={4} title="Generate your hook" done={stepDone[3]} pending={stepPending[3]} open={openSteps.includes(4)} summary={stepSummary[3]} onToggle={() => toggleStep(4)}>
+            <Block n={4} title="Generate your hook" done={stepDone[3]} pending={stepPending[3]} open={tabStep === 4} summary={stepSummary[3]} tab>
               {hook.removed ? (
                 <div className="space-y-3 text-[13px]">
                   <p className="text-muted">You deleted the hook in the editor, so the video starts on your demo.</p>
@@ -1435,6 +1442,9 @@ export function RunView() {
                   const cur = runRef.current ?? run;
                   if (cur.id !== id) return;
                   applyGenerated({ src: `/api/media/${c.mediaId}`, seconds: clipSeconds(c.length), at: new Date().toISOString() }, cur.script?.hookText || cur.hook.text);
+                  // An uploaded hook finishes this step: the next unfinished one opens, unless another tab was picked
+                  // while it uploaded (Codex 2026-12-07).
+                  setPicked((p) => (p && p[p.length - 1] !== 4 ? p : undefined));
                 }}
                 onCheckLibrary={() => { setLayerPick(null); setLibraryTab("generated"); setLibraryOpen(true); }}
                 onReplace={() => {
@@ -1468,7 +1478,7 @@ export function RunView() {
 
             {/* Before step 5, not last: hidden on desktop, it must not move the list's last divider (Codex 2026-12-01). */}
             <PhoneLaterSteps />
-            <Block n={5} title="Add your demo" phoneHidden done={stepDone[4]} open={openSteps.includes(5)} summary={stepSummary[4]} onToggle={() => toggleStep(5)}>
+            <Block n={5} title="Add your demo" phoneHidden done={stepDone[4]} open={tabStep === 5} summary={stepSummary[4]} tab>
               <DemoStep
                 run={run}
                 segs={segs}
@@ -1513,7 +1523,7 @@ export function RunView() {
               />
             </Block>
 
-            <Block n={6} title="Add sound" phoneHidden done={stepDone[5]} open={openSteps.includes(6)} summary={stepSummary[5]} onToggle={() => toggleStep(6)}>
+            <Block n={6} title="Add sound" phoneHidden done={stepDone[5]} open={tabStep === 6} summary={stepSummary[5]} tab>
               <SoundStep run={run} source={source} segs={segs} texts={texts} videoLen={videoLen} onPieces={(sounds) => save({ sounds, sound: null })} />
             </Block>
 
@@ -2425,10 +2435,68 @@ function GenerateStep({ run, source, seg, texts, gen, onGenerate, onUploadHook, 
  * (play, trim + Cut + Undo, text bars, zoom keyframes), Advanced settings, the text rows, and full screen.
  * Times on the player are on-screen seconds from the clip's start; texts are stored on the whole timeline.
  */
-function Block({ n, title, done, pending = false, children, open = true, summary, onToggle, phoneHidden = false }: { n: number; title: string; done: boolean; /** Done from the seller's side, still finishing in the background: the check carries a spinning ring. */ pending?: boolean; children: React.ReactNode; open?: boolean; summary?: string; onToggle?: () => void; /** Not on phones (founder 2026-12-01: the demo and sound happen on a computer). */ phoneHidden?: boolean }) {
+/** The computer's step tabs (founder 2026-12-07): short names, no numbers, a check once a step is done. */
+const STEP_TABS = ["Your app", "Hook", "Character", "Generate", "Demo", "Sound"];
+function StepTabs({ active, done, pending, onPick }: { active: number; done: boolean[]; pending: boolean[]; onPick: (n: number) => void }) {
+  const pick = (n: number, from: HTMLElement) => {
+    // A new tab starts at its top: the scrolling column(s) above the bar go back up (Codex 2026-12-07).
+    // Only the nearest scrolling one, so the rest of the page stays put.
+    for (let el = from.parentElement; el; el = el.parentElement) {
+      if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) {
+        el.scrollTop = 0;
+        break;
+      }
+    }
+    onPick(n);
+  };
+  return (
+    <div className="sticky top-0 z-10 -mx-8 bg-panel px-8 pb-1 pt-5">
+      <div
+        role="tablist"
+        aria-label="Steps"
+        onKeyDown={(e) => {
+          // Arrow keys move between tabs (one Tab stop for the whole bar).
+          const last = STEP_TABS.length;
+          const to: Record<string, number> = { ArrowRight: (active % last) + 1, ArrowLeft: ((active + last - 2) % last) + 1, Home: 1, End: last };
+          if (!(e.key in to)) return;
+          e.preventDefault();
+          const n = to[e.key];
+          pick(n, e.currentTarget);
+          e.currentTarget.querySelector<HTMLElement>(`#step-tab-${n}`)?.focus();
+        }}
+        className="flex gap-1 overflow-x-auto rounded-xl border border-line bg-panel p-1"
+      >
+        {STEP_TABS.map((name, i) => {
+          const on = active === i + 1;
+          return (
+            <button key={name} id={`step-tab-${i + 1}`} type="button" role="tab" aria-selected={on} aria-controls={`step-panel-${i + 1}`} tabIndex={on ? 0 : -1} aria-busy={pending[i] || undefined} onClick={(e) => pick(i + 1, e.currentTarget)} className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-[13.5px] font-semibold transition-colors ${on ? "bg-accent-tint text-accent" : "text-muted hover:bg-raised hover:text-text"}`}>
+              {name}
+              {done[i] && (
+                <span className="relative flex h-4 w-4 items-center justify-center rounded-full bg-accent text-white">
+                  <Check className="h-2.5 w-2.5" strokeWidth={3} aria-label="done" />
+                  {pending[i] && <span aria-hidden className="absolute -inset-[3px] rounded-full border-2 border-accent/20 border-t-accent motion-safe:animate-spin" />}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function Block({ n, title, done, pending = false, children, open = true, summary, onToggle, phoneHidden = false, tab = false }: { n: number; title: string; done: boolean; /** Done from the seller's side, still finishing in the background: the check carries a spinning ring. */ pending?: boolean; children: React.ReactNode; open?: boolean; summary?: string; onToggle?: () => void; /** Not on phones (founder 2026-12-01: the demo and sound happen on a computer). */ phoneHidden?: boolean; /** A tab's page (computer): just the title and the step, shown only while its tab is picked. */ tab?: boolean }) {
   // Once opened, a step stays mounted and is only hidden: reopening is instant, its videos and state survive.
   const [seen, setSeen] = useState(open);
   if (open && !seen) setSeen(true);
+  if (tab) {
+    return (
+      <section hidden={!open} id={`step-panel-${n}`} role="tabpanel" aria-labelledby={`step-tab-${n}`} className={`space-y-4 pb-8 pt-5${phoneHidden ? " max-md:hidden" : ""}`}>
+        <h2 className="text-[19px] font-extrabold tracking-tight">{title}</h2>
+        {seen && <Suspense fallback={<div className="shimmer h-48 rounded-2xl" />}>{children}</Suspense>}
+      </section>
+    );
+  }
   return (
     <section className={`${open ? "space-y-4 py-6" : "py-4"}${phoneHidden ? " max-md:hidden" : ""}`}>
       <button type="button" onClick={onToggle} aria-expanded={open} aria-busy={pending || undefined} className="flex w-full items-center gap-3 text-left">
