@@ -29,4 +29,12 @@ ok(!/k < p\.done|i < p\.done/.test(runs), 'bars follow each step, not a count (a
 ok(/tab === t\.id \? "border-accent text-text"/.test(files) && /tab === t\.id \? "bg-accent text-white" : "bg-raised text-muted"/.test(files), 'My files: the open tab and its count are blue');
 ok(/on \? "border-white\/15 border-t-white"/.test(view), 'editor: the busy ring on the open (blue) tab is white, so it shows');
 ok(!/yellow/.test(runs.replace(/\/\*[\s\S]*?\*\//g, '')) && !/bg-yellow|border-t-yellow/.test(view), 'no yellow left for done marks');
+// Founder 2026-12-08 follow-ups: next step by name, a New video tile, Analyze grey until a link is typed.
+const edit = read('src/lib/edit.ts');
+const product = read('src/components/product-step.tsx');
+const names = (edit.match(/export const STEP_NAMES = (\[[^\]]+\])/) || [])[1];
+ok(names && view.includes(`const STEP_TABS = ${names};`), 'the card names the same steps as the editor tabs');
+ok(/label: done === steps\.length \? "Ready" : `Next: \$\{STEP_NAMES\[next\] \?\? "Your app"\}`/.test(runs) && !/`Step \$\{/.test(runs), 'video card: "Next: <step>", never "Step 1 of 6" with a later step done');
+ok(/data-new-video-tile\n\s*onClick=\{\(\) => void newRun\(\)\}/.test(runs) && runs.indexOf('data-new-video-tile') < runs.indexOf('{runs.map((r, i) => {'), 'grid: the first tile starts a new video');
+ok(/!url\.trim\(\) && !reading \? "inline-flex cursor-not-allowed[^"]*bg-raised font-bold text-soft" : "btn-primary disabled:opacity-50"/.test(product), 'Analyze: grey until a link is typed, blue (with spinner) while reading');
 console.log(`app-color-checks: ${n} checks pass`);

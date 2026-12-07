@@ -10,7 +10,7 @@ import { LayoutGrid, List, Loader2, Plus, Trash2 } from "lucide-react";
 import { loadLibrary } from "@/lib/library-cache";
 import { fetchPage } from "@/lib/list-client";
 import { changeRun, prefetchRun, startCreate } from "@/lib/pending-runs";
-import { runSteps } from "@/lib/edit";
+import { STEP_NAMES, runSteps } from "@/lib/edit";
 import { fmtDate, type Reference, type Run } from "@/lib/types";
 
 const titleOf = (r: Run) => (r.title === "Untitled run" ? "Untitled video" : r.title);
@@ -33,11 +33,13 @@ function TileVideo({ src, first }: { src: string; first?: boolean }) {
   return <ThumbImg src={src} eager={first} className="absolute inset-0 h-full w-full object-cover" />;
 }
 
-/** Progress as a short label: "Ready", or the next step to do. */
+/** Progress as a short label: "Ready", or the next step to do by name (founder 2026-12-08: "Step 1 of 6" with step 4
+ * already done read as wrong). */
 function progress(r: Run) {
   const steps = runSteps(r);
   const done = steps.filter(Boolean).length;
-  return { ready: done === steps.length, label: done === steps.length ? "Ready" : `Step ${steps.findIndex((d) => !d) + 1} of ${steps.length}`, done, total: steps.length, steps };
+  const next = steps.findIndex((d) => !d);
+  return { ready: done === steps.length, label: done === steps.length ? "Ready" : `Next: ${STEP_NAMES[next] ?? "Your app"}`, done, total: steps.length, steps };
 }
 
 /** The title, renamed in place: click it (it does not open the video), Enter saves, Esc cancels. */
@@ -233,6 +235,19 @@ export function RunsList() {
           </div>
         ) : view === "grid" ? (
           <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] sm:gap-x-5 sm:gap-y-6">
+            {/* A second, bigger way in (founder 2026-12-08): the first tile starts a new video. */}
+            <button
+              type="button"
+              data-new-video-tile
+              onClick={() => void newRun()}
+              disabled={creating}
+              className="group flex aspect-[9/16] flex-col items-center justify-center gap-3 border-2 border-dashed border-line-strong bg-raised/60 text-muted transition-colors hover:border-accent hover:bg-accent-tint hover:text-accent"
+            >
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-panel text-accent shadow-[0_1px_2px_rgba(28,38,51,0.08),0_6px_16px_-8px_rgba(28,38,51,0.25)] transition-transform group-hover:scale-105">
+                <Plus className="h-5 w-5" strokeWidth={2.6} />
+              </span>
+              <span className="text-[14.5px] font-semibold">New video</span>
+            </button>
             {runs.map((r, i) => {
               const p = progress(r);
               return (

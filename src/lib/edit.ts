@@ -583,6 +583,9 @@ export function shotList(source: Reference | null, run?: Run): Omit<DemoClip, "i
 }
 
 /** The six steps of a video, done or not, in order (the run page and the videos grid both use this). */
+/** The six steps' names, as the editor's tabs show them (src/components/run-view.tsx STEP_TABS keeps the same list). */
+export const STEP_NAMES = ["Your app", "Hook", "Character", "Generate", "Demo", "Sound"] as const;
+
 export function runSteps(run: Run): boolean[] {
   const h = run.hook;
   const hasDemo = demoClips(run).some((c) => clipSrc(c));

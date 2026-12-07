@@ -201,7 +201,8 @@ export function ProductStep({ product, reading, host, error, failedUrl, onAnalyz
           placeholder="yourapp.com"
           className="min-w-0 flex-1 rounded-lg border border-line-strong bg-panel px-3 py-2.5 text-[14.5px] outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-60"
         />
-        <button type="submit" disabled={!url.trim() || reading} className="btn-primary px-4 py-2.5 text-[14px] disabled:opacity-50">
+        {/* Grey until a link is typed (founder 2026-12-08: the pale blue looked broken); blue with a spinner while reading. */}
+        <button type="submit" disabled={!url.trim() || reading} data-empty={!url.trim() && !reading ? "" : undefined} className={`px-4 py-2.5 text-[14px] ${!url.trim() && !reading ? "inline-flex cursor-not-allowed items-center justify-center gap-[0.45rem] border-2 border-line-strong bg-raised font-bold text-soft" : "btn-primary disabled:opacity-50"}`}>
           {reading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
           Analyze
         </button>
