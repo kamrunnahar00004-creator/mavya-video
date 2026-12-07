@@ -161,7 +161,7 @@ ok(/if \(sentFor\.has\(runId\) \|\| tried\.has\(runId\)\) return;/.test(next) &&
   ok(!/[\u2014\u2013]/.test(wiz), 'no em or en dashes');
   ok(/productPassed=\{productOk === run\.id \|\| appStepPassed\(run\.id\)\}/.test(rv) && /passAppStep\(run\.id\); setProductOk/.test(rv) && /localStorage\.getItem\(`mavya-app-step:\$\{id\}`\)/.test(rv), 'app step: passed only by Next or Skip, remembered when the video reopens (Codex)');
   ok(/onClearHook=\{\(\) => save\(\{ sourceRefId: null, hook: \{ \.\.\.hook, source: undefined, describeReady: false \} \}\)\}/.test(rv), 'Change clears the hook and any old description (Codex)');
-  ok(/passAppStep\(run\.id\);\s*setProductOk\(run\.id\);\s*setPicked\(undefined\);\s*\}\}\s*onSave/.test(rv), 'sending app notes also remembers the app step (Codex)');
+  ok(/passAppStep\(run\.id\);\s*setProductOk\(run\.id\);\s*setPicked\(stayOnComputer\);\s*\}\}\s*onSave/.test(rv), 'sending app notes also remembers the app step (Codex)');
   ok(/No viral hooks to show right now\. Use Upload or Describe\./.test(rv) && !/Loading hooks\.\.\./.test(rv), 'an empty library says so (never stuck on Loading)');
   assert.equal(checks, 108);
   console.log(`phone-version-checks: ${checks} checks pass`);

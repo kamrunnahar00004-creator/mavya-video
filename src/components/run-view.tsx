@@ -89,6 +89,8 @@ export function RunView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const phoneWidth = usePhoneWidth();
+  /** A finished step: phones move on to the next screen; a computer stays on the step (founder 2026-12-07). */
+  const stayOnComputer = (p: number[] | undefined) => (phoneWidth ? undefined : p);
   const [run, setRun] = useState<Run | null>(null);
   const [refCursor, setRefCursor] = useState<string | null>(null);
   const [refs, setRefs] = useState<Reference[] | null>(null);
@@ -308,7 +310,7 @@ export function RunView() {
     setProductJob({ runId: id, url });
     setAnalyzedHere(id);
     setProductOk(null);
-    setPicked(undefined);
+    setPicked(stayOnComputer);
     void readProduct(id, url).then(({ run: r, error }) => {
       if (liveId.current !== id) return;
       if (r?.product) {
@@ -688,7 +690,7 @@ export function RunView() {
       texts: nextTexts,
     });
     setPickerOpen(false);
-    setPicked(undefined);
+    setPicked(stayOnComputer);
     requestScript();
   };
   /** A clip was chosen (an explicit click): write the script now, or as soon as the site has been read. */
@@ -758,6 +760,9 @@ export function RunView() {
   // contents and buttons stay as they were. The step asked for last wins; with none, the first unfinished one, so
   // finishing a step still moves on by itself.
   const tabStep = openSteps[openSteps.length - 1] ?? current;
+  // Computer (founder 2026-12-07): finishing a step stays on that step; only making the hook moves on (to Demo). So the
+  // tab first shown is pinned, and the "step done, move on" calls below keep the pick on a computer (stayOnComputer).
+  if (!phoneWidth && !picked) setPicked([tabStep]);
   const pickTab = (n: number) => {
     // Opening any other step moves on from step 1 (it no longer holds itself open for the optional context), so
     // finishing that step later never jumps back to step 1.
@@ -1197,7 +1202,7 @@ export function RunView() {
                   // Sent = done with this step: it closes and the next unfinished one opens (remembered on phones too).
                   passAppStep(run.id);
                   setProductOk(run.id);
-                  setPicked(undefined);
+                  setPicked(stayOnComputer);
                 }}
                 onSave={(notes) => {
                   if (notes !== ((runRef.current ?? run).productNotes ?? "")) save({ productNotes: notes });
@@ -1253,8 +1258,8 @@ export function RunView() {
                         submitLabel="Use this hook"
                         onSubmit={(describe) => {
                           save({ hook: { ...hook, source: "describe", describe, describeReady: true } });
-                          // Done with the hook: the next unfinished step opens, as when a library hook is picked (Codex 2026-12-07).
-                          setPicked(undefined);
+                          // Done with the hook: phones move on; a computer stays on Hook (founder 2026-12-07).
+                          setPicked(stayOnComputer);
                           requestScript();
                         }}
                       />
@@ -1426,7 +1431,7 @@ export function RunView() {
                 onMode={(faceMode) => save({ hook: { ...hook, faceMode } })}
                 onFace={(face) => {
                   save({ hook: { ...hook, face } });
-                  setPicked(undefined);
+                  setPicked(stayOnComputer);
                 }}
               />
             </Block>
@@ -1454,9 +1459,9 @@ export function RunView() {
                   const cur = runRef.current ?? run;
                   if (cur.id !== id) return;
                   applyGenerated({ src: `/api/media/${c.mediaId}`, seconds: clipSeconds(c.length), at: new Date().toISOString() }, cur.script?.hookText || cur.hook.text);
-                  // An uploaded hook finishes this step: the next unfinished one opens, unless another tab was picked
-                  // while it uploaded (Codex 2026-12-07).
-                  setPicked((p) => (p && p[p.length - 1] !== 4 ? p : undefined));
+                  // An uploaded hook counts as making it: on to Demo, like Generate, unless another tab was picked while it
+                  // uploaded (founder and Codex 2026-12-07). Phones move on as before.
+                  setPicked((p) => (p && p[p.length - 1] !== 4 ? p : phoneWidth ? undefined : [5]));
                 }}
                 onCheckLibrary={() => { setLayerPick(null); setLibraryTab("generated"); setLibraryOpen(true); }}
                 onReplace={() => {
@@ -1602,7 +1607,7 @@ export function RunView() {
       </>
       )}
       {gen.outOfHooks && (
-        <OutOfHooksDialog mode="out" onClose={gen.closeOutOfHooks} onDone={() => { const note = gen.outOfHooks?.note; gen.closeOutOfHooks(); setHooksSeen((k) => k + 1); startGenerate(note); }} />
+        <OutOfHooksDialog mode="out" onClose={() => { gen.closeOutOfHooks(); /* Closed without a new plan: back to Generate, not an empty Demo (Codex 2026-12-07). */ setPicked([4]); }} onDone={() => { const note = gen.outOfHooks?.note; gen.closeOutOfHooks(); setHooksSeen((k) => k + 1); startGenerate(note); }} />
       )}
       {lowOpen && <OutOfHooksDialog mode="low" initial={lowOpen} onClose={() => setLowOpen(null)} onDone={() => { setLowOpen(null); setHooksSeen((k) => k + 1); }} />}
 
@@ -1633,7 +1638,8 @@ export function RunView() {
                 // Steps 1 to 3 fill from the video it was made in: its viral hook, its character, and this generated hook.
                 // The words do not come along: the hook text box is left empty (same look and spot) and step 3 opens to type them.
                 applyGenerated(g, "", { face: from.hook.face ?? hook.face, source: from.hook.source, describe: from.hook.describe, describeReady: from.hook.describeReady, adjust: from.hook.adjust }, from.sourceRefId, true);
-                setPicked([3]);
+                // A computer stays on the tab it was on (founder 2026-12-07); phones show the hook text step.
+                setPicked((p) => (phoneWidth ? [3] : p));
                 closeLibrary();
                 setToast("Hook replaced");
               }}
@@ -1651,7 +1657,8 @@ export function RunView() {
                   const target = filesTarget.current;
                   filesTarget.current = null;
                   placeInSlots(cs, target);
-                  setPicked([5]);
+                  // A computer stays on the tab it was on (founder 2026-12-07).
+                  setPicked((p) => (phoneWidth ? [5] : p));
                   setToast(cs.length > 1 ? `${cs.length} clips added` : "Clip added");
                 }).catch(() => setToast(assets.length > 1 ? "Couldn't add the clips. Try again." : "Couldn't add the clip. Try again."));
               }}

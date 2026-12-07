@@ -21,9 +21,16 @@ ok(/const tabStep = openSteps\[openSteps\.length - 1\] \?\? current;/.test(rv), 
 ok(/const pickTab = \(n: number\) => \{[\s\S]{0,400}if \(n !== 1 && holdProduct\) setProductOk\(run\.id\);\s*setPicked\(\[n\]\);/.test(rv), 'a tab opens only its own step; any other tab releases step 1');
 ok(/<section hidden=\{!open\}/.test(rv) && /const \[seen, setSeen\] = useState\(open\);/.test(rv), 'other tabs stay mounted, only hidden (instant switch)');
 ok(!/toggleStep/.test(rv), 'no accordion toggle left');
+ok(/if \(!phoneWidth && !picked\) setPicked\(\[tabStep\]\);/.test(rv), 'computer: the tab shown stays pinned');
+ok((rv.match(/setPicked\(\(p\) => \(phoneWidth \? \[\d\] : p\)\);/g) || []).length === 2, 'My files (hook reused, clips added): a computer stays on its tab');
+ok(/onClose=\{\(\) => \{ gen\.closeOutOfHooks\(\); \/\*[^*]*\*\/ setPicked\(\[4\]\); \}\}/.test(rv), 'out of hooks, closed: back to Generate, not an empty Demo');
+ok(/const stayOnComputer = \(p: number\[\] \| undefined\) => \(phoneWidth \? undefined : p\);/.test(rv), 'finished step: phones move on, a computer stays');
+ok(!/setPicked\(undefined\)/.test(rv.replace(/onProductDone=\{\(\) => \{[^}]*\}\}/, '')), 'no finished step clears the tab on a computer (only the phone-only Next)');
+ok((rv.match(/setPicked\(stayOnComputer\)/g) || []).length === 5, 'Analyze, hook picked, Send, Describe, character: stay');
+ok(/setPicked\(\[5\]\);\s*void gen\.generate/.test(rv) && /phoneWidth \? undefined : \[5\]\)\);/.test(rv), 'only making the hook (Generate or upload) moves on, to Demo');
 ok(/\{big && createPortal\(\s*<div role="dialog" aria-modal="true" aria-label="Like this"/.test(ed) && /max-w-\[min\(360px,calc\(\(100dvh-140px\)\*9\/16\)\)\]/.test(ed), '"Like this" pop-up: outside the bigger column, never taller than the screen');
-ok(/describeReady: true \} \}\);\s*\/\/[^\n]*\n\s*setPicked\(undefined\);/.test(rv), 'Describe "Use this hook" moves on to the next step');
-ok(/cur\.script\?\.hookText \|\| cur\.hook\.text\);[\s\S]{0,260}setPicked\(\(p\) => \(p && p\[p\.length - 1\] !== 4 \? p : undefined\)\);/.test(rv), 'an uploaded hook moves on, unless another tab was picked meanwhile');
+ok(/describeReady: true \} \}\);\s*\/\/[^\n]*\n\s*setPicked\(stayOnComputer\);/.test(rv), 'Describe "Use this hook": phones move on, a computer stays');
+ok(/cur\.script\?\.hookText \|\| cur\.hook\.text\);[\s\S]{0,300}setPicked\(\(p\) => \(p && p\[p\.length - 1\] !== 4 \? p : phoneWidth \? undefined : \[5\]\)\);/.test(rv), 'an uploaded hook goes to Demo, unless another tab was picked meanwhile');
 ok(/role="tab" aria-selected=\{on\} aria-controls=\{`step-panel-\$\{i \+ 1\}`\} tabIndex=\{on \? 0 : -1\}/.test(rv) && /role="tabpanel" aria-labelledby=\{`step-tab-\$\{n\}`\}/.test(rv), 'tabs: linked panels, one Tab stop');
 ok(/ArrowRight: \(active % last\) \+ 1, ArrowLeft: \(\(active \+ last - 2\) % last\) \+ 1, Home: 1, End: last/.test(rv), 'tabs: arrows wrap, Home and End');
 { const last = 6, to = (a) => ({ R: (a % last) + 1, L: ((a + last - 2) % last) + 1 }); ok([1,2,3,4,5,6].every((a) => to(a).R === (a === 6 ? 1 : a + 1) && to(a).L === (a === 1 ? 6 : a - 1)), 'tabs: arrow math for all 6'); }
@@ -56,6 +63,6 @@ ok(/fallbackExamples\?\.\[at\]/.test(ed) && /fallbackExamples=\{exampleShots\(so
 const prev = fs.readFileSync('src/components/run-preview.tsx', 'utf8');
 ok(/held < 1 && !m\.v\.ended\) \{ held \+= dt; next = tNow\.current; \}/.test(prev) && /else if \(vt > tNow\.current && vt < tNow\.current \+ 0\.5\) \{ held = 0; next = vt; \}/.test(prev), 'a stopped or finished video never holds the preview clock: it reaches the end, stops, and the sound stops');
 ok(/x\.label === selected\.label/.test(ed) && /return false; \} finally \{ setBusy\(null\); \}/.test(ed), 'borrowed example by the shot\'s name first; a failed replace stops the rest (Codex)');
-const EXPECTED = 35;
+const EXPECTED = 42;
 assert.equal(checks, EXPECTED, `step-ui-checks: ${checks} of ${EXPECTED}`);
 console.log(`step-ui-checks: ${checks} checks pass`);
