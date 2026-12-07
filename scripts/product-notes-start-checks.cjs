@@ -32,7 +32,7 @@ const m = load("src/components/product-step.tsx", { react: React, "react/jsx-run
 const props = { product: null, reading: false, error: null, onAnalyze() {}, onAddFiles: async () => {}, onRemoveFile() {}, onSend() {}, onSave() {} };
 const start = renderToStaticMarkup(React.createElement(m.ProductStep, props));
 ok(start.includes('id="product-url"'), "start: link field");
-ok(start.includes("No link? Describe your app instead"), "start: says you can describe instead");
+ok(start.includes("Describe your app"), "start: the box is labelled Describe your app (founder 2026-12-07)");
 ok(start.includes('aria-label="About your product (optional)"'), "start: description box");
 ok(start.includes('aria-label="Add a screenshot or a screen recording"'), "start: screenshot / recording button");
 ok(start.indexOf('id="product-url"') < start.indexOf("About your product"), "start: box under the link field");

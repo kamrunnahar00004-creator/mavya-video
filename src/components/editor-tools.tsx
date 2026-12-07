@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import { Fragment, memo, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 
-import { ArrowLeftRight, Check, ClipboardPaste, Copy, Diamond, Film, FolderOpen, GripVertical, ListOrdered, Maximize2, Loader2, Magnet, Monitor, Music, Pause, Play, Plus, Redo2, Scissors, SlidersHorizontal, Smartphone, Undo2, Volume1, Volume2, VolumeX, Trash2, Type, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, Check, ClipboardPaste, Copy, Diamond, Film, FolderOpen, GripVertical, ListOrdered, Maximize2, Loader2, Magnet, Monitor, Music, Pause, Play, Plus, Redo2, RotateCcw, Scissors, SlidersHorizontal, Smartphone, Undo2, Volume1, Volume2, VolumeX, Trash2, Type, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
 import { frameAt } from "@/lib/filmstrip";
 import { waveform } from "@/lib/waveform";
 
@@ -60,8 +60,8 @@ function magnet(points: number[], tol: number) {
   };
 }
 
-const optionBtn = (on: boolean) =>
-  `flex items-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-[14px] font-semibold ${on ? "border-accent bg-accent-tint text-accent" : "border-line-strong bg-panel text-text hover:border-accent hover:text-accent"}`;
+const optionBtn = (on: boolean, small = false) =>
+  `flex items-center gap-1.5 rounded-lg border font-semibold ${small ? "px-3 py-2 text-[13px]" : "px-3.5 py-2.5 text-[14px]"} ${on ? "border-accent bg-accent-tint text-accent" : "border-line-strong bg-panel text-text hover:border-accent hover:text-accent"}`;
 
 /** Starts a video with its sound, from inside a tap (iPhone refuses sound started later); refused: plays muted instead. */
 function startWithSound(v: HTMLVideoElement | null) {
@@ -3293,15 +3293,17 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
       <div className="grid gap-1.5 border-t border-line p-1.5">
         {/* A new empty slot, opened, with the same 3 ways in as every slot (founder 2026-11-27: it opened the
             computer's file picker straight away). */}
-        <button type="button" onClick={() => { const nid = uid(); onAddSlot?.(nid); setOpenId(nid); setPhoneOpen(false); setManyOpen(false); }} className="flex items-center justify-center gap-1 rounded-lg border border-dashed border-line px-1 py-2 text-[12.5px] font-semibold text-soft hover:border-accent hover:text-accent">
+        <button type="button" onClick={() => { const nid = uid(); onAddSlot?.(nid); setOpenId(nid); setPhoneOpen(false); setManyOpen(false); }} className="flex items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2 text-[12.5px] font-semibold text-soft hover:border-accent hover:text-accent">
           <Plus className="h-4 w-4" />
           Add clip
         </button>
-        <button type="button" aria-expanded={Boolean(many)} aria-pressed={Boolean(many)} onClick={toggleMany} className={`flex items-center justify-center gap-1 rounded-lg border px-1 py-2 text-[12.5px] font-semibold ${many ? "border-solid border-accent bg-accent-tint/40 text-accent" : "border-dashed border-line text-soft hover:border-accent hover:text-accent"}`}>
+        <button type="button" aria-expanded={Boolean(many)} aria-pressed={Boolean(many)} onClick={toggleMany} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px] font-semibold ${many ? "border-solid border-accent bg-accent-tint/40 text-accent" : "border-dashed border-line text-soft hover:border-accent hover:text-accent"}`}>
           {manyBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
           <span className="leading-tight">Upload several</span>
         </button>
-        <button type="button" onClick={() => { stopUploads(); onReset(); }} className="justify-self-center rounded-lg px-2 py-1 text-[12px] font-semibold text-soft hover:text-text">
+        {/* Same left edge, icon column and size as the two above (founder 2026-12-07: they looked misaligned). */}
+        <button type="button" onClick={() => { stopUploads(); onReset(); }} className="flex items-center gap-2 rounded-lg border border-transparent px-3 py-2 text-[12.5px] font-semibold text-soft hover:text-text">
+          <RotateCcw className="h-4 w-4" />
           Start over
         </button>
       </div>
@@ -3368,22 +3370,22 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
                 if (!busy) void takeMany(e.dataTransfer.files, selected.id);
               },
             } : {})}
-            className={clipSrc(selected) ? "flex flex-wrap items-center gap-2 px-4 pt-3" : `mx-4 mt-4 flex flex-col items-center gap-4 rounded-2xl border-2 border-dashed px-5 py-9 text-center transition-colors ${slotOver ? "border-accent bg-accent-tint/50" : "border-line-strong bg-raised/40"}`}
+            className={clipSrc(selected) ? "flex flex-wrap items-center gap-2 px-4 pt-3" : `mx-4 mt-4 flex flex-col items-center gap-4 rounded-xl border border-dashed px-3 py-7 text-center transition-colors ${slotOver ? "border-accent bg-accent-tint/50" : "border-line-strong bg-raised/30"}`}
           >
             {!clipSrc(selected) && (
-              <div>
-                <Upload aria-hidden className={`mx-auto h-7 w-7 ${slotOver ? "text-accent" : "text-soft"}`} />
-                <p className="mt-2.5 text-[16px] font-bold text-text">Add the video for {selected.label}</p>
-                <p className="mt-1 text-[13.5px] text-muted">Drop it here, or pick where it is.</p>
-              </div>
+              // One short line: the panel's title already names the clip (founder 2026-12-07: too much text).
+              <p className={`flex items-center gap-2 text-[14px] font-semibold ${slotOver ? "text-accent" : "text-muted"}`}>
+                <Upload aria-hidden className="h-4 w-4" />
+                Drop a video here
+              </p>
             )}
             <div className={`flex flex-wrap items-center gap-2 ${clipSrc(selected) ? "" : "justify-center"}`}>
             {/* While an upload runs it has the empty clips: the other ways in wait, or its video would replace theirs (Codex 2026-12-07). */}
-            <button type="button" disabled={Boolean(busy)} aria-pressed={phoneOpen && phoneSlot === selected.id} onClick={() => { onPhoneFor?.(selected.id); setManyPhone(false); const opening = !(phoneOpen && phoneSlot === selected.id); if (opening) claimPhone("demo"); setPhoneSlot(selected.id); setPhoneOpen(opening); }} className={`${optionBtn(phoneOpen && phoneSlot === selected.id)} disabled:opacity-60`}>
+            <button type="button" disabled={Boolean(busy)} aria-pressed={phoneOpen && phoneSlot === selected.id} onClick={() => { onPhoneFor?.(selected.id); setManyPhone(false); const opening = !(phoneOpen && phoneSlot === selected.id); if (opening) claimPhone("demo"); setPhoneSlot(selected.id); setPhoneOpen(opening); }} className={`${optionBtn(phoneOpen && phoneSlot === selected.id, !clipSrc(selected))} disabled:opacity-60`}>
               <Smartphone className="h-4 w-4" />
               Phone
             </button>
-            <label className={`${optionBtn(false)} cursor-pointer ${busy ? "pointer-events-none opacity-60" : ""}`}>
+            <label className={`${optionBtn(false, !clipSrc(selected))} cursor-pointer ${busy ? "pointer-events-none opacity-60" : ""}`}>
               {busy === selected.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Monitor className="h-4 w-4" />}
               Computer
               <input type="file" accept="video/*" multiple className="hidden" onChange={(e) => {
@@ -3397,9 +3399,9 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
                 void done.then(() => (e.target.value = ""));
               }} />
             </label>
-            <button type="button" disabled={Boolean(busy)} onClick={() => onFilesFor?.(selected.id)} className={`${optionBtn(false)} disabled:opacity-60`}>
+            <button type="button" disabled={Boolean(busy)} onClick={() => onFilesFor?.(selected.id)} className={`${optionBtn(false, !clipSrc(selected))} disabled:opacity-60`}>
               <FolderOpen className="h-4 w-4" />
-              From My files
+              My files
             </button>
             </div>
           </div>

@@ -262,14 +262,14 @@ await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()=
 const listed = await waitFor(`!!document.querySelector('ol[aria-label="Demo clips"] > li')`, 10000);
 check(listed >= 0 && pageErrors.length === 0 && !(await ev(`document.body.innerText.includes('Something went wrong')`)), `Upload on your own shows the list without a crash (${pageErrors.join(" | ")})`);
 await sleep(800);
-const look = await ev(`(()=>{const box=document.querySelector('ol[aria-label="Demo clips"]').parentElement;return {head:box.firstElementChild.textContent,notAdded:box.textContent.includes('Not added yet'),startOver:[...box.querySelectorAll('button')].some(b=>b.textContent.trim()==='Start over'),drop:document.body.textContent.includes('Add the video for Clip 1'),close:!!document.querySelector('#step-panel-5 button[aria-label="Close"]')}})()`);
+const look = await ev(`(()=>{const box=document.querySelector('ol[aria-label="Demo clips"]').parentElement;return {head:box.firstElementChild.textContent,notAdded:box.textContent.includes('Not added yet'),startOver:[...box.querySelectorAll('button')].some(b=>b.textContent.trim()==='Start over'),drop:document.body.textContent.includes('Drop a video here'),close:!!document.querySelector('#step-panel-5 button[aria-label="Close"]')}})()`);
 check(/0 of 1 added/.test(look.head) && look.notAdded && look.startOver && look.drop && !look.close, `empty clip: progress, "Not added yet", Start over in the list, a drop box, no X (${JSON.stringify(look)})`);
 // A video dropped on the open empty clip's box lands in that clip, not the first empty one (Codex 2026-12-07).
 await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Add clip').click()`); await sleep(1200);
-const dropped = await ev(`(async()=>{const box=[...document.querySelectorAll('p')].find(p=>p.textContent.startsWith('Add the video for Clip 2'))?.closest('.border-dashed');if(!box)return 'no box';
+const dropped = await ev(`(async()=>{const box=[...document.querySelectorAll('#step-panel-5 p')].find(p=>p.textContent.trim()==='Drop a video here')?.closest('.border-dashed');if(!box)return 'no box';
   const blob=await (await fetch('/api/media/${U(3)}')).blob();const dt=new DataTransfer();dt.items.add(new File([blob],'blue.mp4',{type:'video/mp4'}));
   for(const type of ['dragenter','dragover','drop'])box.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:dt}));return 'ok'})()`);
-check(dropped === "ok", `the drop box for clip 2 is there (${dropped})`);
+check(dropped === "ok", `the drop box for the open clip 2 is there (${dropped})`);
 r = await until((x) => (x.demo.clips ?? []).some((c) => c.mediaId), RID, "the dropped video");
 check(!r.demo.clips[0]?.mediaId && Boolean(r.demo.clips[1]?.mediaId), `the dropped video fills clip 2, clip 1 stays empty (${JSON.stringify(r.demo.clips.map((c) => c.mediaId ?? null))})`);
 handlers.splice(handlers.indexOf(onErr), 1);

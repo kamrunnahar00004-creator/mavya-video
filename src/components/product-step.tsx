@@ -220,7 +220,7 @@ export function ProductStep({ product, reading, host, error, failedUrl, onAnalyz
       {/* Not while changing an existing link: the box is already under the website card. */}
       {!editing && (
         <>
-          <p className="text-[13px] font-semibold text-muted">No link? Describe your app instead</p>
+          <p className="text-[13px] font-semibold text-muted">Describe your app</p>
           {notesBox}
           {fileError && <p role="alert" className="text-[13px] font-semibold text-red-600">{fileError}</p>}
         </>
