@@ -49,12 +49,15 @@ const playhead = async (secs) => { await press("home"); for (let i = 0; i < Math
 
 const T = (id, text, a, b) => ({ id, text, start: a, end: b, x: 50, y: 20, size: 4.6, font: "TikTok Sans", color: "#ffffff", style: "outline" });
 const C = (id, label, nn, gap) => ({ id, label, mediaId: U(nn), name: label, seconds: 3, start: 0, end: 3, ...(gap ? { gap } : {}) });
-const hook = { mode: "upload", text: "Hook line", clip: { mediaId: U(1), name: "red", kind: "video", offset: 0, length: 3 }, start: 0, end: 3, avatarIndex: null, variationIndex: null };
+// A made hook: since 2026-12-03 only a made hook is in the video (an unmade one leaves its text as a plain text).
+const hook = { mode: "upload", text: "Hook line", clip: { mediaId: U(1), name: "red", kind: "video", offset: 0, length: 3 }, start: 0, end: 3, avatarIndex: null, variationIndex: null, generated: { src: "/api/media/" + U(1), seconds: 3, at: "2026-11-07T00:00:00Z" } };
 const S = (id, at, end, row) => ({ id, kind: "upload", src: "/api/media/" + U(1), name: id, at, end, start: 0, volume: 100, row });
 const three = () => [C("cg", "green", 2), C("cb", "blue", 3), C("co", "orange", 4)];
 const texts4 = () => [T("hook", "Hook line", 0, 3), T("ta", "Text A", 3, 6), T("tb", "Text B", 6, 9), T("tc", "Text C", 9, 12)];
+// Sent on the video's current version (`base`): since 40be2b7 a save from an older copy is refused (409 stale).
 const seed = async (clips, texts, sounds = []) => {
-  const r = await fetch(`${B}/api/runs/${RID}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ hook, demo: { clip: null, frame: "none", mode: "clips", clips }, texts, sounds }) });
+  const base = (await api())?.editVersion;
+  const r = await fetch(`${B}/api/runs/${RID}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ hook, demo: { clip: null, frame: "none", mode: "clips", clips }, texts, sounds, ...(base ? { base } : {}) }) });
   if (!r.ok) throw Error(`seed ${r.status} ${await r.text()}`);
 };
 const open = async () => {
@@ -116,8 +119,9 @@ check(JSON.stringify(ids(r)) === JSON.stringify(["hook", "ta", "tb", "tc"]), `a 
 // 4. Sounds in groups, Ctrl+A with sounds, group copy / cut / paste, Ctrl+Shift+B.
 await seed(three(), texts4(), [S("red", 0, 12, 0)]); await open();
 await press("a", CTRL); check((await pressed()).includes("Sound: red"), "Ctrl+A includes the sound");
-await press("del"); r = await until((x) => x.demo.clips.length === 0 && (x.sounds ?? []).length === 0);
-check(r.demo.clips.length === 0 && r.texts.length === 0 && (r.sounds ?? []).length === 0, "Delete removes clips, texts and the sound together");
+// With a hook made, the last clip never goes (founder 2026-12-03, removeDemoClip): everything else does.
+await press("del"); r = await until((x) => x.demo.clips.length === 1 && (x.sounds ?? []).length === 0);
+check(r.hook.removed === true && r.demo.clips.length === 1 && r.texts.length === 0 && (r.sounds ?? []).length === 0, "Delete removes the hook, clips, texts and the sound together (the last clip stays)");
 await press("z", CTRL); r = await until((x) => x.demo.clips.length === 3 && (x.sounds ?? []).length === 1);
 check(r.texts.length === 4, "one Undo brings everything back");
 await click("Text: Text A"); await click("Sound: red", CTRL);
@@ -144,7 +148,7 @@ await playhead(6); await click("Sound: s0"); await click("Sound: s1", CTRL);
 check(JSON.stringify(await pressed()) === JSON.stringify(["Sound: s0", "Sound: s1"]), "two sounds selected");
 await press("c", CTRL);
 // The toolbar Delete button: it must exist, be enabled and delete both sounds (not only the keyboard key).
-const del = await ev(`(()=>{const b=document.querySelector('[role=dialog] button[title^="Delete the selection"]');if(!b||b.disabled||!b.offsetParent)return null;const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+const del = await ev(`(()=>{const b=document.querySelector('[role=dialog] button[title^="Delete what you picked"]');if(!b||b.disabled||!b.offsetParent)return null;const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
 check(Boolean(del), "the Delete button is there and enabled for a sound-only group");
 if (del) await mouse(del);
 r = await until((x) => (x.sounds ?? []).length === 0, RID, "both sounds deleted by the Delete button");
@@ -172,6 +176,51 @@ await click("Text: Text B"); await playhead(4);
 const pv = await ev(`(()=>{const e=[...document.querySelectorAll('[role=dialog] [class*="group/text"]')].find(x=>x.textContent.includes('Text A'));if(!e)return null;const r=e.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
 if (pv) { await mouse(pv, CTRL); await sleep(400); }
 check(Boolean(pv) && (await pressed()).length === 2, "Ctrl-click a caption on the video joins the selection");
+
+// 6b. Playback (founder 2026-12-07: "playback of the clip, clips playing in sound and preview"): Play moves the time,
+// the made hook hands over to the demo clips, the video and the sound play with sound on, Pause stops; again after a
+// Cut (2026-12-01: play stuck at 0:00.0 after edits); and the same on the studio page's own preview.
+const media = (scope) => ev(`(()=>{const on=(m)=>!m.paused&&!m.ended;return {v:[...document.querySelectorAll(${JSON.stringify(scope + " video")})].filter(on).map(v=>({src:v.src.split('/').pop(),t:v.currentTime,muted:v.muted,vol:v.volume})),a:[...document.querySelectorAll(${JSON.stringify(scope + " audio")})].filter(on).map(a=>({t:a.currentTime,muted:a.muted,vol:a.volume}))}})()`);
+const playBtn = (scope, label) => ev(`(()=>{const b=document.querySelector(${JSON.stringify(scope + ' button[aria-label="' + label + '"]')});if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
+const playsThrough = async (scope, what, past = 0) => {
+  const b = await playBtn(scope, "Play");
+  check(Boolean(b), `${what}: the Play button is there`);
+  if (!b) return;
+  await mouse(b); await sleep(700);
+  const s1 = await media(scope); await sleep(900); const s2 = await media(scope);
+  check(s1.v.length > 0 && s2.v.length > 0 && s2.v[0].t > s1.v[0].t + 0.3, `${what}: the video plays and its time moves (${JSON.stringify([s1.v, s2.v])})`);
+  check(s2.v.length > 0 && s2.v.every((v) => !v.muted && v.vol > 0), `${what}: the playing video has its sound on (${JSON.stringify(s2.v)})`);
+  check(s2.a.length > 0 && s2.a.every((a) => !a.muted && a.vol > 0), `${what}: the added sound plays with sound on (${JSON.stringify(s2.a)})`);
+  // The hook (red, 3 s) hands over to the first demo clip (green), and plays on past `past` seconds of that clip.
+  const next = await waitFor(`(()=>{const v=[...document.querySelectorAll(${JSON.stringify(scope + " video")})].find(v=>!v.paused&&v.src.includes(${JSON.stringify(U(2))}));return !!v&&v.currentTime>${past}})()`, 9000);
+  check(next >= 0, `${what}: the hook hands over to the first demo clip and it plays on (${JSON.stringify(await media(scope))})`);
+  const p = await playBtn(scope, "Pause");
+  check(Boolean(p), `${what}: the Pause button shows while it plays`);
+  if (p) await mouse(p);
+  await sleep(600);
+  const after = await media(scope);
+  check(after.v.length === 0 && after.a.length === 0, `${what}: Pause stops the video and the sound (${JSON.stringify(after)})`);
+};
+await seed(three(), texts4(), [S("red", 0, 12, 0)]); await open();
+await press("home"); await playsThrough("[role=dialog]", "editor");
+await press("home"); await playhead(4.5); await press("esc"); await press("s"); await until((x) => (x.demo.clips[0].parts ?? []).length === 2, RID, "the Cut");
+await press("home"); await playsThrough("[role=dialog]", "editor after a Cut", 1.7);
+await send("Page.navigate", { url: `${B}/studio/${RID}` });
+await waitFor(`!!document.querySelector('aside button[aria-label="Play"]')`, 60000); await sleep(1500);
+await playsThrough("aside", "studio preview");
+// A step left while its player plays stops it (Codex 2026-12-07): Sound tab playing, then the Demo tab.
+const tab = (name) => ev(`[...document.querySelectorAll('[role=tab]')].find(b=>b.textContent.includes(${JSON.stringify(name)}))?.click()`);
+await tab("Sound"); await sleep(1500);
+const sp = await playBtn("#step-panel-6", "Play");
+check(Boolean(sp), "the Sound step has a Play button");
+if (sp) {
+  await mouse(sp); await sleep(1200);
+  const on = await media("#step-panel-6");
+  check(on.v.length + on.a.length > 0, `the Sound step plays (${JSON.stringify(on)})`);
+  await tab("Demo"); await sleep(800);
+  const left = await media("body");
+  check(left.v.length === 0 && left.a.length === 0, `leaving the Sound tab stops its player (${JSON.stringify(left)})`);
+}
 
 // 7. New video opens at once; a failed create offers Try again on the same video; hover, rename, open: new title.
 await send("Page.navigate", { url: `${B}/studio` });

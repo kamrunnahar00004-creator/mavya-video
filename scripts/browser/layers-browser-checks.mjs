@@ -66,9 +66,9 @@ try {
   // Open the green clip's own editor.
   await send("Page.navigate", { url: `${B}/studio/${RID}` });
   const tile = `[...document.querySelectorAll('li')].find(li=>li.querySelector('p')?.textContent.trim()==='green')?.querySelector('button')`;
-  // The step opens when its heading is clicked.
-  await waitFor(`[...document.querySelectorAll('button,[role=button]')].some(b=>b.textContent.includes('Add your demo'))`, 120000);
-  await ev(`[...document.querySelectorAll('button,[role=button]')].filter(b=>b.textContent.includes('Add your demo')).pop().click()`);
+  // On a computer the steps are tabs (2026-12-07): open the Demo tab.
+  await waitFor(`[...document.querySelectorAll('[role=tab]')].some(b=>b.textContent.includes('Demo'))`, 120000);
+  await ev(`[...document.querySelectorAll('[role=tab]')].find(b=>b.textContent.includes('Demo')).click()`);
   const seen = await waitFor(`!!(${tile})`, 30000);
   check(seen, "the demo clip's tile shows");
   if (!seen) console.log("page:", (await ev("location.href + ' | ' + document.body.innerText.slice(0, 1500)")).replace(/\n+/g, " / "));

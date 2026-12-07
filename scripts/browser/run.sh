@@ -20,7 +20,7 @@ mkdir -p "$WORK/.data/media"
 n=1; for c in red green blue orange; do
   "$FF" -v error -y -f lavfi -i "color=$c:s=360x640:r=30:d=3" -f lavfi -i "sine=d=3" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$WORK/.data/media/11111111-aaaa-4aaa-8aaa-00000000000$n.mp4"; n=$((n+1)); done
 cat > "$WORK/.data/db.json" <<'JSON'
-{"references":[],"assets":[],"runs":[{"id":"dddddddd-4444-4444-8444-444444444444","title":"Browser checks","createdAt":"2026-11-07T00:00:00Z","updatedAt":"2026-11-07T00:00:00Z","sourceRefId":null,"hook":{"mode":"upload","text":"Hook line","clip":{"mediaId":"11111111-aaaa-4aaa-8aaa-000000000001.mp4","name":"red","kind":"video","offset":0,"length":3},"start":0,"end":3,"avatarIndex":null,"variationIndex":null},"demo":{"clip":null,"frame":"none"},"texts":[],"project":null}]}
+{"references":[],"assets":[],"runs":[{"id":"dddddddd-4444-4444-8444-444444444444","title":"Browser checks","createdAt":"2026-11-07T00:00:00Z","updatedAt":"2026-11-07T00:00:00Z","sourceRefId":null,"hook":{"mode":"upload","text":"Hook line","clip":{"mediaId":"11111111-aaaa-4aaa-8aaa-000000000001.mp4","name":"red","kind":"video","offset":0,"length":3},"start":0,"end":3,"avatarIndex":null,"variationIndex":null,"generated":{"src":"/api/media/11111111-aaaa-4aaa-8aaa-000000000001.mp4","seconds":3,"at":"2026-11-07T00:00:00Z"}},"demo":{"clip":null,"frame":"none"},"texts":[],"project":null}]}
 JSON
 # Its own process group (setsid), so cleanup stops exactly this server and its children.
 NODE_DIR="$(dirname "$(command -v node)")"

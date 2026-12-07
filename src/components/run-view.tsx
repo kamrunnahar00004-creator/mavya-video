@@ -2515,16 +2515,26 @@ function Block({ n, title, done, pending = false, children, open = true, summary
   // Once opened, a step stays mounted and is only hidden: reopening is instant, its videos and state survive.
   const [seen, setSeen] = useState(open);
   if (open && !seen) setSeen(true);
+  // A step hidden while something in it plays with sound (a video, a sound, a song) stops it: no sound from a step you
+  // left (Codex 2026-12-07). Only one player plays at a time, so the claim stops just that one. Muted looping examples
+  // ("Like this") do not count: claiming for them would pause the preview on the right.
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (open || !el) return;
+    const on = [...el.querySelectorAll<HTMLMediaElement>("video,audio")].some((m) => !m.paused && !m.ended && !m.muted && m.volume > 0) || Boolean(el.querySelector('button[aria-label="Pause"]'));
+    if (on) claimPlayback(`hidden-step:${n}`);
+  }, [open, n]);
   if (tab) {
     return (
-      <section hidden={!open} id={`step-panel-${n}`} role="tabpanel" aria-labelledby={`step-tab-${n}`} className={`space-y-4 pb-8 pt-5${phoneHidden ? " max-md:hidden" : ""}`}>
+      <section ref={box} hidden={!open} id={`step-panel-${n}`} role="tabpanel" aria-labelledby={`step-tab-${n}`} className={`space-y-4 pb-8 pt-5${phoneHidden ? " max-md:hidden" : ""}`}>
         <h2 className="text-[19px] font-extrabold tracking-tight">{title}</h2>
         {seen && <Suspense fallback={<div className="shimmer h-48 rounded-2xl" />}>{children}</Suspense>}
       </section>
     );
   }
   return (
-    <section className={`${open ? "space-y-4 py-6" : "py-4"}${phoneHidden ? " max-md:hidden" : ""}`}>
+    <section ref={box} className={`${open ? "space-y-4 py-6" : "py-4"}${phoneHidden ? " max-md:hidden" : ""}`}>
       <button type="button" onClick={onToggle} aria-expanded={open} aria-busy={pending || undefined} className="flex w-full items-center gap-3 text-left">
         <span className={`relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold ${done ? "bg-accent text-white" : open ? "bg-accent-tint text-accent" : "bg-raised text-soft"}`}>
           {done ? <Check className="h-4 w-4" strokeWidth={3} /> : n}

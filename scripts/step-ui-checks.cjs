@@ -19,7 +19,7 @@ ok(/const STEP_TABS = \["Your app", "Hook", "Character", "Generate", "Demo", "So
 ok((rv.match(/open=\{tabStep === \d\} summary=\{stepSummary\[\d\]\} tab>/g) || []).length === 6, 'all 6 steps are tab pages');
 ok(/const tabStep = openSteps\[openSteps\.length - 1\] \?\? current;/.test(rv), 'open tab: the last asked for, else the first unfinished step');
 ok(/const pickTab = \(n: number\) => \{[\s\S]{0,400}if \(n !== 1 && holdProduct\) setProductOk\(run\.id\);\s*setPicked\(\[n\]\);/.test(rv), 'a tab opens only its own step; any other tab releases step 1');
-ok(/<section hidden=\{!open\}/.test(rv) && /const \[seen, setSeen\] = useState\(open\);/.test(rv), 'other tabs stay mounted, only hidden (instant switch)');
+ok(/<section ref=\{box\} hidden=\{!open\}/.test(rv) && /const \[seen, setSeen\] = useState\(open\);/.test(rv), 'other tabs stay mounted, only hidden (instant switch)');
 ok(!/toggleStep/.test(rv), 'no accordion toggle left');
 ok(/if \(!phoneWidth && !picked\) setPicked\(\[tabStep\]\);/.test(rv), 'computer: the tab shown stays pinned');
 ok((rv.match(/setPicked\(\(p\) => \(phoneWidth \? \[\d\] : p\)\);/g) || []).length === 2, 'My files (hook reused, clips added): a computer stays on its tab');
