@@ -587,5 +587,6 @@ export function runSteps(run: Run): boolean[] {
   const h = run.hook;
   const hasDemo = demoClips(run).some((c) => clipSrc(c));
   const hasSound = run.sounds ? run.sounds.length > 0 : Boolean(run.sound);
-  return [Boolean(run.product?.brief), Boolean(run.sourceRefId) || Boolean(h.source === "describe" && h.describeReady && h.describe?.trim()), Boolean(h.face), Boolean(h.generated), hasDemo, hasSound];
+  // Step 1: the website read, or the seller's own description (founder 2026-12-07: describing the app is enough).
+  return [Boolean(run.product?.brief || run.productNotes?.trim()), Boolean(run.sourceRefId) || Boolean(h.source === "describe" && h.describeReady && h.describe?.trim()), Boolean(h.face), Boolean(h.generated), hasDemo, hasSound];
 }

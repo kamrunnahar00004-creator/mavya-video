@@ -127,6 +127,8 @@ export function RunView() {
   const [picked, setPicked] = useState<number[] | undefined>(undefined);
   /** The run whose step 1 the seller left (opened step 2). */
   const [productOk, setProductOk] = useState<string | null>(null);
+  /** Counts Send presses in step 1: the phone screens move on after each one, also after going Back (Codex 2026-12-07). */
+  const [productSent, setProductSent] = useState(0);
   /** The run whose link was analyzed in this visit. */
   const [analyzedHere, setAnalyzedHere] = useState<string | null>(null);
   /** Upload: the video is in, waiting for "Use this hook". */
@@ -546,7 +548,7 @@ export function RunView() {
   const regenerateHookText = useCallback(async (textId: string) => {
     const cur = runRef.current;
     if (!cur || cur.id !== id) return;
-    if (!cur.product?.brief) return setToast("Add your product first (step 1).");
+    if (!cur.product?.brief && !cur.productNotes?.trim()) return setToast("Add your website or a description in step 1.");
     const seen = seenHookText.current;
     const now = runTexts(cur).find((x) => x.id === textId)?.text;
     if (now) seen.add(now);
@@ -690,9 +692,10 @@ export function RunView() {
     requestScript();
   };
   /** A clip was chosen (an explicit click): write the script now, or as soon as the site has been read. */
-  const requestScript = () => {
+  // `notes`: the description just sent, not yet in this render's run (Codex 2026-12-07).
+  const requestScript = (notes?: string) => {
     if (productReading) wantPlan.current = run.id;
-    else if (run.product?.brief || run.productNotes?.trim()) void writePlan();
+    else if (run.product?.brief || (notes ?? run.productNotes)?.trim()) void writePlan();
   };
   /** An uploaded reference video: read its cuts in the browser, then use it as the hook source. */
   const takeUpload = async (ref: Reference) => {
@@ -718,12 +721,16 @@ export function RunView() {
   // Started work counts as done (the next step opens at once); the check spins until the result is in.
   const stepDone = runSteps(run);
   if (productReading) stepDone[0] = true;
-  if (job?.error) stepDone[0] = false;
+  // A failed link read undoes step 1, unless the seller described the app themselves (Codex 2026-12-07).
+  if (job?.error && !run.productNotes?.trim()) stepDone[0] = false;
   if (gen.busy) stepDone[3] = true;
   const stepPending = [productReading, false, false, gen.busy, false, false];
   // Step 1 stays open (for the optional context) until the seller opens step 2, unless a hook is already in.
   // After an Analyze click it stays open even when a hook is already in: the seller may still type context.
-  const holdProduct = (!stepDone[1] || analyzedHere === run.id) && productOk !== run.id && !job?.error && Boolean(run.product?.brief || productReading);
+  // A description typed without a link (founder 2026-12-07) also holds step 1 open until Send or another tab: it is
+  // saved on blur, which must not jump away while the seller is still adding to it.
+  const holdProduct = ((!stepDone[1] || analyzedHere === run.id) && productOk !== run.id && !job?.error && Boolean(run.product?.brief || productReading))
+    || (!run.product?.brief && !productReading && Boolean(run.productNotes?.trim()) && productOk !== run.id && !appStepPassed(run.id));
   const current = holdProduct ? 1 : stepDone.findIndex((d) => !d) + 1 || stepDone.length; // 1-based; all done = last step
   /** Generate: the hook clip and the demo plan start together; step 5 opens while both run. */
   const startGenerate = (note?: string) => {
@@ -733,7 +740,7 @@ export function RunView() {
     // A link still being read replaces the script when it lands, so the plan is written after it.
     if (!productReading && run.script?.shots.length && run.script.refId === (run.sourceRefId ?? null)) return;
     wantPlan.current = run.id;
-    if (run.product?.brief && !productReading && !planningHere) void writePlan();
+    if ((run.product?.brief || run.productNotes?.trim()) && !productReading && !planningHere) void writePlan();
   };
   const host = (() => {
     try { return job ? new URL(/^https?:\/\//i.test(job.url) ? job.url : `https://${job.url}`).hostname.replace(/^www\./, "") : undefined; } catch { return job?.url; }
@@ -752,13 +759,14 @@ export function RunView() {
   // finishing a step still moves on by itself.
   const tabStep = openSteps[openSteps.length - 1] ?? current;
   const pickTab = (n: number) => {
-    // Opening step 2 moves on from step 1 (it no longer holds itself open for the optional context).
-    if (n === 2 && holdProduct) setProductOk(run.id);
+    // Opening any other step moves on from step 1 (it no longer holds itself open for the optional context), so
+    // finishing that step later never jumps back to step 1.
+    if (n !== 1 && holdProduct) setProductOk(run.id);
     setPicked([n]);
   };
   const faceName = hook.face?.kind === "character" ? characterById(hook.face.id)?.name : hook.face?.kind === "photo" ? "Your photo" : hook.face?.kind === "described" ? hook.face.text : undefined;
   const stepSummary = [
-    productReading ? host : run.product?.brief.name,
+    productReading ? host : run.product?.brief.name ?? run.productNotes?.trim().split("\n")[0]?.slice(0, 60),
     (source ? (source.author ? `Hook from @${source.author}` : source.title) : undefined) ?? (hook.source === "describe" && hook.describeReady ? hook.describe : undefined),
     faceName,
     hook.generated ? "Hook ready" : undefined,
@@ -1184,7 +1192,8 @@ export function RunView() {
                 onSend={(notes) => {
                   if (notes !== (run.productNotes ?? "")) save({ productNotes: notes });
                   // Send is the explicit click: with a clip picked, the script is rewritten with the new context.
-                  if (run.sourceRefId || (hook.source === "describe" && hook.describeReady)) requestScript();
+                  if (run.sourceRefId || (hook.source === "describe" && hook.describeReady)) requestScript(notes);
+                  setProductSent((n) => n + 1);
                   // Sent = done with this step: it closes and the next unfinished one opens (remembered on phones too).
                   passAppStep(run.id);
                   setProductOk(run.id);
@@ -1263,6 +1272,7 @@ export function RunView() {
           // Passed only by Next or Skip (a finished Analyze stays to show the result; Codex 2026-12-01), and remembered
           // on this device, so a reopened video does not ask again.
           productPassed={productOk === run.id || appStepPassed(run.id)}
+          sent={productSent}
           onProductDone={() => { passAppStep(run.id); setProductOk(run.id); setPicked(undefined); }}
           productStep={productStep}
           hookTab={hook.source === "upload" || hook.source === "describe" ? hook.source : "library"}
@@ -1350,7 +1360,9 @@ export function RunView() {
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:grid xl:grid-cols-[minmax(0,1fr)_400px] xl:overflow-hidden">
         <div className="shrink-0 xl:min-h-0 xl:overflow-y-auto">
-          <div className="mx-auto max-w-[760px] px-8">
+          {/* Founder 2026-12-07: with one step on screen there is room, so the whole step column is 15% bigger (text,
+              buttons, pictures alike). CSS zoom keeps clicks and drags on target (checked in Chrome). */}
+          <div className="mx-auto max-w-[760px] px-8 [zoom:1.15]">
             <StepTabs active={tabStep} done={stepDone} pending={stepPending} onPick={pickTab} />
             <Block n={1} title="Your product" done={stepDone[0]} pending={stepPending[0]} open={tabStep === 1} summary={stepSummary[0]} tab>
               {productStep}
@@ -1458,7 +1470,7 @@ export function RunView() {
                   const rest = texts.filter((x) => x.id !== "hook");
                   save({ hook: next, texts: hookIn(run) ? cutOutTexts(rest, 0, hookSeg.len) : rest });
                 }}
-                onRegenerateText={run.product?.brief ? regenerateHookText : undefined}
+                onRegenerateText={run.product?.brief || run.productNotes?.trim() ? regenerateHookText : undefined}
                 onPatch={patchText}
                 onAdd={addText}
                 onAdjust={(a) => liveAdjust("hook", a)}

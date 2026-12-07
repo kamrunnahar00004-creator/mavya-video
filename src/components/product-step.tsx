@@ -93,6 +93,64 @@ export function ProductStep({ product, reading, host, error, failedUrl, onAnalyz
     }
   };
 
+  // Send: something new, nothing running, and without a website some words to go on (a screenshot alone cannot write
+  // a script; Codex 2026-12-07). Ctrl/Cmd+Enter follows the same rule.
+  const canSend = dirty && !writing && !reading && Boolean(product?.brief || text.trim());
+  // The seller's own words, screenshots and screen recordings (optional). Shown from the start too, so someone who
+  // would rather not paste a link can describe the app instead (founder 2026-12-07).
+  const notesBox = (
+    <div className="rounded-2xl border border-line-strong bg-panel focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
+      {files.length > 0 && (
+        <div className="flex flex-wrap gap-2 px-3 pt-3">
+          {files.map((id) => (
+            <span key={id} className="group relative h-14 w-14 overflow-hidden rounded-lg border border-line bg-raised">
+              {/\.(mp4|mov|webm)$/i.test(id) ? (
+                <video src={`/api/media/${id}#t=0.5`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={`/api/media/${id}`} alt="" className="h-full w-full object-cover object-top" />
+              )}
+              <button type="button" onClick={() => { onRemoveFile(id); setDirty(true); }} aria-label="Remove file" className="absolute inset-0 flex items-center justify-center bg-black/55 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+                <X className="h-4 w-4" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <textarea
+        ref={box}
+        value={text}
+        rows={7}
+        maxLength={2000}
+        onChange={(e) => { setText(e.target.value); setDirty(true); }}
+        // Leaving the box keeps what was typed (no AI); Send is what rewrites the script.
+        onBlur={() => onSave(text)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canSend) { e.preventDefault(); onSend(text); setDirty(false); }
+        }}
+        aria-label="About your product (optional)"
+        placeholder={"(Optional)\nWho's it for?\n\nWhat problem does it fix for them?\n\nWhich feature should the video show off?"}
+        // Inline: the global :focus-visible outline and textarea background would otherwise cut across the box's border.
+        style={{ outline: "none", background: "transparent" }}
+        className="block w-full resize-none rounded-t-2xl px-4 pt-3 text-[14.5px] leading-relaxed placeholder:text-soft"
+      />
+      <div className="flex items-center justify-between px-2.5 pb-2.5">
+        <span className="group/add relative">
+          <button type="button" onClick={() => picker.current?.click()} disabled={adding || files.length >= 5} aria-label="Add a screenshot or a screen recording" className="flex h-9 w-9 items-center justify-center rounded-none border border-line text-muted hover:border-accent hover:text-accent disabled:opacity-50">
+            {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+          </button>
+          <span role="tooltip" className="pointer-events-none absolute left-full top-1/2 z-20 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-[12px] font-semibold text-white opacity-0 transition-opacity group-hover/add:opacity-100 group-focus-within/add:opacity-100">
+            A screenshot or a screen recording of your product
+          </span>
+        </span>
+        <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm" multiple className="hidden" onChange={(e) => void addFiles(e.target.files).then(() => (e.target.value = ""))} />
+        <button type="button" onClick={() => { onSend(text); setDirty(false); }} disabled={!canSend} aria-label="Send" title="Send" className="flex h-9 w-9 items-center justify-center rounded-none bg-accent text-white hover:opacity-90 disabled:opacity-35">
+          {writing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
+        </button>
+      </div>
+    </div>
+  );
+
   const brief = product?.brief;
   if ((brief || reading) && !editing && !error) {
     return (
@@ -113,63 +171,14 @@ export function ProductStep({ product, reading, host, error, failedUrl, onAnalyz
           )}
         </div>
 
-        <div className="rounded-2xl border border-line-strong bg-panel focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
-          {files.length > 0 && (
-            <div className="flex flex-wrap gap-2 px-3 pt-3">
-              {files.map((id) => (
-                <span key={id} className="group relative h-14 w-14 overflow-hidden rounded-lg border border-line bg-raised">
-                  {/\.(mp4|mov|webm)$/i.test(id) ? (
-                    <video src={`/api/media/${id}#t=0.5`} muted playsInline preload="metadata" className="h-full w-full object-cover" />
-                  ) : (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={`/api/media/${id}`} alt="" className="h-full w-full object-cover object-top" />
-                  )}
-                  <button type="button" onClick={() => { onRemoveFile(id); setDirty(true); }} aria-label="Remove file" className="absolute inset-0 flex items-center justify-center bg-black/55 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
-                    <X className="h-4 w-4" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-          <textarea
-            ref={box}
-            value={text}
-            rows={7}
-            maxLength={2000}
-            onChange={(e) => { setText(e.target.value); setDirty(true); }}
-            // Leaving the box keeps what was typed (no AI); Send is what rewrites the script.
-            onBlur={() => onSave(text)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && dirty) { e.preventDefault(); onSend(text); setDirty(false); }
-            }}
-            aria-label="About your product (optional)"
-            placeholder={"(Optional)\nWho's it for?\n\nWhat problem does it fix for them?\n\nWhich feature should the video show off?"}
-            // Inline: the global :focus-visible outline and textarea background would otherwise cut across the box's border.
-            style={{ outline: "none", background: "transparent" }}
-            className="block w-full resize-none rounded-t-2xl px-4 pt-3 text-[14.5px] leading-relaxed placeholder:text-soft"
-          />
-          <div className="flex items-center justify-between px-2.5 pb-2.5">
-            <span className="group/add relative">
-              <button type="button" onClick={() => picker.current?.click()} disabled={adding || files.length >= 5} aria-label="Add a screenshot or a screen recording" className="flex h-9 w-9 items-center justify-center rounded-none border border-line text-muted hover:border-accent hover:text-accent disabled:opacity-50">
-                {adding ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-              </button>
-              <span role="tooltip" className="pointer-events-none absolute left-full top-1/2 z-20 ml-2 -translate-y-1/2 whitespace-nowrap rounded-md bg-ink px-2 py-1 text-[12px] font-semibold text-white opacity-0 transition-opacity group-hover/add:opacity-100 group-focus-within/add:opacity-100">
-                A screenshot or a screen recording of your product
-              </span>
-            </span>
-            <input ref={picker} type="file" accept="image/png,image/jpeg,image/webp,video/mp4,video/quicktime,video/webm" multiple className="hidden" onChange={(e) => void addFiles(e.target.files).then(() => (e.target.value = ""))} />
-            <button type="button" onClick={() => { onSend(text); setDirty(false); }} disabled={!dirty || writing || reading} aria-label="Send" title="Send" className="flex h-9 w-9 items-center justify-center rounded-none bg-accent text-white hover:opacity-90 disabled:opacity-35">
-              {writing ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
-            </button>
-          </div>
-        </div>
+        {notesBox}
 
         {fileError && <p role="alert" className="text-[13px] font-semibold text-red-600">{fileError}</p>}
       </div>
     );
   }
 
-  return (
+  const linkForm = (
     <form
       onSubmit={(e) => {
         e.preventDefault();
@@ -204,5 +213,18 @@ export function ProductStep({ product, reading, host, error, failedUrl, onAnalyz
       </div>
       {error && <p role="alert" className="mt-2 text-[13px] font-semibold text-red-600">{error}</p>}
     </form>
+  );
+  return (
+    <div className="space-y-3">
+      {linkForm}
+      {/* Not while changing an existing link: the box is already under the website card. */}
+      {!editing && (
+        <>
+          <p className="text-[13px] font-semibold text-muted">No link? Describe your app instead</p>
+          {notesBox}
+          {fileError && <p role="alert" className="text-[13px] font-semibold text-red-600">{fileError}</p>}
+        </>
+      )}
+    </div>
   );
 }

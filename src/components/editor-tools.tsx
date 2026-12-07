@@ -1,4 +1,5 @@
 "use client";
+import { createPortal } from "react-dom";
 import { MediaVideo } from "@/components/media-video";
 import { previewOf } from "@/lib/media-preview";
 import dynamic from "next/dynamic";
@@ -2875,16 +2876,18 @@ export function ExampleClip({ example }: { example: NonNullable<DemoClip["exampl
         <MomentVideo example={example} className="aspect-[9/16] w-[84px] bg-raised object-cover" />
       </button>
       <figcaption className="mt-1 text-center text-[11.5px] font-bold text-soft">Like this</figcaption>
-      {big && (
+      {/* On the body, outside the studio's 15% bigger step column, and never taller than the screen (Codex 2026-12-07). */}
+      {big && createPortal(
         <div role="dialog" aria-modal="true" aria-label="Like this" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4" onClick={() => setBig(false)}>
-          <div className="fade-in w-full max-w-[360px] overflow-hidden rounded-2xl bg-panel shadow-[0_24px_64px_rgba(0,0,0,0.35)]" onClick={(e) => e.stopPropagation()}>
+          <div className="fade-in w-full max-w-[min(360px,calc((100dvh-140px)*9/16))] overflow-hidden rounded-2xl bg-panel shadow-[0_24px_64px_rgba(0,0,0,0.35)]" onClick={(e) => e.stopPropagation()}>
             <MomentVideo example={example} className="aspect-[9/16] w-full bg-ink object-cover" />
             <div className="flex items-center justify-between gap-3 p-4">
               <span className="text-[16px] font-extrabold">Like this</span>
               <button type="button" onClick={() => setBig(false)} className="rounded-lg px-3 py-2 text-[13.5px] font-bold text-soft hover:bg-raised hover:text-text">Close</button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </figure>
   );

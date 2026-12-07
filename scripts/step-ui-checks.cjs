@@ -14,13 +14,14 @@ const ed = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
 
 // Founder 2026-12-07: on a computer the steps are tabs (short names, no numbers, a check when done), one step at a
 // time, any order; each step's contents stay as before. Finishing a step still opens the next unfinished one.
-ok(/max-w-\[760px\] px-8">\s*<StepTabs active=\{tabStep\}/.test(rv) && !/border-ink py-5/.test(rv), 'steps: a tab bar above them, no cards or borders');
+ok(/max-w-\[760px\] px-8 \[zoom:1\.15\]">\s*<StepTabs active=\{tabStep\}/.test(rv) && !/border-ink py-5/.test(rv), 'steps: a tab bar above them, no cards or borders');
 ok(/const STEP_TABS = \["Your app", "Hook", "Character", "Generate", "Demo", "Sound"\]/.test(rv), 'tabs: short names, no numbers');
 ok((rv.match(/open=\{tabStep === \d\} summary=\{stepSummary\[\d\]\} tab>/g) || []).length === 6, 'all 6 steps are tab pages');
 ok(/const tabStep = openSteps\[openSteps\.length - 1\] \?\? current;/.test(rv), 'open tab: the last asked for, else the first unfinished step');
-ok(/const pickTab = \(n: number\) => \{[\s\S]{0,200}setPicked\(\[n\]\);/.test(rv), 'a tab opens only its own step');
+ok(/const pickTab = \(n: number\) => \{[\s\S]{0,400}if \(n !== 1 && holdProduct\) setProductOk\(run\.id\);\s*setPicked\(\[n\]\);/.test(rv), 'a tab opens only its own step; any other tab releases step 1');
 ok(/<section hidden=\{!open\}/.test(rv) && /const \[seen, setSeen\] = useState\(open\);/.test(rv), 'other tabs stay mounted, only hidden (instant switch)');
 ok(!/toggleStep/.test(rv), 'no accordion toggle left');
+ok(/\{big && createPortal\(\s*<div role="dialog" aria-modal="true" aria-label="Like this"/.test(ed) && /max-w-\[min\(360px,calc\(\(100dvh-140px\)\*9\/16\)\)\]/.test(ed), '"Like this" pop-up: outside the bigger column, never taller than the screen');
 ok(/describeReady: true \} \}\);\s*\/\/[^\n]*\n\s*setPicked\(undefined\);/.test(rv), 'Describe "Use this hook" moves on to the next step');
 ok(/cur\.script\?\.hookText \|\| cur\.hook\.text\);[\s\S]{0,260}setPicked\(\(p\) => \(p && p\[p\.length - 1\] !== 4 \? p : undefined\)\);/.test(rv), 'an uploaded hook moves on, unless another tab was picked meanwhile');
 ok(/role="tab" aria-selected=\{on\} aria-controls=\{`step-panel-\$\{i \+ 1\}`\} tabIndex=\{on \? 0 : -1\}/.test(rv) && /role="tabpanel" aria-labelledby=\{`step-tab-\$\{n\}`\}/.test(rv), 'tabs: linked panels, one Tab stop');
@@ -55,6 +56,6 @@ ok(/fallbackExamples\?\.\[at\]/.test(ed) && /fallbackExamples=\{exampleShots\(so
 const prev = fs.readFileSync('src/components/run-preview.tsx', 'utf8');
 ok(/held < 1 && !m\.v\.ended\) \{ held \+= dt; next = tNow\.current; \}/.test(prev) && /else if \(vt > tNow\.current && vt < tNow\.current \+ 0\.5\) \{ held = 0; next = vt; \}/.test(prev), 'a stopped or finished video never holds the preview clock: it reaches the end, stops, and the sound stops');
 ok(/x\.label === selected\.label/.test(ed) && /return false; \} finally \{ setBusy\(null\); \}/.test(ed), 'borrowed example by the shot\'s name first; a failed replace stops the rest (Codex)');
-const EXPECTED = 34;
+const EXPECTED = 35;
 assert.equal(checks, EXPECTED, `step-ui-checks: ${checks} of ${EXPECTED}`);
 console.log(`step-ui-checks: ${checks} checks pass`);

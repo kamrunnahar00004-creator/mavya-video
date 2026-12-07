@@ -26,6 +26,8 @@ type Props = {
   /** Step 1 passed (analyzed, skipped or sent): the hook screen comes first next time. Reading is not passed yet, so
    *  Analyze stays on this screen until the app is read (Codex 2026-12-01). */
   productPassed: boolean;
+  /** Goes up on each Send in step 1. */
+  sent?: number;
   onProductDone: () => void;
   productStep: React.ReactNode;
   hookTab: HookTab;
@@ -55,6 +57,12 @@ const SCREENS = 4;
 export function PhoneWizard(p: Props) {
   // The screen the seller moved to; otherwise the first one that still needs something.
   const [moved, setMoved] = useState<number | null>(null);
+  // Send in step 1 moves on, also after the seller went Back to it (Codex 2026-12-07).
+  const [sentSeen, setSentSeen] = useState(p.sent ?? 0);
+  if ((p.sent ?? 0) !== sentSeen) {
+    setSentSeen(p.sent ?? 0);
+    if (moved === 1) setMoved(null);
+  }
   const auto = p.gen.busy ? 4 : p.generated ? 5 : !p.done[1] ? (p.productPassed ? 2 : 1) : 3;
   // Making the hook always shows its screen; a finished hook never shows the "making" screen.
   const screen = p.gen.busy ? 4 : moved === 4 || (moved !== null && moved >= 5 && !p.generated) ? auto : moved ?? auto;

@@ -19,8 +19,10 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/h
   if (!who) return signInFirst();
   const run = await getRun(id, who);
   if (!run) return Response.json({ error: "Not found" }, { status: 404 });
-  const brief = run.product?.brief;
-  if (!brief) return Response.json({ error: "Add your product first (step 1)." }, { status: 400 });
+  // The website's brief, or the seller's own description when they skipped the link (founder 2026-12-07).
+  const typed = run.productNotes?.trim() ?? "";
+  const brief = run.product?.brief ?? (typed ? { name: "", oneLiner: typed.slice(0, 200), audience: "", problem: "", features: [], wowMoment: "", demoFlow: [] } : null);
+  if (!brief) return Response.json({ error: "Add your website or a description in step 1." }, { status: 400 });
   const body = (await request.json().catch(() => null)) as { avoid?: unknown } | null;
   const avoid = (Array.isArray(body?.avoid) ? body.avoid : []).filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 200)).slice(0, 30);
 
