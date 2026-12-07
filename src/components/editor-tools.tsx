@@ -7,7 +7,7 @@ import dynamic from "next/dynamic";
 import { Fragment, memo, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 
-import { ArrowLeftRight, Check, ClipboardPaste, Copy, Diamond, Film, FolderOpen, ListOrdered, Maximize2, Loader2, Magnet, Monitor, Music, Pause, Play, Plus, Redo2, Scissors, SlidersHorizontal, Smartphone, Undo2, Volume1, Volume2, VolumeX, Trash2, Type, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
+import { ArrowLeftRight, Check, ClipboardPaste, Copy, Diamond, Film, FolderOpen, GripVertical, ListOrdered, Maximize2, Loader2, Magnet, Monitor, Music, Pause, Play, Plus, Redo2, Scissors, SlidersHorizontal, Smartphone, Undo2, Volume1, Volume2, VolumeX, Trash2, Type, Upload, X, ZoomIn, ZoomOut } from "lucide-react";
 import { frameAt } from "@/lib/filmstrip";
 import { waveform } from "@/lib/waveform";
 
@@ -3172,24 +3172,48 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
   const selSeg = selected ? segs.find((s) => s.id === selected.id) : undefined;
   const members = selected ? clipGroup(clips, selected.id) : [];
   const selIndex = selected ? tiles.findIndex((g) => g.includes(selected)) : -1;
+  // A list on the left, the open clip's editor on the right (founder 2026-12-07: clips in a vertical list, the ⠿ handle
+  // shows they can be dragged). Drop one row on another to put it in that place; a click opens it on the right.
+  const rowCls = "flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left";
+  // The open row stays in sight (a new clip lands at the end of a long list), and a row moved with the arrow keys keeps
+  // the focus, so the next press moves it again (Codex 2026-12-07).
+  const listRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>(`[data-clip="${openId}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [openId, clips.length]);
+  const keepFocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (!keepFocus.current) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-clip="${keepFocus.current}"]`)?.focus();
+    keepFocus.current = null;
+  });
   return (
     <div {...dropZone} className={`space-y-4 rounded-xl ${dropRing}`}>
-      <ol className="flex flex-wrap gap-3" aria-label="Demo clips">
+      <div className="grid grid-cols-[208px_minmax(0,1fr)] items-start gap-4">
+      <div className="sticky top-20 flex max-h-[calc((100dvh-290px)/1.15)] min-h-[150px] flex-col overflow-hidden rounded-2xl border border-line bg-panel">
+      <div className="flex items-center justify-between border-b border-line px-3 py-2 text-[12px] font-semibold text-soft">
+        <span>{tiles.length} {tiles.length === 1 ? "clip" : "clips"}</span>
+        {tiles.length > 1 && <span className="flex items-center gap-0.5"><GripVertical className="h-3.5 w-3.5" />Drag to move</span>}
+      </div>
+      <ol ref={listRef} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5" aria-label="Demo clips">
         {tiles.map((group, i) => {
           const c = group[0];
           const filmed = Boolean(clipSrc(c));
           const on = group.some((x) => x.id === openId);
           const lens = group.map((x) => segs.find((s) => s.id === x.id)?.len);
           const len = lens.every((x) => x !== undefined) ? lens.reduce((a: number, x) => a + (x ?? 0), 0) : c.target;
+          const coming = pending.find((p) => p.slot === c.id);
           return (
-            <li key={c.id} className="w-[96px]">
+            <li key={c.id}>
               <button
                 type="button"
                 draggable={tiles.length > 1}
+                data-clip={c.id}
                 aria-label={`${c.label}${filmed ? "" : ", not filmed yet"}`}
-                aria-pressed={on}
-                title={tiles.length > 1 ? "Click to open. Drag onto another clip to put it there." : undefined}
-                onClick={() => { setOpenId(on ? null : c.id); setManyOpen(false); }}
+                aria-current={on || undefined}
+                title={tiles.length > 1 ? "Click to open. Drag it, or use the up and down arrow keys, to move it." : undefined}
+                // A click on the open row keeps the part already open (a cut clip's second part stays).
+                onClick={() => { setOpenId(on ? openId : c.id); setManyOpen(false); }}
                 onDragStart={(e) => {
                   e.dataTransfer.effectAllowed = "move";
                   e.dataTransfer.setData("text/plain", c.id);
@@ -3220,51 +3244,63 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
                   setDropAt(null);
                 }}
                 onKeyDown={(e) => {
-                  // Arrow keys move the whole tile one place (a cut clip's halves move together).
-                  if (e.key === "ArrowLeft" && i > 0) { e.preventDefault(); onSwap(c.id, tiles[i - 1][0].id); }
-                  if (e.key === "ArrowRight" && i < tiles.length - 1) { e.preventDefault(); onSwap(tiles[i + 1][0].id, c.id); }
+                  // Arrow keys move the whole row one place (a cut clip's halves move together).
+                  if ((e.key === "ArrowUp" || e.key === "ArrowLeft") && i > 0) { e.preventDefault(); keepFocus.current = c.id; onSwap(c.id, tiles[i - 1][0].id); }
+                  if ((e.key === "ArrowDown" || e.key === "ArrowRight") && i < tiles.length - 1) { e.preventDefault(); keepFocus.current = c.id; onSwap(tiles[i + 1][0].id, c.id); }
                 }}
-                className={`relative block aspect-[9/16] w-full overflow-hidden rounded-xl transition-[box-shadow,opacity] ${filmed ? "bg-ink" : "border-2 border-dashed border-line-strong bg-panel hover:border-accent"} ${on ? "ring-2 ring-accent ring-offset-2 ring-offset-panel" : ""} ${dropAt === i ? "ring-2 ring-accent" : ""} ${dragId === c.id ? "opacity-40" : ""} ${tiles.length > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
+                className={`${rowCls} border transition-[background-color,box-shadow,opacity] ${on ? "border-accent bg-accent-tint" : "border-transparent hover:bg-raised"} ${dropAt === i ? "shadow-[0_-3px_0_var(--color-accent)]" : ""} ${dragId === c.id ? "opacity-40" : ""} ${tiles.length > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
               >
-                {filmed ? (
-                  <MediaVideo src={`${previewOf(clipSrc(c))}#t=0.5`} muted preload="metadata" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
-                ) : pending.find((p) => p.slot === c.id) ? (
-                  // On its way into this slot: the file from this computer, spinning until it lands.
-                  <span className="absolute inset-0 bg-ink">
-                    <video src={`${pending.find((p) => p.slot === c.id)!.url}#t=0.5`} muted playsInline preload="metadata" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
-                    <span className="absolute inset-0 flex items-center justify-center bg-black/35 text-white"><Loader2 className="h-5 w-5 animate-spin" /></span>
-                  </span>
-                ) : (
-                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-soft">
-                    {busy === c.id ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
-                  </span>
-                )}
-                <span className={`absolute left-1.5 top-1.5 flex h-5 min-w-5 items-center justify-center rounded-none px-1 text-[11px] font-bold ${filmed ? "bg-black/60 text-white" : "bg-raised text-muted"}`}>{i + 1}</span>
-                {len ? <span className={`absolute bottom-1.5 right-1.5 rounded px-1 text-[11px] font-semibold tabular-nums ${filmed ? "bg-black/60 text-white" : "text-soft"}`}>{filmed ? `${len.toFixed(1)}s` : `~${len}s`}</span> : null}
+                {tiles.length > 1 && <GripVertical aria-hidden className="h-4 w-4 shrink-0 text-line-strong" />}
+                <span className="w-4 shrink-0 text-center text-[12px] font-bold tabular-nums text-soft">{i + 1}</span>
+                <span className={`relative aspect-[9/16] w-[30px] shrink-0 overflow-hidden ${filmed || coming ? "bg-ink" : "border border-dashed border-line-strong bg-panel"}`}>
+                  {filmed ? (
+                    <MediaVideo src={`${previewOf(clipSrc(c))}#t=0.5`} muted preload="metadata" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+                  ) : coming ? (
+                    // On its way into this slot: the file from this computer, spinning until it lands.
+                    <>
+                      <video src={`${coming.url}#t=0.5`} muted playsInline preload="metadata" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/35 text-white"><Loader2 className="h-3.5 w-3.5 animate-spin" /></span>
+                    </>
+                  ) : (
+                    <span className="absolute inset-0 flex items-center justify-center text-soft">
+                      {busy === c.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5" />}
+                    </span>
+                  )}
+                </span>
+                <p className="min-w-0 flex-1 line-clamp-2 text-[13px] font-semibold leading-tight text-text">{c.label}</p>
+                {len ? <span className="shrink-0 text-[12px] font-semibold tabular-nums text-muted">{filmed ? `${len.toFixed(1)}s` : `~${len}s`}</span> : null}
               </button>
-              <p className="mt-1.5 line-clamp-2 text-[12.5px] leading-tight text-muted">{c.label}</p>
             </li>
           );
         })}
-        {uploadingTiles}
-        <li className="w-[96px]">
-          {/* A new empty slot, opened, with the same 3 ways in as every slot (founder 2026-11-27: it opened the
-              computer's file picker straight away). */}
-          <button type="button" onClick={() => { const nid = uid(); onAddSlot?.(nid); setOpenId(nid); setPhoneOpen(false); setManyOpen(false); }} className="flex aspect-[9/16] w-full flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-line text-soft hover:border-accent hover:text-accent">
-            <Plus className="h-5 w-5" />
-            <span className="text-[12.5px] font-semibold">Add clip</span>
-          </button>
-        </li>
-        <li className="w-[96px]">
-          <button type="button" aria-expanded={Boolean(many)} aria-pressed={Boolean(many)} onClick={toggleMany} className={`flex aspect-[9/16] w-full flex-col items-center justify-center gap-1.5 rounded-xl border-2 text-center ${many ? "border-solid border-accent bg-accent-tint/40 text-accent" : "border-dashed border-line text-soft hover:border-accent hover:text-accent"}`}>
-            {manyBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
-            <span className="px-1 text-[12.5px] font-semibold leading-tight">Upload several</span>
-          </button>
-        </li>
+        {pending.filter((p) => !p.slot || !clips.some((c) => c.id === p.slot)).map((p) => (
+          <li key={p.url} className={`${rowCls} text-muted`}>
+            <span className="relative aspect-[9/16] w-[30px] shrink-0 overflow-hidden bg-ink">
+              <video src={`${p.url}#t=0.5`} muted playsInline preload="metadata" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+              <span className="absolute inset-0 flex items-center justify-center bg-black/35 text-white"><Loader2 className="h-3.5 w-3.5 animate-spin" /></span>
+            </span>
+            <p className="text-[13px]">Uploading</p>
+          </li>
+        ))}
       </ol>
-      {/* Right under the tiles, so a click on "Upload several" shows its choices next to it (Codex 2026-12-01). */}
+      <div className="grid gap-1.5 border-t border-line p-1.5">
+        {/* A new empty slot, opened, with the same 3 ways in as every slot (founder 2026-11-27: it opened the
+            computer's file picker straight away). */}
+        <button type="button" onClick={() => { const nid = uid(); onAddSlot?.(nid); setOpenId(nid); setPhoneOpen(false); setManyOpen(false); }} className="flex items-center justify-center gap-1 rounded-lg border border-dashed border-line px-1 py-2 text-[12.5px] font-semibold text-soft hover:border-accent hover:text-accent">
+          <Plus className="h-4 w-4" />
+          Add clip
+        </button>
+        <button type="button" aria-expanded={Boolean(many)} aria-pressed={Boolean(many)} onClick={toggleMany} className={`flex items-center justify-center gap-1 rounded-lg border px-1 py-2 text-[12.5px] font-semibold ${many ? "border-solid border-accent bg-accent-tint/40 text-accent" : "border-dashed border-line text-soft hover:border-accent hover:text-accent"}`}>
+          {manyBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+          <span className="leading-tight">Upload several</span>
+        </button>
+      </div>
+      </div>
+      <div className="min-w-0 space-y-4">
+      {/* Right beside the list, so a click on "Upload several" shows its choices next to it (Codex 2026-12-01). */}
       {many}
       {error && <p role="alert" className="text-[13px] font-semibold text-red-600">{error}</p>}
+      {!selected && !many && <p className="rounded-2xl border border-dashed border-line px-4 py-10 text-center text-[14px] text-muted">Pick a clip on the left to edit it.</p>}
 
       {selected && (
         <div className="rounded-2xl border border-line bg-panel">
@@ -3287,7 +3323,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
           </div>
           {members.length > 1 && (
             // The halves of a cut clip, in order and to scale: pick one to edit it on its own.
-            <div role="group" aria-label="Parts of this clip" className="flex gap-1 px-3 pt-3">
+            <div role="group" aria-label="Parts of this clip" className="flex flex-wrap gap-1 px-3 pt-3">
               {members.map((m, k) => {
                 const len = segs.find((s) => s.id === m.id)?.len;
                 const here = m.id === selected.id;
@@ -3345,6 +3381,8 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
           {clipSrc(selected) && selSeg ? <div className="p-3">{renderEditor(selSeg)}</div> : <div className="pb-3" />}
         </div>
       )}
+      </div>
+      </div>
 
       <div className="flex justify-end">
         <button type="button" onClick={() => { stopUploads(); onReset(); }} className="rounded-lg px-2 py-1.5 text-[13px] font-semibold text-soft hover:text-text">

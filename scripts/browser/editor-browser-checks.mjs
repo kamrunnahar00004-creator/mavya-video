@@ -222,6 +222,29 @@ if (sp) {
   check(left.v.length === 0 && left.a.length === 0, `leaving the Sound tab stops its player (${JSON.stringify(left)})`);
 }
 
+// 6c. Demo clips as a vertical list (founder 2026-12-07): rows stacked top to bottom with a drag handle, the open
+// clip's editor beside them; ArrowDown on a row moves that clip one place later.
+await tab("Demo"); await sleep(1200);
+const rows = await ev(`[...document.querySelectorAll('ol[aria-label="Demo clips"] > li > button')].map(b=>{const r=b.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),grip:!!b.querySelector('svg.lucide-grip-vertical'),label:b.getAttribute('aria-label')}})`);
+check(rows.length === 3 && rows.every((r) => r.x === rows[0].x) && rows[1].y > rows[0].y && rows[2].y > rows[1].y, `the demo clips are a vertical list (${JSON.stringify(rows)})`);
+check(rows.every((r) => r.grip), "every row shows the drag handle");
+await ev(`document.querySelector('ol[aria-label="Demo clips"] > li > button').click()`); await sleep(600);
+const side = await ev(`(()=>{const l=document.querySelector('ol[aria-label="Demo clips"]').getBoundingClientRect();const d=document.querySelector('[aria-label^="Delete clip 1"]');if(!d)return null;return d.getBoundingClientRect().x>l.right})()`);
+check(side === true, "the open clip's editor sits beside the list");
+await ev(`document.querySelector('ol[aria-label="Demo clips"] > li > button').focus()`);
+await press("down");
+r = await until((x) => x.demo.clips[0]?.id === "cb", RID, "ArrowDown moving clip 1");
+check(JSON.stringify(r.demo.clips.map((c) => c.id)) === JSON.stringify(["cb", "cg", "co"]), `ArrowDown moves the clip one place later (${r.demo.clips.map((c) => c.id)})`);
+// The moved row keeps the focus: a second press moves it again (Codex 2026-12-07).
+await sleep(500); await press("down");
+r = await until((x) => x.demo.clips[2]?.id === "cg", RID, "a second ArrowDown");
+check(JSON.stringify(r.demo.clips.map((c) => c.id)) === JSON.stringify(["cb", "co", "cg"]), `a second ArrowDown moves it again (${r.demo.clips.map((c) => c.id)})`);
+// Short window: the list scrolls on its own and Add clip / Upload several stay on screen.
+await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 560, deviceScaleFactor: 1, mobile: false }); await sleep(800);
+const foot = await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Upload several');const r=b.getBoundingClientRect();return {bottom:Math.round(r.bottom),h:innerHeight}})()`);
+check(foot.bottom <= foot.h, `on a short window Upload several stays on screen (${JSON.stringify(foot)})`);
+await send("Emulation.clearDeviceMetricsOverride"); await sleep(500);
+
 // 7. New video opens at once; a failed create offers Try again on the same video; hover, rename, open: new title.
 await send("Page.navigate", { url: `${B}/studio` });
 await waitFor(`[...document.querySelectorAll('button')].some(b=>b.textContent.includes('New video'))`, 120000);

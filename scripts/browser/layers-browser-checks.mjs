@@ -281,7 +281,7 @@ try {
   await shot("upload-several-row", `[...document.querySelectorAll('span')].find(x=>x.textContent==='Upload several videos from')?.closest('.space-y-3')`);
   // One panel at a time: with Upload several open, no clip panel; a click on a clip tile closes the row.
   check(!(await ev(`!!document.querySelector('[aria-label^="Delete clip"]')`)), "with Upload several open, no clip panel shows");
-  await ev(`document.querySelector('[aria-pressed][aria-label^="green"]')?.click()`); await sleep(400);
+  await ev(`document.querySelector('ol[aria-label="Demo clips"] button[aria-label^="green"]')?.click()`); await sleep(400);
   check(await waitFor(`!document.body.textContent.includes('Upload several videos from')`, 2000), "opening a clip closes the Upload several row");
   check(errors.length === 0, `no page errors (${errors.join(" | ")})`);
 
