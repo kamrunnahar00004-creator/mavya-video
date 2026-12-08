@@ -81,6 +81,14 @@ try {
   check(await ev(`(${CAM}).parentElement.parentElement === document.querySelector('[aria-label="More settings"]').parentElement`), "it sits right beside the settings button");
   // Founder 2026-12-07: in the Demo step (beside the clip list) the settings and camera buttons sit beside the clip, not under it.
   check(await ev(`(()=>{const f=document.querySelector('#step-panel-5 [data-layer-frame]')?.getBoundingClientRect();const b=document.querySelector('#step-panel-5 [aria-label="More settings"]')?.getBoundingClientRect();return !!f&&!!b&&b.left>=f.right&&b.top<f.bottom})()`), "the settings sit beside the clip in the Demo step");
+  // Founder 2026-12-08: the clip there was squeezed to 170px; it keeps its full 300px (the step column is zoomed 1.15).
+  await ev(`(()=>{const b=document.querySelector('#step-panel-5 [aria-label="More settings"]');if(b&&b.getAttribute('aria-expanded')==='true')b.click();})()`);
+  await sleep(500);
+  check(await ev(`(()=>{const f=document.querySelector('#step-panel-5 [data-layer-frame]')?.getBoundingClientRect();return !!f&&f.width>=290})()`), "the Demo step's clip keeps its full size beside the list (settings closed)");
+  check(await ev(`(()=>{const f=document.querySelector('#step-panel-5 [data-layer-frame]')?.getBoundingClientRect();const b=document.querySelector('#step-panel-5 [aria-label="More settings"]')?.getBoundingClientRect();return !!f&&!!b&&b.left>=f.right})()`), "the closed settings icons still sit beside it");
+  await ev(`(()=>{const b=document.querySelector('#step-panel-5 [aria-label="More settings"]');if(b&&b.getAttribute('aria-expanded')!=='true')b.click();})()`);
+  await sleep(500);
+  check(await ev(`(()=>{const r=[...document.querySelectorAll('#step-panel-5 input[type=range]')].filter(x=>x.getBoundingClientRect().width>0);return r.length>0&&r.every(x=>x.getBoundingClientRect().width>=100)})()`), "its settings sliders stay usable beside it (no slider shrinks to a dot)");
 
   // 1. Three ways in; My files opens the real My files panel, on its Uploaded tab.
   // Any press outside the menu closes it.

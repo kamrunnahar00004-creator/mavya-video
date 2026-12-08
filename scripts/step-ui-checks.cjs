@@ -65,6 +65,9 @@ ok(/fallbackExamples\?\.\[at\]/.test(ed) && /fallbackExamples=\{exampleShots\(so
 const prev = fs.readFileSync('src/components/run-preview.tsx', 'utf8');
 ok(/held < 1 && !m\.v\.ended\) \{ held \+= dt; next = tNow\.current; \}/.test(prev) && /else if \(vt > tNow\.current && vt < tNow\.current \+ 0\.5\) \{ held = 0; next = vt; \}/.test(prev), 'a stopped or finished video never holds the preview clock: it reaches the end, stops, and the sound stops');
 ok(/x\.label === selected\.label/.test(ed) && /return false; \} finally \{ setBusy\(null\); \}/.test(ed), 'borrowed example by the shot\'s name first; a failed replace stops the rest (Codex)');
-const EXPECTED = 44;
+// Founder 2026-12-08: the Demo step's clip was squeezed to 170px beside the list; it keeps 300px with the settings closed.
+ok(/@min-\[340px\]:grid-cols-\[minmax\(0,300px\)_auto\] @min-\[600px\]:grid-cols-\[300px_minmax\(0,1fr\)\]/.test(ed) && !/grid-cols-\[170px_/.test(ed), 'narrow editor: the clip takes up to 300px, the settings only what they need');
+ok(/\$\{open \? "" : "@min-\[340px\]:@max-\[600px\]:flex-col"\}/.test(ed) && /phoneOpen \? "@min-\[340px\]:@max-\[600px\]:w-\[216px\]" : settingsOpen \? "@min-\[340px\]:@max-\[600px\]:w-\[176px\]" : ""/.test(ed) && /min-w-\[104px\] flex-1 cursor-pointer/.test(ed), 'closed: icons stack beside the clip; open: 176px settings (216px phone upload), sliders wrap instead of shrinking');
+const EXPECTED = 46;
 assert.equal(checks, EXPECTED, `step-ui-checks: ${checks} of ${EXPECTED}`);
 console.log(`step-ui-checks: ${checks} checks pass`);

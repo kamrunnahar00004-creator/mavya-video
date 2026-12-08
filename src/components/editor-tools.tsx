@@ -437,8 +437,11 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
   return (
     <div ref={rootRef} className="@container space-y-3">
       {/* The clip and its settings side by side, also in the Demo step's narrower column beside the clip list (founder
-          2026-12-07: the settings and camera buttons belong beside the clip, not under it). */}
-      <div className="grid grid-cols-1 items-start gap-4 @min-[340px]:grid-cols-[170px_minmax(0,1fr)] @min-[600px]:grid-cols-[300px_minmax(0,1fr)]">
+          2026-12-07: the settings and camera buttons belong beside the clip, not under it). In that narrow column (340
+          to 600px) the closed settings are two stacked icons, so the clip keeps its full 300px (founder 2026-12-08: the
+          clip at 170px was far too small); open settings take 176px (the phone upload, with its QR code, 216px) and the
+          clip gives way while open. */}
+      <div className="grid grid-cols-1 items-start gap-4 @min-[340px]:grid-cols-[minmax(0,300px)_auto] @min-[600px]:grid-cols-[300px_minmax(0,1fr)]">
         <div className="w-full max-w-[300px] space-y-2">
           <div data-layer-frame className="relative aspect-[9/16] w-full overflow-hidden rounded-2xl border border-line bg-raised [container-type:size]">
             {cover ??
@@ -647,7 +650,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
           {phone && <div className="md:hidden">{phone}</div>}
         </div>
 
-        <div className={`flex min-w-0 flex-col gap-3 ${phone ? "max-md:hidden" : ""}`}>
+        <div className={`flex min-w-0 flex-col gap-3 ${phone ? "max-md:hidden" : ""} ${phoneOpen ? "@min-[340px]:@max-[600px]:w-[216px]" : settingsOpen ? "@min-[340px]:@max-[600px]:w-[176px]" : ""}`}>
           {/* The settings button: the clip's own, or the selected photo's or video's (same settings, no Speed). */}
           {layer ? (
             <AdvancedSettings
@@ -3457,7 +3460,8 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
   const v = fullAdjust(value);
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-start gap-2">
+      {/* Closed in a narrow editor (the Demo step beside the clip list): the icons stack, so the clip keeps its size. */}
+      <div className={`flex flex-wrap items-start gap-2 ${open ? "" : "@min-[340px]:@max-[600px]:flex-col"}`}>
       {/* Icon only; the name shows on hover. Accent when open or when something is changed. */}
       <button
         type="button"
@@ -3540,7 +3544,9 @@ function AdjustmentControl({ r, v, motion, keyOn, onMotion, onChange, onKey }: {
                     )}
                   </span>
                 </div>
-                <div className="flex items-center gap-3">
+                {/* Wraps in a narrow settings column (Demo step, beside the 300px clip): the slider keeps a usable width
+                    and the number box drops under it, instead of the slider shrinking to a dot (founder 2026-12-08). */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                   <input
                     type="range"
                     aria-label={r.label}
@@ -3550,7 +3556,7 @@ function AdjustmentControl({ r, v, motion, keyOn, onMotion, onChange, onKey }: {
                     value={n}
                     onChange={(e) => set(r.key, Number(e.target.value))}
                     onDoubleClick={() => set(r.key, def)}
-                    className="h-1.5 min-w-0 flex-1 cursor-pointer accent-[var(--accent)]"
+                    className="h-1.5 min-w-[104px] flex-1 cursor-pointer accent-[var(--accent)]"
                   />
                   <span className="relative">
                     <input
