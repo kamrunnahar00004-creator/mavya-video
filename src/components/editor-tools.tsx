@@ -437,11 +437,10 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
   return (
     <div ref={rootRef} className="@container space-y-3">
       {/* The clip and its settings side by side, also in the Demo step's narrower column beside the clip list (founder
-          2026-12-07: the settings and camera buttons belong beside the clip, not under it). In that narrow column (340
-          to 600px) the closed settings are two stacked icons, so the clip keeps its full 300px (founder 2026-12-08: the
-          clip at 170px was far too small); open settings take 176px (the phone upload, with its QR code, 216px) and the
-          clip gives way while open. */}
-      <div className="grid grid-cols-1 items-start gap-4 @min-[340px]:grid-cols-[minmax(0,300px)_auto] @min-[600px]:grid-cols-[300px_minmax(0,1fr)]">
+          2026-12-07: the settings and camera buttons belong beside the clip, not under it). The Demo step slims its list
+          while a clip is open, so the clip keeps 300px and the settings the rest, the same open or closed (founder
+          2026-12-08: the editor's size must never change or jump). */}
+      <div className="grid grid-cols-1 items-start gap-4 @min-[340px]:grid-cols-[minmax(0,300px)_minmax(180px,1fr)] @min-[600px]:grid-cols-[300px_minmax(0,1fr)]">
         <div className="w-full max-w-[300px] space-y-2">
           <div data-layer-frame className="relative aspect-[9/16] w-full overflow-hidden rounded-2xl border border-line bg-raised [container-type:size]">
             {cover ??
@@ -650,7 +649,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
           {phone && <div className="md:hidden">{phone}</div>}
         </div>
 
-        <div className={`flex min-w-0 flex-col gap-3 ${phone ? "max-md:hidden" : ""} ${phoneOpen ? "@min-[340px]:@max-[600px]:w-[216px]" : settingsOpen ? "@min-[340px]:@max-[600px]:w-[176px]" : ""}`}>
+        <div className={`flex min-w-0 flex-col gap-3 ${phone ? "max-md:hidden" : ""}`}>
           {/* The settings button: the clip's own, or the selected photo's or video's (same settings, no Speed). */}
           {layer ? (
             <AdvancedSettings
@@ -3196,17 +3195,24 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
   // shows they can be dragged). Drop one row on another to put it in that place; a click opens it on the right.
   const added = tiles.filter((g) => Boolean(clipSrc(g[0]))).length;
   const rowCls = "flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left";
+  // While a clip is open the list is a slim rail of numbered thumbnails (still drag and arrow keys), so the editor keeps
+  // its full size beside it: a 300px clip with roomy settings (founder 2026-12-08, "a key feature").
+  const slim = Boolean(selected);
 
   return (
     <div {...dropZone} className={`space-y-4 rounded-xl ${dropRing}`}>
-      <div className="grid grid-cols-[196px_minmax(0,1fr)] items-start gap-3">
+      <div data-demo-layout={slim ? "slim" : "full"} className={`grid items-start gap-3 ${slim ? "grid-cols-[60px_minmax(0,1fr)]" : "grid-cols-[196px_minmax(0,1fr)]"}`}>
       <div className="sticky top-20 flex max-h-[calc((100dvh-290px)/1.15)] min-h-[150px] flex-col overflow-hidden rounded-2xl border border-line bg-panel">
+      {slim ? (
+        <div className="border-b border-line py-2 text-center text-[12px] font-semibold tabular-nums text-soft" title={`${added} of ${tiles.length} clips added`}>{added < tiles.length ? `${added}/${tiles.length}` : tiles.length}</div>
+      ) : (
       <div className="flex items-center justify-between border-b border-line px-3 py-2 text-[12px] font-semibold text-soft">
         {/* Progress while clips are still to add; just the count once they are all in. */}
         <span>{added < tiles.length ? `${added} of ${tiles.length} added` : `${tiles.length} ${tiles.length === 1 ? "clip" : "clips"}`}</span>
         {tiles.length > 1 && <span className="flex items-center gap-0.5"><GripVertical className="h-3.5 w-3.5" />Drag to move</span>}
       </div>
-      <ol ref={listRef} className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-1.5" aria-label="Demo clips">
+      )}
+      <ol ref={listRef} className={`min-h-0 flex-1 overflow-y-auto p-1.5 ${slim ? "space-y-1" : "space-y-0.5"}`} aria-label="Demo clips">
         {tiles.map((group, i) => {
           const c = group[0];
           const filmed = Boolean(clipSrc(c));
@@ -3222,7 +3228,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
                 data-clip={c.id}
                 aria-label={`${c.label}${filmed ? "" : coming || busy === c.id ? ", uploading" : ", not added yet"}`}
                 aria-current={on || undefined}
-                title={tiles.length > 1 ? "Click to open. Drag it, or use the up and down arrow keys, to move it." : undefined}
+                title={slim ? `${i + 1}. ${c.label}${filmed ? "" : coming || busy === c.id ? " (uploading)" : " (not added yet)"}${tiles.length > 1 ? ". Drag, or use the up and down arrow keys, to move it." : ""}` : tiles.length > 1 ? "Click to open. Drag it, or use the up and down arrow keys, to move it." : undefined}
                 // A click on the open row keeps the part already open (a cut clip's second part stays).
                 onClick={() => { setOpenId(on ? openId : c.id); setManyOpen(false); }}
                 onDragStart={(e) => {
@@ -3259,11 +3265,12 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
                   if ((e.key === "ArrowUp" || e.key === "ArrowLeft") && i > 0) { e.preventDefault(); keepFocus.current = c.id; onSwap(c.id, tiles[i - 1][0].id); }
                   if ((e.key === "ArrowDown" || e.key === "ArrowRight") && i < tiles.length - 1) { e.preventDefault(); keepFocus.current = c.id; onSwap(tiles[i + 1][0].id, c.id); }
                 }}
-                className={`${rowCls} border transition-[background-color,box-shadow,opacity] ${on ? "border-accent bg-accent-tint" : "border-transparent hover:bg-raised"} ${dropAt === i ? "shadow-[0_-3px_0_var(--color-accent)]" : ""} ${dragId === c.id ? "opacity-40" : ""} ${tiles.length > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
+                className={`${slim ? "relative flex w-full justify-center rounded-lg p-1" : rowCls} border transition-[background-color,box-shadow,opacity] ${on ? "border-accent bg-accent-tint" : "border-transparent hover:bg-raised"} ${dropAt === i ? "shadow-[0_-3px_0_var(--color-accent)]" : ""} ${dragId === c.id ? "opacity-40" : ""} ${tiles.length > 1 ? "cursor-grab active:cursor-grabbing" : ""}`}
               >
-                {tiles.length > 1 && <GripVertical aria-hidden className="h-4 w-4 shrink-0 text-line-strong" />}
-                <span className="w-4 shrink-0 text-center text-[12px] font-bold tabular-nums text-soft">{i + 1}</span>
-                <span className={`relative aspect-[9/16] w-[26px] shrink-0 overflow-hidden ${filmed || coming ? "bg-ink" : "bg-raised"}`}>
+                {!slim && tiles.length > 1 && <GripVertical aria-hidden className="h-4 w-4 shrink-0 text-line-strong" />}
+                {!slim && <span className="w-4 shrink-0 text-center text-[12px] font-bold tabular-nums text-soft">{i + 1}</span>}
+                <span className={`relative aspect-[9/16] shrink-0 overflow-hidden ${slim ? "w-[38px]" : "w-[26px]"} ${filmed || coming ? "bg-ink" : "bg-raised"}`}>
+                  {slim && <span aria-hidden className="absolute left-0 top-0 z-[1] bg-panel/90 px-1 text-[10.5px] font-bold tabular-nums leading-[15px] text-text">{i + 1}</span>}
                   {filmed ? (
                     <MediaVideo src={`${previewOf(clipSrc(c))}#t=0.5`} muted preload="metadata" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
                   ) : coming ? (
@@ -3273,43 +3280,45 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
                       <span className="absolute inset-0 flex items-center justify-center bg-black/35 text-white"><Loader2 className="h-3.5 w-3.5 animate-spin" /></span>
                     </>
                   ) : (
-                    busy === c.id ? <span className="absolute inset-0 flex items-center justify-center text-soft"><Loader2 className="h-3.5 w-3.5 animate-spin" /></span> : null
+                    busy === c.id ? <span className="absolute inset-0 flex items-center justify-center text-soft"><Loader2 className="h-3.5 w-3.5 animate-spin" /></span>
+                    // Not added yet: a dashed slot with a plus in the slim rail, never a blank that looks like a loading video.
+                    : slim ? <span aria-hidden className="absolute inset-0 flex items-center justify-center border border-dashed border-line-strong text-soft"><Plus className="h-3.5 w-3.5" /></span> : null
                   )}
                 </span>
-                <span className="min-w-0 flex-1">
+                {!slim && <span className="min-w-0 flex-1">
                   <p className="line-clamp-2 text-[13px] font-semibold leading-tight text-text">{c.label}</p>
                   {!filmed && <span className="mt-0.5 block text-[11.5px] leading-tight text-soft">{coming || busy === c.id ? "Uploading" : "Not added yet"}</span>}
-                </span>
-                {len ? <span className="shrink-0 text-[12px] font-semibold tabular-nums text-muted">{filmed ? `${len.toFixed(1)}s` : `~${len}s`}</span> : null}
+                </span>}
+                {!slim && len ? <span className="shrink-0 text-[12px] font-semibold tabular-nums text-muted">{filmed ? `${len.toFixed(1)}s` : `~${len}s`}</span> : null}
               </button>
             </li>
           );
         })}
         {pending.filter((p) => !p.slot || !clips.some((c) => c.id === p.slot)).map((p) => (
-          <li key={p.url} className={`${rowCls} text-muted`}>
-            <span className="relative aspect-[9/16] w-[30px] shrink-0 overflow-hidden bg-ink">
+          <li key={p.url} title={slim ? "Uploading" : undefined} className={`${slim ? "flex justify-center p-1" : rowCls} text-muted`}>
+            <span className={`relative aspect-[9/16] shrink-0 overflow-hidden bg-ink ${slim ? "w-[38px]" : "w-[30px]"}`}>
               <video src={`${p.url}#t=0.5`} muted playsInline preload="metadata" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
               <span className="absolute inset-0 flex items-center justify-center bg-black/35 text-white"><Loader2 className="h-3.5 w-3.5 animate-spin" /></span>
             </span>
-            <p className="text-[13px]">Uploading</p>
+            {slim ? <span className="sr-only">Uploading</span> : <p className="text-[13px]">Uploading</p>}
           </li>
         ))}
       </ol>
       <div className="grid gap-1.5 border-t border-line p-1.5">
         {/* A new empty slot, opened, with the same 3 ways in as every slot (founder 2026-11-27: it opened the
             computer's file picker straight away). */}
-        <button type="button" onClick={() => { const nid = uid(); onAddSlot?.(nid); setOpenId(nid); setPhoneOpen(false); setManyOpen(false); }} className="flex items-center gap-2 rounded-lg border border-dashed border-line px-3 py-2 text-[12.5px] font-semibold text-soft hover:border-accent hover:text-accent">
+        <button type="button" onClick={() => { const nid = uid(); onAddSlot?.(nid); setOpenId(nid); setPhoneOpen(false); setManyOpen(false); }} aria-label="Add clip" title={slim ? "Add clip" : undefined} className={`flex items-center gap-2 rounded-lg border border-dashed border-line py-2 text-[12.5px] font-semibold text-soft hover:border-accent hover:text-accent ${slim ? "justify-center px-0" : "px-3"}`}>
           <Plus className="h-4 w-4" />
-          Add clip
+          {!slim && "Add clip"}
         </button>
-        <button type="button" aria-expanded={Boolean(many)} aria-pressed={Boolean(many)} onClick={toggleMany} className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-[12.5px] font-semibold ${many ? "border-solid border-accent bg-accent-tint/40 text-accent" : "border-dashed border-line text-soft hover:border-accent hover:text-accent"}`}>
+        <button type="button" aria-expanded={Boolean(many)} aria-pressed={Boolean(many)} onClick={toggleMany} aria-label="Upload several" title={slim ? "Upload several" : undefined} className={`flex items-center gap-2 rounded-lg border py-2 text-[12.5px] font-semibold ${slim ? "justify-center px-0" : "px-3"} ${many ? "border-solid border-accent bg-accent-tint/40 text-accent" : "border-dashed border-line text-soft hover:border-accent hover:text-accent"}`}>
           {manyBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-          <span className="leading-tight">Upload several</span>
+          {!slim && <span className="leading-tight">Upload several</span>}
         </button>
         {/* Same left edge, icon column and size as the two above (founder 2026-12-07: they looked misaligned). */}
-        <button type="button" onClick={() => { stopUploads(); onReset(); }} className="flex items-center gap-2 rounded-lg border border-transparent px-3 py-2 text-[12.5px] font-semibold text-soft hover:text-text">
+        <button type="button" onClick={() => { stopUploads(); onReset(); }} aria-label="Start over" title={slim ? "Start over" : undefined} className={`flex items-center gap-2 rounded-lg border border-transparent py-2 text-[12.5px] font-semibold text-soft hover:text-text ${slim ? "justify-center px-0" : "px-3"}`}>
           <RotateCcw className="h-4 w-4" />
-          Start over
+          {!slim && "Start over"}
         </button>
       </div>
       </div>
@@ -3460,8 +3469,7 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
   const v = fullAdjust(value);
   return (
     <div className="space-y-2">
-      {/* Closed in a narrow editor (the Demo step beside the clip list): the icons stack, so the clip keeps its size. */}
-      <div className={`flex flex-wrap items-start gap-2 ${open ? "" : "@min-[340px]:@max-[600px]:flex-col"}`}>
+      <div className="flex flex-wrap items-start gap-2">
       {/* Icon only; the name shows on hover. Accent when open or when something is changed. */}
       <button
         type="button"
@@ -3546,7 +3554,7 @@ function AdjustmentControl({ r, v, motion, keyOn, onMotion, onChange, onKey }: {
                 </div>
                 {/* Wraps in a narrow settings column (Demo step, beside the 300px clip): the slider keeps a usable width
                     and the number box drops under it, instead of the slider shrinking to a dot (founder 2026-12-08). */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
                   <input
                     type="range"
                     aria-label={r.label}
@@ -3556,7 +3564,7 @@ function AdjustmentControl({ r, v, motion, keyOn, onMotion, onChange, onKey }: {
                     value={n}
                     onChange={(e) => set(r.key, Number(e.target.value))}
                     onDoubleClick={() => set(r.key, def)}
-                    className="h-1.5 min-w-[104px] flex-1 cursor-pointer accent-[var(--accent)]"
+                    className="h-1.5 min-w-[88px] flex-1 cursor-pointer accent-[var(--accent)]"
                   />
                   <span className="relative">
                     <input

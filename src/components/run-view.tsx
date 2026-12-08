@@ -2972,9 +2972,10 @@ function PhonePanel({ runId, onClips, onShown }: { runId: string; /** Returns ho
     return () => { alive = false; if (renew) clearTimeout(renew); clearInterval(poll); };
   }, [runId]);
   return (
-    <div ref={root} className="flex items-center gap-5 rounded-2xl border border-line bg-panel p-4">
-      <span className="flex h-[184px] w-[184px] shrink-0 items-center justify-center bg-white">
-        {svg ? <span aria-label="QR code" className="block h-[176px] w-[176px]" dangerouslySetInnerHTML={{ __html: svg }} /> : !error && <Loader2 className="h-6 w-6 animate-spin text-soft" />}
+    // Wraps in a narrow settings column (the Demo step's clip editor): the code shrinks to fit and the words go under it.
+    <div ref={root} className="flex flex-wrap items-center gap-5 rounded-2xl border border-line bg-panel p-4">
+      <span className="flex aspect-square w-[184px] max-w-full shrink-0 items-center justify-center bg-white p-1">
+        {svg ? <span aria-label="QR code" className="block h-full w-full [&_svg]:h-full [&_svg]:w-full" dangerouslySetInnerHTML={{ __html: svg }} /> : !error && <Loader2 className="h-6 w-6 animate-spin text-soft" />}
       </span>
       <div className="min-w-0">
         <p className="flex items-center gap-2 text-[16px] font-bold"><Smartphone className="h-4 w-4" /> Upload from phone</p>

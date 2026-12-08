@@ -225,9 +225,11 @@ if (sp) {
 // 6c. Demo clips as a vertical list (founder 2026-12-07): rows stacked top to bottom with a drag handle, the open
 // clip's editor beside them; ArrowDown on a row moves that clip one place later.
 await tab("Demo"); await sleep(1200);
-const rows = await ev(`[...document.querySelectorAll('ol[aria-label="Demo clips"] > li > button')].map(b=>{const r=b.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),grip:!!b.querySelector('svg.lucide-grip-vertical'),label:b.getAttribute('aria-label')}})`);
+const rows = await ev(`[...document.querySelectorAll('ol[aria-label="Demo clips"] > li > button')].map(b=>{const r=b.getBoundingClientRect();return {x:Math.round(r.x),y:Math.round(r.y),grip:!!b.querySelector('svg.lucide-grip-vertical'),slim:document.querySelector('[data-demo-layout]')?.dataset.demoLayout==='slim',drag:b.draggable,label:b.getAttribute('aria-label')}})`);
 check(rows.length === 3 && rows.every((r) => r.x === rows[0].x) && rows[1].y > rows[0].y && rows[2].y > rows[1].y, `the demo clips are a vertical list (${JSON.stringify(rows)})`);
-check(rows.every((r) => r.grip), "every row shows the drag handle");
+// Full list: a drag handle on every row; slim rail (a clip open, founder 2026-12-08): every row still drags, named on hover.
+// (The hover tip takes a row's title while the mouse is on it, so only draggable is read here.)
+check(rows.every((r) => r.drag && (r.slim || r.grip)), `every row can be dragged (with a handle in the full list) ${JSON.stringify(rows)}`);
 await ev(`document.querySelector('ol[aria-label="Demo clips"] > li > button').click()`); await sleep(600);
 const side = await ev(`(()=>{const l=document.querySelector('ol[aria-label="Demo clips"]').getBoundingClientRect();const d=document.querySelector('[aria-label^="Delete clip 1"]');if(!d)return null;return d.getBoundingClientRect().x>l.right})()`);
 check(side === true, "the open clip's editor sits beside the list");
@@ -241,7 +243,7 @@ r = await until((x) => x.demo.clips[2]?.id === "cg", RID, "a second ArrowDown");
 check(JSON.stringify(r.demo.clips.map((c) => c.id)) === JSON.stringify(["cb", "co", "cg"]), `a second ArrowDown moves it again (${r.demo.clips.map((c) => c.id)})`);
 // Short window: the list scrolls on its own and Add clip / Upload several stay on screen.
 await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 560, deviceScaleFactor: 1, mobile: false }); await sleep(800);
-const foot = await ev(`(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Upload several');const r=b.getBoundingClientRect();return {bottom:Math.round(r.bottom),h:innerHeight}})()`);
+const foot = await ev(`(()=>{const b=document.querySelector('button[aria-label="Upload several"]');const r=b.getBoundingClientRect();return {bottom:Math.round(r.bottom),h:innerHeight}})()`);
 check(foot.bottom <= foot.h, `on a short window Upload several stays on screen (${JSON.stringify(foot)})`);
 await send("Emulation.clearDeviceMetricsOverride"); await sleep(500);
 
@@ -262,10 +264,11 @@ await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()=
 const listed = await waitFor(`!!document.querySelector('ol[aria-label="Demo clips"] > li')`, 10000);
 check(listed >= 0 && pageErrors.length === 0 && !(await ev(`document.body.innerText.includes('Something went wrong')`)), `Upload on your own shows the list without a crash (${pageErrors.join(" | ")})`);
 await sleep(800);
-const look = await ev(`(()=>{const box=document.querySelector('ol[aria-label="Demo clips"]').parentElement;return {head:box.firstElementChild.textContent,notAdded:box.textContent.includes('Not added yet'),startOver:[...box.querySelectorAll('button')].some(b=>b.textContent.trim()==='Start over'),drop:document.body.textContent.includes('Drop a video here'),close:!!document.querySelector('#step-panel-5 button[aria-label="Close"]')}})()`);
-check(/0 of 1 added/.test(look.head) && look.notAdded && look.startOver && look.drop && !look.close, `empty clip: progress, "Not added yet", Start over in the list, a drop box, no X (${JSON.stringify(look)})`);
+const look = await ev(`(()=>{const box=document.querySelector('ol[aria-label="Demo clips"]').parentElement;return {head:box.firstElementChild.textContent,notAdded:box.textContent.includes('Not added yet')||!!box.querySelector('button[aria-label$=", not added yet"]'),startOver:!!box.querySelector('button[aria-label="Start over"]'),drop:document.body.textContent.includes('Drop a video here'),close:!!document.querySelector('#step-panel-5 button[aria-label="Close"]')}})()`);
+// The slim rail (a clip open) says "0/1" with the full words on hover; the full list says "0 of 1 added".
+check(/0 of 1 added|^0\/1$/.test(look.head) && look.notAdded && look.startOver && look.drop && !look.close, `empty clip: progress, "Not added yet", Start over in the list, a drop box, no X (${JSON.stringify(look)})`);
 // A video dropped on the open empty clip's box lands in that clip, not the first empty one (Codex 2026-12-07).
-await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Add clip').click()`); await sleep(1200);
+await ev(`document.querySelector('button[aria-label="Add clip"]').click()`); await sleep(1200);
 const dropped = await ev(`(async()=>{const box=[...document.querySelectorAll('#step-panel-5 p')].find(p=>p.textContent.trim()==='Drop a video here')?.closest('.border-dashed');if(!box)return 'no box';
   const blob=await (await fetch('/api/media/${U(3)}')).blob();const dt=new DataTransfer();dt.items.add(new File([blob],'blue.mp4',{type:'video/mp4'}));
   for(const type of ['dragenter','dragover','drop'])box.dispatchEvent(new DragEvent(type,{bubbles:true,cancelable:true,dataTransfer:dt}));return 'ok'})()`);

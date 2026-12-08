@@ -409,15 +409,17 @@ export function LayerPlacement({ box, cropping, onPlace, onCrop }: { /** None: F
   // A dropdown, not a row of buttons (founder 2026-11-29: the row overflowed), and Crop beside it.
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center gap-2">
-        <label className="flex min-w-0 flex-1 items-center gap-2">
+      {/* Wraps in a narrow settings column: Crop drops under, the dropdown keeps room to show its choice (founder
+          2026-12-08: it showed "F" for Full). */}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex min-w-[150px] flex-1 items-center gap-2">
           <span className="text-[13px] font-medium text-text">Place</span>
           <select
             aria-label="Place"
             value={on}
             onChange={(e) => onPlace(e.target.value as Place)}
             title={PLACES.find((p) => p.id === on)?.tip}
-            className="min-w-0 flex-1 cursor-pointer rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[13px] font-semibold text-text outline-none hover:border-line-strong focus:border-accent"
+            className="min-w-[96px] flex-1 cursor-pointer rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[13px] font-semibold text-text outline-none hover:border-line-strong focus:border-accent"
           >
             {PLACES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
           </select>

@@ -65,7 +65,8 @@ await send("Page.enable"); await send("Runtime.enable"); await send("DOM.enable"
 try {
   // Open the green clip's own editor.
   await send("Page.navigate", { url: `${B}/studio/${RID}` });
-  const tile = `[...document.querySelectorAll('li')].find(li=>li.querySelector('p')?.textContent.trim()==='green')?.querySelector('button')`;
+  // By its name (the slim list, with a clip open, shows thumbnails only; founder 2026-12-08).
+  const tile = `document.querySelector('ol[aria-label="Demo clips"] button[aria-label="green"]')`;
   // On a computer the steps are tabs (2026-12-07): open the Demo tab.
   await waitFor(`[...document.querySelectorAll('[role=tab]')].some(b=>b.textContent.includes('Demo'))`, 120000);
   await ev(`[...document.querySelectorAll('[role=tab]')].find(b=>b.textContent.includes('Demo')).click()`);
@@ -89,6 +90,8 @@ try {
   await ev(`(()=>{const b=document.querySelector('#step-panel-5 [aria-label="More settings"]');if(b&&b.getAttribute('aria-expanded')!=='true')b.click();})()`);
   await sleep(500);
   check(await ev(`(()=>{const r=[...document.querySelectorAll('#step-panel-5 input[type=range]')].filter(x=>x.getBoundingClientRect().width>0);return r.length>0&&r.every(x=>x.getBoundingClientRect().width>=100)})()`), "its settings sliders stay usable beside it (no slider shrinks to a dot)");
+  check(await ev(`(()=>{const f=document.querySelector('#step-panel-5 [data-layer-frame]')?.getBoundingClientRect();return !!f&&f.width>=290})()`), "the clip keeps the same size with the settings open (nothing jumps)");
+  check(await ev(`document.querySelector('#step-panel-5 [data-demo-layout]')?.dataset.demoLayout === "slim"`), "with a clip open the clip list is a slim rail of thumbnails");
 
   // 1. Three ways in; My files opens the real My files panel, on its Uploaded tab.
   // Any press outside the menu closes it.
@@ -281,7 +284,7 @@ try {
   await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Done')?.click()`);
   await sleep(500);
   // Founder 2026-12-01: "Upload several" is a quiet tile next to "+ Add clip"; its Phone / Computer row opens on a click.
-  const several = `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Upload several')`;
+  const several = `document.querySelector('button[aria-label="Upload several"]')`;
   check(await waitFor(`!!${several} && !document.body.textContent.includes('Upload several videos from')`, 3000), "the demo step shows a quiet Upload several tile, its choices closed");
   await ev(`${several}.scrollIntoView({block:'center'})`); await sleep(300);
   const sv = await rect(several);
