@@ -14,7 +14,7 @@ const ed = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
 
 // Founder 2026-12-07: on a computer the steps are tabs (short names, no numbers, a check when done), one step at a
 // time, any order; each step's contents stay as before. Finishing a step still opens the next unfinished one.
-ok(/max-w-\[760px\] px-8 \[zoom:1\.15\]">\s*<StepTabs active=\{tabStep\}/.test(rv) && !/border-ink py-5/.test(rv), 'steps: a tab bar above them, no cards or borders');
+ok(/max-w-\[760px\] px-8 \[zoom:var\(--step-zoom\)\]">\s*<StepTabs active=\{tabStep\}/.test(rv) && !/border-ink py-5/.test(rv), 'steps: a tab bar above them, no cards or borders');
 ok(/const STEP_TABS = \["Your app", "Hook", "Character", "Generate", "Demo", "Sound"\]/.test(rv), 'tabs: short names, no numbers');
 ok((rv.match(/open=\{tabStep === \d\} summary=\{stepSummary\[\d\]\} tab>/g) || []).length === 6, 'all 6 steps are tab pages');
 ok(/const tabStep = openSteps\[openSteps\.length - 1\] \?\? current;/.test(rv), 'open tab: the last asked for, else the first unfinished step');
@@ -56,7 +56,7 @@ ok(/replace\(selected\.id, list\[0\]\)\.then\(\(ok\) => \(ok && list\.length > 1
 ok(/clipSrc\(selected\) && replaceFor !== selected\.id \? \(/.test(ed) && /\n\s*Replace\n/.test(ed) && /setReplaceFor\(selected\.id\)/.test(ed), 'a filled slot shows only Replace; clicking it shows Phone, Computer, From My files');
 ok(/onAddSlot\?\.\(nid\); setOpenId\(nid\)/.test(ed) && /onAddSlot=\{\(nid\) => insertClips\(\[\{ id: nid, label: `Clip \$\{demoClips/.test(rv), '+ Add clip adds an empty slot and opens it (its 3 ways in), not the file picker');
 ok(/\{manyPhone && phonePanel\}/.test(ed) && !/border-2 border-dashed px-4 py-3/.test(ed) && /Upload several videos from/.test(ed) && /onPhoneFor\?\.\(undefined\)/.test(ed), '"Upload several" opens Phone (QR) or Computer, not the file picker straight away; no big dashed bar');
-ok(/slim \? "grid-cols-\[60px_minmax\(0,1fr\)\]" : "grid-cols-\[196px_minmax\(0,1fr\)\]"/.test(ed) && /aria-label="Demo clips"/.test(ed) && /<GripVertical aria-hidden/.test(ed) && /e\.key === "ArrowUp"/.test(ed) && /Pick a clip on the left to edit it\./.test(ed) && /max-h-\[calc\(\(100dvh-290px\)\/1\.15\)\] min-h-\[150px\]/.test(ed) && /keepFocus\.current = c\.id; onSwap/.test(ed) && /scrollIntoView\(\{ block: \"nearest\" \}\)/.test(ed), 'demo (founder 2026-12-07): clips in a vertical list with drag handles on the left, the open clip on the right; the list fits the zoomed screen');
+ok(/slim \? "grid-cols-\[60px_minmax\(0,1fr\)\]" : "grid-cols-\[196px_minmax\(0,1fr\)\]"/.test(ed) && /aria-label="Demo clips"/.test(ed) && /<GripVertical aria-hidden/.test(ed) && /e\.key === "ArrowUp"/.test(ed) && /Pick a clip on the left to edit it\./.test(ed) && /max-h-\[calc\(\(100dvh-290px\)\/var\(--step-zoom\)\)\] min-h-\[150px\]/.test(ed) && /keepFocus\.current = c\.id; onSwap/.test(ed) && /scrollIntoView\(\{ block: \"nearest\" \}\)/.test(ed), 'demo (founder 2026-12-07): clips in a vertical list with drag handles on the left, the open clip on the right; the list fits the zoomed screen');
 ok(ed.indexOf('const listRef = useRef<HTMLOListElement>(null);') > 0 && ed.indexOf('const listRef = useRef<HTMLOListElement>(null);') < ed.indexOf('  if (!mode) {\n    // One box of choices') && /Drop a video here/.test(ed) && /Not added yet/.test(ed) && /of \$\{tiles\.length\} added/.test(ed) && !/onClick=\{\(\) => setOpenId\(null\)\} aria-label="Close"/.test(ed), 'demo list: its hooks run before the early return (no "Rendered more hooks" crash); empty clips: progress, "Not added yet", one drop box, no X');
 ok(/const many = manyOpen && !openId \? \(/.test(ed) && /if \(open\) \{ setOpenId\(null\); setPhoneOpen\(false\); \}/.test(ed) && /onClick=\{\(\) => \{ setOpenId\(on \? openId : c\.id\); setManyOpen\(false\); \}\}/.test(ed) && /setOpenId\(nid\); setPhoneOpen\(false\); setManyOpen\(false\);/.test(ed), 'one panel at a time (founder 2026-12-01): Upload several closes the open clip; a clip or Add clip closes Upload several');
 ok(/aria-label="Play the example bigger"/.test(ed) && /<MomentVideo example=\{example\} className="aspect-\[9\/16\] w-full bg-ink object-cover" \/>/.test(ed), 'clicking Like this plays it big, like a character');
@@ -71,6 +71,8 @@ ok(/const slim = Boolean\(selected\) && wideId === selected\?\.id;/.test(ed) && 
 ok(/" \(not added yet\)"/.test(ed) && /: slim \? <span aria-hidden className="absolute inset-0 flex items-center justify-center border border-dashed/.test(ed) && /\{slim \? <span className="sr-only">Uploading<\/span>/.test(ed), 'slim rail: an empty clip shows a dashed plus and says "not added yet" on hover; extra uploads fit (Codex)');
 const rvq = fs.readFileSync('src/components/run-view.tsx', 'utf8');
 ok(/flex aspect-square w-\[184px\] max-w-full shrink-0/.test(rvq), 'the phone QR shrinks to fit the settings column (Codex)');
-const EXPECTED = 48;
+const css = fs.readFileSync('src/app/globals.css', 'utf8');
+ok(/--step-zoom: 1;/.test(css) && /@media \(min-width: 1700px\) \{\n  :root \{\n    --step-zoom: 1\.15;/.test(css), 'step column: normal size on laptops, 15% bigger only on big screens (founder 2026-12-08)');
+const EXPECTED = 49;
 assert.equal(checks, EXPECTED, `step-ui-checks: ${checks} of ${EXPECTED}`);
 console.log(`step-ui-checks: ${checks} checks pass`);

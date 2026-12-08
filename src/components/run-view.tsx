@@ -1372,7 +1372,7 @@ export function RunView() {
         <div className="shrink-0 xl:min-h-0 xl:overflow-y-auto">
           {/* Founder 2026-12-07: with one step on screen there is room, so the whole step column is 15% bigger (text,
               buttons, pictures alike). CSS zoom keeps clicks and drags on target (checked in Chrome). */}
-          <div className="mx-auto max-w-[760px] px-8 [zoom:1.15]">
+          <div className="mx-auto max-w-[760px] px-8 [zoom:var(--step-zoom)]">
             <StepTabs active={tabStep} done={stepDone} pending={stepPending} onPick={pickTab} />
             <Block n={1} title="Your product" done={stepDone[0]} pending={stepPending[0]} open={tabStep === 1} summary={stepSummary[0]} tab>
               {productStep}

@@ -29,6 +29,9 @@
   --ink: #1c2633;
   --deep: #1c2633;
   --yellow: #ffc700;
+  /* The step column's size (founder 2026-12-08): normal on laptops, many already scaled up by Windows; 15% bigger
+   * only on big screens (see the media query below). */
+  --step-zoom: 1;
   /* The signed-in app's ground (behind the white panels). */
   --frame: #e6eef7;
   /* Done (founder 2026-12-08: yellow on blue looked wrong): green, white text 5.0:1; the bright one sits on dark pictures. */
@@ -40,6 +43,12 @@
   --sound-track-tint: #dff2ee;
   --sound-track-hover: #d0ebe4;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (min-width: 1700px) {
+  :root {
+    --step-zoom: 1.15;
+  }
 }
 
 /* Square corners: every rounded-* utility except rounded-full resolves to 0. */

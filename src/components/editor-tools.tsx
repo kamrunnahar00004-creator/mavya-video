@@ -3214,7 +3214,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
   return (
     <div {...dropZone} className={`space-y-4 rounded-xl ${dropRing}`}>
       <div data-demo-layout={slim ? "slim" : "full"} className={`grid items-start gap-3 ${slim ? "grid-cols-[60px_minmax(0,1fr)]" : "grid-cols-[196px_minmax(0,1fr)]"}`}>
-      <div className="sticky top-20 flex max-h-[calc((100dvh-290px)/1.15)] min-h-[150px] flex-col overflow-hidden rounded-2xl border border-line bg-panel">
+      <div className="sticky top-20 flex max-h-[calc((100dvh-290px)/var(--step-zoom))] min-h-[150px] flex-col overflow-hidden rounded-2xl border border-line bg-panel">
       {slim ? (
         <div className="border-b border-line py-2 text-center text-[12px] font-semibold tabular-nums text-soft" title={`${added} of ${tiles.length} clips added`}>{added < tiles.length ? `${added}/${tiles.length}` : tiles.length}</div>
       ) : (
