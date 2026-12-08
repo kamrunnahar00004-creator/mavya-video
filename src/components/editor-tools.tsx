@@ -70,9 +70,11 @@ function startWithSound(v: HTMLVideoElement | null) {
   void v.play().catch(() => { v.muted = true; return v.play().catch(() => undefined); });
 }
 
-export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, noTexts = false, firstTextPlaceholder = "Text", onRegenerateFirst, onParts, onSplit, onAdjust, onPieceAdjust, onPatch, onAdd, onRemove, onApplyAll, onLayers, onAddLayer, onLayerFiles, layerPhone, onPlace }: {
+export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, noTexts = false, firstTextPlaceholder = "Text", onRegenerateFirst, onParts, onSplit, onAdjust, onPieceAdjust, onPatch, onAdd, onRemove, onApplyAll, onLayers, onAddLayer, onLayerFiles, layerPhone, onPlace, onWide }: {
   /** No texts here (a hook not made yet is not in the video, so it has no texts of its own; founder 2026-12-03). */
   noTexts?: boolean;
+  /** Settings or the phone upload opened or closed (the Demo step slims its clip list only while they are open). */
+  onWide?: (open: boolean) => void;
   /**
    * Phones (founder 2026-12-01: editing happens on a computer): when set, the timeline, settings and texts are hidden
    * below the md breakpoint and this shows under the video instead (Save to phone, finish on your computer).
@@ -361,6 +363,11 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
   const [phoneOpen, setPhoneOpen] = useState(false);
   // One QR code open at a time: opening this one closes the others, another opening closes this (src/lib/phone-owner.ts).
   useEffect(() => onOtherPhone(`layer:${seg.id}`, () => setPhoneOpen(false)), [seg.id]);
+  const wide = settingsOpen || phoneOpen;
+  const onWideRef = useRef(onWide);
+  useEffect(() => { onWideRef.current = onWide; });
+  useEffect(() => { onWideRef.current?.(wide); }, [wide]);
+  useEffect(() => () => onWideRef.current?.(false), []);
   const togglePhone = () => setPhoneOpen((o) => { if (!o) claimPhone(`layer:${seg.id}`); return !o; });
   const addButton = onLayers && live ? <AddLayerButton count={seg.storedLayers.length} clipLen={len} onAdd={addLayer} onPhone={layerPhone ? togglePhone : undefined} onFiles={onLayerFiles} /> : undefined;
   // Delete removes the selected one wherever the focus is (founder 2026-11-29), except while typing.
@@ -437,10 +444,10 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
   return (
     <div ref={rootRef} className="@container space-y-3">
       {/* The clip and its settings side by side, also in the Demo step's narrower column beside the clip list (founder
-          2026-12-07: the settings and camera buttons belong beside the clip, not under it). The Demo step slims its list
-          while a clip is open, so the clip keeps 300px and the settings the rest, the same open or closed (founder
-          2026-12-08: the editor's size must never change or jump). */}
-      <div className="grid grid-cols-1 items-start gap-4 @min-[340px]:grid-cols-[minmax(0,300px)_minmax(180px,1fr)] @min-[600px]:grid-cols-[300px_minmax(0,1fr)]">
+          2026-12-07: the settings and camera buttons belong beside the clip, not under it). The clip keeps 300px, open or
+          closed (founder 2026-12-08: the editor never shrinks). Closed: the settings icons stack beside it. Open: the
+          Demo step slims its clip list (onWide) and the settings take the room beside the clip. */}
+      <div className={`grid grid-cols-1 items-start gap-4 ${wide || !onWide ? "@min-[340px]:grid-cols-[minmax(0,300px)_minmax(180px,1fr)]" : "@min-[340px]:grid-cols-[minmax(0,300px)_auto]"} @min-[600px]:grid-cols-[300px_minmax(0,1fr)]`}>
         <div className="w-full max-w-[300px] space-y-2">
           <div data-layer-frame className="relative aspect-[9/16] w-full overflow-hidden rounded-2xl border border-line bg-raised [container-type:size]">
             {cover ??
@@ -653,6 +660,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
           {/* The settings button: the clip's own, or the selected photo's or video's (same settings, no Speed). */}
           {layer ? (
             <AdvancedSettings
+              stack={Boolean(onWide)}
               key={`layer:${layer.id}`}
               open={settingsOpen}
               onOpen={setSettingsOpen}
@@ -679,6 +687,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
             />
           ) : (
             <AdvancedSettings
+              stack={Boolean(onWide)}
               key={seg.parts[target]?.id}
               open={settingsOpen}
               onOpen={setSettingsOpen}
@@ -2959,7 +2968,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
   segs: Seg[];
   /** The shot list is still being written; the copy lands as soon as it is. */
   copying?: boolean;
-  renderEditor: (seg: Seg) => React.ReactNode;
+  renderEditor: (seg: Seg, onWide?: (open: boolean) => void) => React.ReactNode;
   /** One video = one demo; several = clips in file-name order, filling shots still to film (from shot `from`) first. */
   onFiles: (files: File[], from?: string, landed?: (i: number) => void, signal?: AbortSignal) => Promise<void>;
   onClips: () => void;
@@ -3127,6 +3136,9 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
   // Before the early return below: hooks run on every render. The open row stays in sight (a new clip lands at the end of a long list), and a row moved with the arrow keys keeps
   // the focus, so the next press moves it again (Codex 2026-12-07).
   const listRef = useRef<HTMLOListElement>(null);
+  // The open clip's settings or phone upload are open (ClipEditor onWide): the list slims to thumbnails meanwhile.
+  // Keyed by the clip, so switching clips never shows the old clip's slim list for a moment (Codex 2026-12-08).
+  const [wideId, setWideId] = useState<string | null>(null);
   useEffect(() => {
     listRef.current?.querySelector<HTMLElement>(`[data-clip="${openId}"]`)?.scrollIntoView({ block: "nearest" });
   }, [openId, clips.length]);
@@ -3195,9 +3207,9 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
   // shows they can be dragged). Drop one row on another to put it in that place; a click opens it on the right.
   const added = tiles.filter((g) => Boolean(clipSrc(g[0]))).length;
   const rowCls = "flex w-full items-center gap-2 rounded-lg px-1.5 py-1 text-left";
-  // While a clip is open the list is a slim rail of numbered thumbnails (still drag and arrow keys), so the editor keeps
-  // its full size beside it: a 300px clip with roomy settings (founder 2026-12-08, "a key feature").
-  const slim = Boolean(selected);
+  // While the open clip's settings (or phone upload) are open the list is a slim rail of numbered thumbnails (still drag
+  // and arrow keys), so the clip keeps 300px with roomy settings beside it; closed, the full list (founder 2026-12-08).
+  const slim = Boolean(selected) && wideId === selected?.id;
 
   return (
     <div {...dropZone} className={`space-y-4 rounded-xl ${dropRing}`}>
@@ -3428,7 +3440,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
           ) : selected.hint ? (
             <p className="px-4 pt-3 text-[13.5px] text-muted">{selected.hint}</p>
           ) : null}
-          {clipSrc(selected) && selSeg ? <div className="p-3">{renderEditor(selSeg)}</div> : <div className="pb-3" />}
+          {clipSrc(selected) && selSeg ? <div className="p-3">{renderEditor(selSeg, (o) => { const id = selected.id; setWideId((w) => (o ? id : w === id ? null : w)); })}</div> : <div className="pb-3" />}
         </div>
       )}
       </div>
@@ -3438,7 +3450,7 @@ export function DemoStep({ run, segs, copying = false, renderEditor, onFiles, on
 }
 
 /** Step 3 Advanced settings: brightness, contrast, saturation, warmth and zoom of the hook clip. */
-function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, onKey, playback, defaultOpen = false, hide = [], beside, top, onDelete, open: openProp, onOpen }: {
+function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, onKey, playback, defaultOpen = false, hide = [], beside, top, onDelete, open: openProp, onOpen, stack = false }: {
   /** First in the panel (where a photo or video on top sits). */
   top?: React.ReactNode;
   /** A trash button beside Flip (a photo or video on top). */
@@ -3448,6 +3460,8 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
   hide?: AdjustRow["key"][];
   /** Shown right of the settings button ("Add photos/videos"). */
   beside?: React.ReactNode;
+  /** Closed in the Demo step's narrow editor: stack the icons beside the clip (the clip keeps 300px). */
+  stack?: boolean;
   value?: Partial<Adjust>;
   disabled: boolean;
   onChange: (a: Partial<Adjust>) => void;
@@ -3469,7 +3483,8 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
   const v = fullAdjust(value);
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-start gap-2">
+      {/* Closed in a narrow editor (the Demo step with its full clip list): the icons stack beside the clip. */}
+      <div className={`flex flex-wrap items-start gap-2 ${open || !stack ? "" : "@min-[340px]:@max-[600px]:flex-col"}`}>
       {/* Icon only; the name shows on hover. Accent when open or when something is changed. */}
       <button
         type="button"

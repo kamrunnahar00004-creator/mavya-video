@@ -921,9 +921,10 @@ export function RunView() {
     else if (layerPhoneOwner.current === clipId) layerPhoneOwner.current = null;
   };
 
-  const clipEditor = (seg: Seg) => (
+  const clipEditor = (seg: Seg, onWide?: (open: boolean) => void) => (
     <ClipEditor
       key={seg.id}
+      onWide={onWide}
       seg={seg}
       texts={texts}
       onParts={(parts) => setParts(seg.id, parts)}

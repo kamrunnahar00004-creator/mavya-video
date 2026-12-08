@@ -87,11 +87,12 @@ try {
   await sleep(500);
   check(await ev(`(()=>{const f=document.querySelector('#step-panel-5 [data-layer-frame]')?.getBoundingClientRect();return !!f&&f.width>=290})()`), "the Demo step's clip keeps its full size beside the list (settings closed)");
   check(await ev(`(()=>{const f=document.querySelector('#step-panel-5 [data-layer-frame]')?.getBoundingClientRect();const b=document.querySelector('#step-panel-5 [aria-label="More settings"]')?.getBoundingClientRect();return !!f&&!!b&&b.left>=f.right})()`), "the closed settings icons still sit beside it");
+  check(await ev(`document.querySelector('#step-panel-5 [data-demo-layout]')?.dataset.demoLayout === "full"`), "settings closed: the full clip list with names (founder 2026-12-08)");
   await ev(`(()=>{const b=document.querySelector('#step-panel-5 [aria-label="More settings"]');if(b&&b.getAttribute('aria-expanded')!=='true')b.click();})()`);
   await sleep(500);
   check(await ev(`(()=>{const r=[...document.querySelectorAll('#step-panel-5 input[type=range]')].filter(x=>x.getBoundingClientRect().width>0);return r.length>0&&r.every(x=>x.getBoundingClientRect().width>=100)})()`), "its settings sliders stay usable beside it (no slider shrinks to a dot)");
   check(await ev(`(()=>{const f=document.querySelector('#step-panel-5 [data-layer-frame]')?.getBoundingClientRect();return !!f&&f.width>=290})()`), "the clip keeps the same size with the settings open (nothing jumps)");
-  check(await ev(`document.querySelector('#step-panel-5 [data-demo-layout]')?.dataset.demoLayout === "slim"`), "with a clip open the clip list is a slim rail of thumbnails");
+  check(await ev(`document.querySelector('#step-panel-5 [data-demo-layout]')?.dataset.demoLayout === "slim"`), "settings open: the clip list slims to thumbnails");
 
   // 1. Three ways in; My files opens the real My files panel, on its Uploaded tab.
   // Any press outside the menu closes it.
