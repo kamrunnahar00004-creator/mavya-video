@@ -178,7 +178,7 @@ export function RunPreview({ run, source, texts, hookCover }: { run: Run; source
             if (!playing) claimPlayback("phone");
             setPlaying((p) => !p);
           }}
-          className="btn-primary h-8 w-8 shrink-0 p-0"
+          className="btn-primary h-9 w-9 shrink-0 p-0"
           aria-label={playing ? "Pause" : "Play"}
         >
           {playing ? <Pause className="h-3.5 w-3.5" fill="currentColor" /> : <Play className="ml-0.5 h-3.5 w-3.5" fill="currentColor" />}
@@ -187,7 +187,7 @@ export function RunPreview({ run, source, texts, hookCover }: { run: Run; source
           if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
           e.preventDefault(); e.stopPropagation(); setPlaying(false);
           setT(e.key === "Home" ? 0 : e.key === "End" ? total - 0.01 : Math.max(0, Math.min(total - 0.01, time + (e.key === "ArrowRight" ? 0.1 : -0.1))));
-        }} onPointerDown={scrub} className="relative h-6 min-w-0 flex-1 cursor-pointer touch-none focus-visible:outline-2 focus-visible:outline-accent">
+        }} onPointerDown={scrub} className="relative h-8 min-w-0 flex-1 cursor-pointer touch-none focus-visible:outline-2 focus-visible:outline-accent">
           <div className="absolute inset-x-0 top-1/2 flex h-1.5 -translate-y-1/2 gap-[2px] overflow-hidden rounded-none">
             {segs.map((x) => (
               <span key={x.id} className="absolute h-full bg-line" style={{ left: `${pct(x.offset)}%`, width: `${pct(x.len)}%` }} />

@@ -3502,7 +3502,7 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
         <div className={`space-y-3 rounded-2xl border border-line bg-panel px-4 pb-4 pt-3 ${disabled ? "pointer-events-none opacity-50" : ""}`}>
           {top}
           <div className="flex items-center justify-between">
-            <span className="text-[13px] font-medium text-text">Flip</span>
+            <span className="text-[14px] font-medium text-text">Flip</span>
             <span className="flex items-center gap-2">
             <button
               type="button"
@@ -3510,7 +3510,7 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
               aria-checked={v.flip}
               aria-label="Flip"
               onClick={() => onChange({ ...v, flip: !v.flip })}
-              className={`relative h-5 w-9 rounded-full transition-colors ${v.flip ? "bg-accent" : "bg-line-strong"}`}
+              className={`relative h-5 w-9 rounded-full transition-colors after:absolute after:-inset-x-1 after:-inset-y-2 after:content-[''] ${v.flip ? "bg-accent" : "bg-line-strong"}`}
             >
               <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-[left] ${v.flip ? "left-[18px]" : "left-0.5"}`} />
             </button>
@@ -3553,7 +3553,7 @@ function AdjustmentControl({ r, v, motion, keyOn, onMotion, onChange, onKey }: {
               <div key={r.key}>
                 {/* pr-7 = the diamond column, so Center / Reset line up with the number box */}
                 <div className="mb-1 flex items-baseline justify-between pr-7">
-                  <span className="text-[13px] font-medium text-text">{r.label}</span>
+                  <span className="text-[14px] font-medium text-text">{r.label}</span>
                   <span className="flex items-center gap-2.5">
                     {r.key === "zoom" && (motion.panX !== 0 || motion.panY !== 0) && (
                       <button type="button" onClick={() => onMotion({ panX: 0, panY: 0 })} className="text-[11.5px] font-semibold text-soft hover:text-accent">
@@ -3579,8 +3579,10 @@ function AdjustmentControl({ r, v, motion, keyOn, onMotion, onChange, onKey }: {
                     value={n}
                     onChange={(e) => set(r.key, Number(e.target.value))}
                     onDoubleClick={() => set(r.key, def)}
-                    className="h-1.5 min-w-[88px] flex-1 cursor-pointer accent-[var(--accent)]"
+                    className="h-8 min-w-[96px] flex-1 cursor-pointer accent-[var(--accent)]"
                   />
+                  {/* The number box and the zoom point button (or its spacer) stay together: they never wrap apart (Codex 2026-12-08). */}
+                  <span className="flex shrink-0 items-center gap-2">
                   <span className="relative">
                     <input
                       type="number"
@@ -3590,7 +3592,7 @@ function AdjustmentControl({ r, v, motion, keyOn, onMotion, onChange, onKey }: {
                       step={r.step}
                       value={r.key === "zoom" ? Math.round(n) : n}
                       onChange={(e) => set(r.key, Number(e.target.value))}
-                      className={`w-14 rounded-lg border border-line bg-raised py-1 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none text-[13px] tabular-nums outline-none focus:border-accent ${r.key === "speed" ? "pl-1 pr-3.5" : "px-2"}`}
+                      className={`h-9 w-14 rounded-lg border border-line bg-raised py-1 text-center [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none text-[14px] tabular-nums outline-none focus:border-accent ${r.key === "speed" ? "pl-1 pr-3.5" : "px-2"}`}
                     />
                     {r.key === "speed" && <span className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-[12.5px] text-soft">x</span>}
                   </span>
@@ -3607,6 +3609,7 @@ function AdjustmentControl({ r, v, motion, keyOn, onMotion, onChange, onKey }: {
                   ) : (
                     <span className="-mx-1 w-6" aria-hidden />
                   )}
+                  </span>
                 </div>
               </div>
             );

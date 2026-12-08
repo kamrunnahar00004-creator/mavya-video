@@ -1368,7 +1368,7 @@ export function RunView() {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:grid xl:grid-cols-[minmax(0,1fr)_400px] xl:overflow-hidden">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto xl:grid xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_400px] xl:overflow-hidden">
         <div className="shrink-0 xl:min-h-0 xl:overflow-y-auto">
           {/* Founder 2026-12-07: with one step on screen there is room, so the whole step column is 15% bigger (text,
               buttons, pictures alike). CSS zoom keeps clicks and drags on target (checked in Chrome). */}
@@ -2496,7 +2496,7 @@ function StepTabs({ active, done, pending, onPick }: { active: number; done: boo
         {STEP_TABS.map((name, i) => {
           const on = active === i + 1;
           return (
-            <button key={name} id={`step-tab-${i + 1}`} type="button" role="tab" aria-selected={on} aria-controls={`step-panel-${i + 1}`} tabIndex={on ? 0 : -1} aria-busy={pending[i] || undefined} onClick={(e) => pick(i + 1, e.currentTarget)} className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-[13.5px] font-semibold transition-colors ${on ? "bg-accent text-white shadow-[0_1px_2px_rgba(28,38,51,0.12),0_4px_10px_-4px_rgba(28,116,180,0.55)]" : "text-muted hover:bg-raised hover:text-text"}`}>
+            <button key={name} id={`step-tab-${i + 1}`} type="button" role="tab" aria-selected={on} aria-controls={`step-panel-${i + 1}`} tabIndex={on ? 0 : -1} aria-busy={pending[i] || undefined} onClick={(e) => pick(i + 1, e.currentTarget)} className={`flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 py-2 text-[14px] font-semibold transition-colors ${on ? "bg-accent text-white shadow-[0_1px_2px_rgba(28,38,51,0.12),0_4px_10px_-4px_rgba(28,116,180,0.55)]" : "text-muted hover:bg-raised hover:text-text"}`}>
               {name}
               {done[i] && (
                 <span className={`relative flex h-4 w-4 items-center justify-center rounded-full ${on ? "bg-white text-accent" : "bg-done text-white"}`}>

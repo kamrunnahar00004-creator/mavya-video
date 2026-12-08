@@ -413,19 +413,19 @@ export function LayerPlacement({ box, cropping, onPlace, onCrop }: { /** None: F
           2026-12-08: it showed "F" for Full). */}
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex min-w-[150px] flex-1 items-center gap-2">
-          <span className="text-[13px] font-medium text-text">Place</span>
+          <span className="text-[14px] font-medium text-text">Place</span>
           <select
             aria-label="Place"
             value={on}
             onChange={(e) => onPlace(e.target.value as Place)}
             title={PLACES.find((p) => p.id === on)?.tip}
-            className="min-w-[96px] flex-1 cursor-pointer rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[13px] font-semibold text-text outline-none hover:border-line-strong focus:border-accent"
+            className="h-9 min-w-[96px] flex-1 cursor-pointer rounded-lg border border-line bg-panel px-2.5 py-1.5 text-[14px] font-semibold text-text outline-none hover:border-line-strong focus:border-accent"
           >
             {PLACES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
           </select>
         </label>
         <button type="button" onClick={onCrop} aria-pressed={cropping} title="Cut its edges: drag the white bars on its sides"
-          className={`flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[13px] font-semibold ${cropping ? "border-accent bg-accent-tint text-accent" : "border-line bg-panel text-text hover:border-line-strong"}`}>
+          className={`flex h-9 shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[14px] font-semibold ${cropping ? "border-accent bg-accent-tint text-accent" : "border-line bg-panel text-text hover:border-line-strong"}`}>
           <Crop className="h-3.5 w-3.5" />
           Crop
         </button>

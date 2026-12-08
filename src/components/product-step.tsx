@@ -186,7 +186,7 @@ export function ProductStep({ product, reading, host, error, failedUrl, onAnalyz
       }}
       className="rounded-2xl border border-line bg-panel p-4"
     >
-      <label htmlFor="product-url" className="text-[13.5px] font-semibold">
+      <label htmlFor="product-url" className="text-[14px] font-semibold">
         Your app or website
       </label>
       <div className="mt-2 flex flex-wrap gap-2.5">
