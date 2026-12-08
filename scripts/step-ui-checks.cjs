@@ -72,7 +72,7 @@ ok(/" \(not added yet\)"/.test(ed) && /: slim \? <span aria-hidden className="ab
 const rvq = fs.readFileSync('src/components/run-view.tsx', 'utf8');
 ok(/flex aspect-square w-\[184px\] max-w-full shrink-0/.test(rvq), 'the phone QR shrinks to fit the settings column (Codex)');
 const css = fs.readFileSync('src/app/globals.css', 'utf8');
-ok(/--step-zoom: 1;/.test(css) && /@media \(min-width: 1700px\) \{\n  :root \{\n    --step-zoom: 1\.15;/.test(css), 'step column: normal size on laptops, 15% bigger only on big screens (founder 2026-12-08)');
+ok(/--step-zoom: 1;/.test(css) && /@media \(min-width: 1900px\) \{\n  :root \{\n    --step-zoom: 1\.15;/.test(css), 'step column: normal size on laptops, 15% bigger only on big screens (founder 2026-12-08)');
 const EXPECTED = 49;
 assert.equal(checks, EXPECTED, `step-ui-checks: ${checks} of ${EXPECTED}`);
 console.log(`step-ui-checks: ${checks} checks pass`);
