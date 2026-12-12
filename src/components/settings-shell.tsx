@@ -143,7 +143,12 @@ export function useAccount({ billing: withBilling = false } = {}) {
 export async function billingAction(action: string, extra: Record<string, unknown> = {}): Promise<string | null> {
   try {
     const r = await fetch("/api/billing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action, ...extra }), signal: AbortSignal.timeout(90_000) });
-    const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
+    const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string; start?: boolean };
+    // The free trial is open: it starts on /start (pick a hook first; founder 2026-12-12).
+    if (j.start) {
+      window.location.assign("/start");
+      return null;
+    }
     if (!r.ok) return j.error ?? "Something went wrong. Try again.";
     if (j.url) window.location.assign(j.url);
     return null;

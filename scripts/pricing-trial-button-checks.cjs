@@ -2,6 +2,7 @@
  * Pricing "Start free trial" button (founder 2026-12-07). An ad signup tapped the trial heading, the end-of-page
  * "Sign up" link and "Open app" for 50 minutes; each one led back to /pricing, and the plan buttons sat below the phone
  * screen. Now one button under the heading (and again at the end) starts the Starter trial checkout directly.
+ * Founder 2026-12-12: Pricing only shows the prices; every trial button goes to /start.
  * Never creates real Checkout sessions: fetch and navigation are stubs.
  */
 const assert = require("node:assert/strict"), { load } = require("./check-module.cjs");
@@ -25,64 +26,64 @@ function harness(globals) {
   const h = harness({ window: { location: { assign: (u) => nav.push(u) } }, fetch: async (url, opts) => { calls.push([url, opts]); if (answer === "throw") throw Error("network"); return answer.ok ? Response.json({ url: "https://checkout.fixture.invalid" }) : Response.json({ error: "Card step unavailable" }, { status: 500 }); } });
   const B = h.api.TrialButton;
 
-  // Signed in, trial still open: one tap opens Starter checkout in the chosen cycle.
+  // Founder 2026-12-12: Pricing only shows the prices. Signed in with the trial still open: the button goes to /start
+  // (pick a hook and a face, then the trial), so the hook is made as soon as the trial starts. No checkout from here.
   for (const cycle of ["monthly", "annual"]) {
     h.reset();
-    await new Promise((r) => setTimeout(r, 5100)); // the one-checkout guard frees itself after a successful open
     const tree = h.render(B, { viewer: { kind: "none", trial: true }, cycle });
-    const btn = nodes(tree).find((x) => x.type === "button");
-    ok(btn && !btn.props.disabled, `${cycle}: button is live`);
+    ok(nodes(tree).some((x) => x.props.href === "/start") && !nodes(tree).some((x) => x.type === "button"), `${cycle}: trial button goes to /start`);
     ok(text(tree).includes("Start free trial"), `${cycle}: says Start free trial`);
-    ok(text(tree).includes(cycle === "annual" ? "3 days free, then $290/yr" : "3 days free, then $29/mo"), `${cycle}: shows the trial terms`);
-    await btn.props.onClick();
+    ok(text(tree).includes("3 days free, then $29/mo"), `${cycle}: shows the trial it starts (Starter monthly, on /start)`);
+  }
+  // The plan cards: trial still open, every card goes to /start; trial used, they pick a plan and pay here (no trial).
+  {
+    const P = h.api.PlanButton, plans = load("src/lib/plans.ts").PLANS;
+    for (const plan of plans) {
+      h.reset();
+      const tree = h.render(P, { plan, cycle: "monthly", viewer: { kind: "none", trial: true } });
+      ok(nodes(tree).some((x) => x.props.href === "/start") && !nodes(tree).some((x) => x.type === "button"), `${plan.id} card, trial open: goes to /start`);
+      h.reset();
+      ok(nodes(h.render(P, { plan, cycle: "monthly", viewer: { kind: "out" } })).some((x) => x.props.href === "/?auth=signup&next=%2Fstart"), `${plan.id} card, signed out: sign up, then /start`);
+    }
+    h.reset();
+    const before = calls.length;
+    const paid = nodes(h.render(P, { plan: plans[1], cycle: "monthly", viewer: { kind: "none", trial: false } })).find((x) => x.type === "button");
+    ok(paid && text(paid).includes(`Choose ${plans[1].name}`), "trial used: Choose plan button");
+    await paid.props.onClick();
     await new Promise((r) => setImmediate(r));
     const body = JSON.parse(calls.at(-1)[1].body);
-    ok(calls.at(-1)[0] === "/api/billing" && body.action === "checkout" && body.plan === "starter" && body.cycle === cycle, `${cycle}: posts Starter checkout`);
-    ok(nav.at(-1) === "https://checkout.fixture.invalid", `${cycle}: goes to Checkout`);
+    ok(calls.length === before + 1 && body.plan === plans[1].id && body.trial === false, "trial used: that plan's checkout, no trial");
+    ok(nav.at(-1) === "https://checkout.fixture.invalid", "trial used: goes to Checkout");
   }
-
-  // Checkout failure shows an error and leaves the button usable.
-  await new Promise((r) => setTimeout(r, 5100));
-  for (const a of [{ ok: false }, "throw"]) {
-    answer = a; h.reset();
-    const before = nav.length;
-    await nodes(h.render(B, { viewer: { kind: "none", trial: true }, cycle: "monthly" })).find((x) => x.type === "button").props.onClick();
-    await new Promise((r) => setImmediate(r));
-    const tree = h.render(B, { viewer: { kind: "none", trial: true }, cycle: "monthly" });
-    ok(nav.length === before, "failed checkout does not navigate");
-    ok(nodes(tree).some((x) => x.props.role === "alert"), "failed checkout shows an error");
-    ok(!nodes(tree).find((x) => x.type === "button").props.disabled, "button usable again after a failure");
-  }
-
-  // A second tap anywhere on the page while Checkout is opening sends no second request (fresh module: the success
-  // path above leaves the page navigating, so the guard stays set, as it should).
+  // A second card tapped while another is opening Checkout stays usable (Codex 2026-12-12).
   {
-    const c2 = [], n2 = [];
     let release;
-    const g = harness({ window: { location: { assign: (u) => n2.push(u) } }, fetch: async (url, opts) => { c2.push([url, opts]); await new Promise((r) => { release = r; }); return Response.json({ url: "https://checkout.fixture.invalid" }); } });
-    const first = nodes(g.render(g.api.TrialButton, { viewer: { kind: "none", trial: true }, cycle: "monthly" })).find((x) => x.type === "button").props.onClick();
+    const g = harness({ window: { location: { assign() {} } }, fetch: async () => { await new Promise((r) => { release = r; }); return Response.json({ error: "no" }, { status: 500 }); } });
+    const plans = load("src/lib/plans.ts").PLANS, v = { kind: "none", trial: false };
+    const first = nodes(g.render(g.api.PlanButton, { plan: plans[0], cycle: "monthly", viewer: v })).find((x) => x.type === "button").props.onClick();
     g.reset();
-    const second = nodes(g.render(g.api.TrialButton, { viewer: { kind: "none", trial: true }, cycle: "monthly" })).find((x) => x.type === "button").props.onClick();
+    nodes(g.render(g.api.PlanButton, { plan: plans[1], cycle: "monthly", viewer: v })).find((x) => x.type === "button").props.onClick();
     await new Promise((r) => setImmediate(r));
-    ok(c2.length === 1, "double tap: one checkout request");
-    release(); await first; await second; await new Promise((r) => setTimeout(r, 20));
-    ok(n2.length === 1, "double tap: one navigation");
+    const second = nodes(g.render(g.api.PlanButton, { plan: plans[1], cycle: "monthly", viewer: v })).find((x) => x.type === "button");
+    ok(!second.props.disabled && text(second).includes(`Choose ${plans[1].name}`), "second card not stuck on Opening checkout");
+    release(); await first;
   }
 
-  // Signed out: sign up first, then back to /pricing.
+  // Signed out: sign up first, then /start.
   h.reset();
   const out = h.render(B, { viewer: { kind: "out" }, cycle: "monthly" });
-  ok(nodes(out).some((x) => x.props.href === "/?auth=signup&next=%2Fpricing"), "signed out: sign up, then back to pricing");
+  ok(nodes(out).some((x) => x.props.href === "/?auth=signup&next=%2Fstart"), "signed out: sign up, then /start");
   // Loading: same spot, disabled, so nothing jumps.
   const loading = nodes(h.render(B, { viewer: { kind: "loading" }, cycle: "monthly" })).find((x) => x.type === "button");
   ok(loading && loading.props.disabled, "loading: disabled placeholder");
   // Paying, past-due, trial used, or error: no trial button.
   for (const v of [{ kind: "plan", plan: "pro" }, { kind: "billing" }, { kind: "none", trial: false }, { kind: "error" }]) ok(h.render(B, { viewer: v, cycle: "monthly" }) === null, `no trial button for ${JSON.stringify(v)}`);
 
-  // The page uses it under the heading and at the end, and the end no longer sends people to /studio as "Sign up".
+  // Founder 2026-12-12: no trial button under the heading (it looked odd); the Starter card and the end of the page keep
+  // it, and the end no longer sends people to /studio as "Sign up".
   const src = fs.readFileSync("src/components/pricing-page.tsx", "utf8");
-  ok(/<PricingHeading viewer=\{viewer\} \/>\s*<TrialButton /.test(src), "button sits right under the heading");
-  ok((src.match(/<TrialButton /g) || []).length === 2, "button also at the end of the page");
+  ok(!/<PricingHeading viewer=\{viewer\} \/>\s*(\{\/\*[\s\S]*?\*\/\}\s*)?<TrialButton /.test(src), "no trial button right under the heading");
+  ok((src.match(/<TrialButton /g) || []).length === 1, "trial button only at the end of the page");
   ok(!/href="\/studio"[^>]*>\s*Sign up/.test(src), "end of page: no Sign up link to /studio");
   ok(/viewer\.kind === "plan" \? \(\s*<Link href="\/studio"[^>]*>\s*Open app/.test(src), "end of page: paying accounts get Open app");
   ok(!/[–—]/.test(src.slice(src.indexOf("export function TrialButton"), src.indexOf("export function PlanButton"))), "no em or en dashes");

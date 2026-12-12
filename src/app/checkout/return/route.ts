@@ -1,12 +1,13 @@
 import { NextResponse, after, type NextRequest } from "next/server";
 import type Stripe from "stripe";
-import { billingRpc, withBillingLock } from "@/lib/server/billing-state";
+import { BillingBusy, billingRpc, withBillingLock } from "@/lib/server/billing-state";
 import { stripe, subscriptionRow } from "@/lib/server/stripe";
 import { createSupabaseAdminClient, getSessionUser } from "@/lib/supabase/server";
 import { advanceDeletion } from "@/lib/server/account-deletion";
 import { CONVERSION_COOKIE, conversionCookie, conversionEventId } from "@/lib/meta-pixel";
 import { SOURCE_COOKIE, readSource } from "@/lib/first-touch";
 import { PIXEL_OK_COOKIE, clientIp, fbcFrom, sendCapi } from "@/lib/server/meta-capi";
+import { continueOnboarding, decodePicks, startOnboardingHook } from "@/lib/server/onboarding";
 
 /**
  * Stripe Checkout's success page (founder 2026-10-26: someone who pays goes straight into the app and can start at
@@ -15,7 +16,8 @@ import { PIXEL_OK_COOKIE, clientIp, fbcFrom, sendCapi } from "@/lib/server/meta-
  * (`mavya_billing_event`, keyed by the session so a replay is a no-op; newer webhook state cannot be overwritten by
  * this session's earlier creation timestamp). Anything unexpected falls back to Billing, which waits for the webhook.
  */
-export const maxDuration = 120;
+// The /start hook starts after the reply (one Kling start fits well inside 300 s, as on the generate route).
+export const maxDuration = 300;
 const FALLBACK = "/settings/billing?paid=1";
 /** Stripe amounts are in the smallest unit; these currencies have no decimals (https://docs.stripe.com/currencies). */
 const ZERO_DECIMAL = new Set(["bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "ugx", "vnd", "vuv", "xaf", "xof", "xpf"]);
@@ -25,8 +27,9 @@ export async function GET(request: NextRequest) {
   const to = (path: string) => NextResponse.redirect(`${origin}${path}`);
   const sessionId = searchParams.get("session_id") ?? "";
   const user = await getSessionUser();
-  if (!user) return to(`/?auth=login&next=${encodeURIComponent(FALLBACK)}`);
-  if (!/^cs_(live|test)_[A-Za-z0-9]+$/.test(sessionId)) return to(FALLBACK);
+  if (!/^cs_(live|test)_[A-Za-z0-9]+$/.test(sessionId)) return to(user ? FALLBACK : `/?auth=login&next=${encodeURIComponent(FALLBACK)}`);
+  // Signed out on the way back: sign in, then this same page again (its ownership checks run then; Codex 2026-12-12).
+  if (!user) return to(`/?auth=login&next=${encodeURIComponent(`/checkout/return?session_id=${sessionId}`)}`);
   try {
     const session = await stripe().checkout.sessions.retrieve(sessionId);
     const subId = typeof session.subscription === "string" ? session.subscription : session.subscription?.id;
@@ -51,7 +54,18 @@ export async function GET(request: NextRequest) {
       return to(FALLBACK);
     }
     let confirmed: Stripe.Subscription | null = null;
-    const result = await withBillingLock(user.id, async (token) => {
+    // The webhook for this same checkout usually arrives at the same moment and holds the account's billing lease for a
+    // second: wait for it (up to 1.5 s) instead of dropping the buyer on Billing (Codex 2026-12-12).
+    const locked = async <T,>(work: (token: string) => Promise<T>): Promise<T> => {
+      for (let i = 0; ; i++) {
+        try { return await withBillingLock(user.id, work); }
+        catch (error) {
+          if (!(error instanceof BillingBusy) || i >= 3) throw error;
+          await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+    };
+    const result = await locked(async (token) => {
       const current: Stripe.Subscription = await stripe().subscriptions.retrieve(subId);
       confirmed = current;
       if (current.metadata?.user_id && current.metadata.user_id !== user.id) throw new Error("Subscription metadata mismatch");
@@ -64,8 +78,15 @@ export async function GET(request: NextRequest) {
       console.error("checkout return: duplicate subscription, support review required", { user: user.id, session: session.id });
       return to(FALLBACK);
     }
+    // Picked on /start before the trial (founder 2026-12-12): the video and its hook start now from the picks this
+    // checkout carried, and they land in it, where the editor shows the hook being made. Never blocks the way in: any
+    // failure opens the app as before (the webhook has reserved the hook too).
+    const sub0 = confirmed as Stripe.Subscription | null;
+    const picks = decodePicks(session.metadata?.onboarding);
+    const started = picks && sub0 && ["trialing", "active"].includes(sub0.status) ? await startOnboardingHook(user.id, picks).catch((error) => { console.error("onboarding start", error); return null; }) : null;
+    if (started) after(() => continueOnboarding(user.id, started));
     // A full page load into the app; the proxy gate now sees the plan.
-    const response = to("/studio");
+    const response = to(started ? `/studio/${started.runId}` : "/studio");
     // Meta Pixel (src/components/meta-pixel.tsx): StartTrial for a card trial, Subscribe for a direct purchase, once.
     const sub = confirmed as Stripe.Subscription | null;
     // Only on the first return from a fresh checkout (an old link opened again later sends nothing), and the event follows

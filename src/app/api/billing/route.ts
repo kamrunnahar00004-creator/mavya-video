@@ -5,6 +5,7 @@ import { planOfPrice, stripe, stripeEnabled } from "@/lib/server/stripe";
 import { changeSubscription, clearPendingChange, startTrialNow, startedAndPaid } from "@/lib/server/billing-change";
 import { getSessionUser } from "@/lib/supabase/server";
 import { applyBillingAction, BillingBusy, billingRow, pendingCheckout, trialEligible, withBillingLock, type BillingRow } from "@/lib/server/billing-state";
+import { encodePicks, readPicks } from "@/lib/server/onboarding";
 
 export const maxDuration = 120;
 
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
   if (!stripeEnabled()) return Response.json({ error: "Checkout is not connected yet." }, { status: 503 });
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Sign in first." }, { status: 401 });
-  const body = (await request.json().catch(() => null)) as { action?: unknown; plan?: unknown; cycle?: unknown; expect?: unknown; from?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { action?: unknown; plan?: unknown; cycle?: unknown; expect?: unknown; from?: unknown; trial?: unknown; picks?: unknown } | null;
   const origin = new URL(request.url).origin;
   const plan = PLANS.find((p) => p.id === body?.plan)?.id;
   const cycle: BillingCycle = body?.cycle === "annual" ? "annual" : "monthly";
@@ -93,7 +94,23 @@ export async function POST(request: Request) {
         case "checkout": {
           if (!plan) return Response.json({ error: "Pick a plan." }, { status: 400 });
           if (live(row)) return Response.json({ error: "You already have a plan. Change it instead." }, { status: 409 });
-          return Response.json({ url: await pendingCheckout(user, token, row, plan, cycle, origin, await trialEligible(user.id)) });
+          const trial = await trialEligible(user.id);
+          // A free trial only starts from /start, with its picks, so the hook is made when the trial begins (founder
+          // 2026-12-12: Pricing only shows prices; Codex: an old request without "from" could still open one).
+          // Checked before the stale-offer answer, so every page sends them to /start instead of repeating an error.
+          if (trial && body.from !== "start") return Response.json({ error: "Your free trial is open. Pick your hook first.", trial, stale: true, start: true }, { status: 409 });
+          // The offer on screen (trial or not) must be the one Stripe opens; a stale page looks again (Codex 2026-12-12).
+          if (typeof body.trial === "boolean" && body.trial !== trial) return Response.json({ error: trial ? "Good news: your free trial is open. Have a look again." : "Your free trial was used. Have a look again.", trial, stale: true }, { status: 409 });
+          // From /start: its saved picks travel with the checkout (src/lib/server/onboarding.ts).
+          let from: { onboarding: string } | null = null;
+          if (body.from === "start") {
+            const picks = await readPicks(user.id);
+            if (!picks) return Response.json({ error: "Pick a hook first." }, { status: 400 });
+            // The picks this page saved, not ones another tab saved since (Codex 2026-12-12).
+            if (picks.at !== body.picks) return Response.json({ error: "Your picks changed in another tab. Have a look again.", picksChanged: true }, { status: 409 });
+            from = { onboarding: encodePicks(picks) };
+          }
+          return Response.json({ url: await pendingCheckout(user, token, row, plan, cycle, origin, trial, from) });
         }
         case "change": {
           if (!plan || !live(row)) return Response.json({ error: "Pick a plan." }, { status: 400 });

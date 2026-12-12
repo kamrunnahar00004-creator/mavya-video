@@ -48,12 +48,15 @@ export function reconcileGeneration(run: Run, updated: Run, dirty: { texts: bool
   const contained = containTexts(texts, timeline(result, null));
   return contained === texts ? result : { ...result, texts: contained };
 }
+/** The website brief read on the server while the editor was open (/start, src/lib/server/onboarding.ts) comes in with
+ * the finished hook, unless this page already has its own (Codex 2026-12-12). */
+const serverProduct = (run: Run, updated: Run): Partial<Run> => (!run.product && updated.product ? { product: updated.product, script: updated.script ?? null } : {});
 function reconcile(run: Run, updated: Run, dirty: { texts: boolean; adjust: boolean }): Run {
-  if (!dirty.texts && !dirty.adjust) return { ...run, hook: updated.hook, texts: updated.texts, project: null };
+  if (!dirty.texts && !dirty.adjust) return { ...run, ...serverProduct(run, updated), hook: updated.hook, texts: updated.texts, project: null };
   const generated = updated.hook.generated;
   const local = generated ? generationPatch(run, run, generated, updated.hook.text) : { hook: run.hook, texts: runTexts(run) };
   const localTexts = local.texts ?? runTexts(run);
   const texts = dirty.texts ? localTexts : localTexts.map(t => t.id === "hook" ? { ...t, text: updated.hook.text } : t);
   const text = texts.find(t => t.id === "hook")?.text ?? (dirty.texts ? local.hook.text : updated.hook.text);
-  return { ...run, hook: { ...updated.hook, adjust: dirty.adjust ? run.hook.adjust : updated.hook.adjust, text }, texts, project: null };
+  return { ...run, ...serverProduct(run, updated), hook: { ...updated.hook, adjust: dirty.adjust ? run.hook.adjust : updated.hook.adjust, text }, texts, project: null };
 }

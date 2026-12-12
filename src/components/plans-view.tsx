@@ -7,7 +7,7 @@ import { Check } from "lucide-react";
 import { ContactDialog } from "@/components/contact-dialog";
 import { PlanCards } from "@/components/plan-cards";
 import { BTN_OUTLINE, SettingsPage, billingAction, useAccount, useToast } from "@/components/settings-shell";
-import { BUSINESS, SHOW_BUSINESS, trialTerms, type BillingCycle, type Plan } from "@/lib/plans";
+import { BUSINESS, SHOW_BUSINESS, planById, trialTerms, type BillingCycle, type Plan } from "@/lib/plans";
 
 /**
  * Settings > Plans: monthly / yearly switch, the plan cards with Business last, and a link to the full comparison.
@@ -29,6 +29,12 @@ export function PlansView() {
   const yearly = shown === "annual";
 
   const choose = async (p: Plan) => {
+    // The free trial starts on /start: pick a hook first, and it is made as soon as the trial begins (founder 2026-12-12).
+    // Not marked busy, so the buttons still work if Back restores this page.
+    if (trial) {
+      window.location.assign("/start");
+      return;
+    }
     setBusy(p.id);
     const error = await billingAction(current ? "change" : "checkout", { plan: p.id, cycle: shown, ...(current && trialing ? { expect: "trialing" } : {}) });
     if (error) {
@@ -94,7 +100,7 @@ export function PlansView() {
               </button>
             )
           }
-          below={(p) => trial && <p className="mt-2 text-center text-[12.5px] text-soft">{trialTerms(p, shown)}</p>}
+          below={(p) => trial && <p className="mt-2 text-center text-[12.5px] text-soft">{trialTerms(planById("starter"), "monthly")}{p.id === "starter" ? "" : " on Starter"}</p>}
           extra={SHOW_BUSINESS && (
             <div className="flex flex-col rounded-2xl bg-[#1c2633] p-6 text-white">
               <h3 className="text-[18px] font-bold text-white!">{BUSINESS.name}</h3>

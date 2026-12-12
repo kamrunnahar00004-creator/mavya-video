@@ -4,6 +4,7 @@ import { billingRpc, withBillingLock } from "@/lib/server/billing-state";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { advanceDeletion } from "@/lib/server/account-deletion";
 import { stripeWebhookSecret } from "@/lib/production-config";
+import { decodePicks, startOnboardingHook } from "@/lib/server/onboarding";
 
 export const maxDuration = 120;
 const idOf = (value: string | { id?: string } | null | undefined) => typeof value === "string" ? value : value?.id;
@@ -24,10 +25,13 @@ export async function POST(request: Request) {
     return Response.json({ error: "invalid signature" }, { status: 400 });
   }
   try {
-    let subId: string | undefined, userId: string | null = null, checkout: string | null = null;
-    if (event.type === "checkout.session.completed") {
+    let subId: string | undefined, userId: string | null = null, checkout: string | null = null, onboarding: unknown = null;
+    if (event.type === "checkout.session.completed" || event.type === "checkout.session.async_payment_succeeded") {
       const session = event.data.object as Stripe.Checkout.Session;
       subId = idOf(session.subscription); userId = session.client_reference_id; checkout = session.id;
+      // The /start hook only once the payment is settled (or none is due, as on a free trial), the same rule as the
+      // return page; a delayed payment arrives later as async_payment_succeeded (Codex 2026-12-12).
+      onboarding = ["paid", "no_payment_required"].includes(session.payment_status) ? session.metadata?.onboarding : null;
       if (!subId) return Response.json({ received: true }); // Non-subscription Checkout.
     } else if (["customer.subscription.created", "customer.subscription.updated", "customer.subscription.deleted"].includes(event.type)) {
       const sub = event.data.object as Stripe.Subscription;
@@ -80,9 +84,11 @@ export async function POST(request: Request) {
       if (live) await advanceDeletion(owner);
       return Response.json({ received: true, result });
     }
+    let status: string | null = null;
     const result = await withBillingLock(owner, async (token) => {
       // Even equal-second deliveries reconcile serially against Stripe, not their old payloads.
       const current = await stripe().subscriptions.retrieve(subId!);
+      status = current.status;
       if (current.metadata?.user_id && current.metadata.user_id !== owner) throw new Error("Subscription metadata mismatch");
       return billingRpc<string>("mavya_billing_event", {
         p_user: owner, p_token: token, p_event: event.id, p_type: event.type, p_created: event.created,
@@ -90,6 +96,14 @@ export async function POST(request: Request) {
       });
     });
     if (result === "conflict") console.error("stripe duplicate subscription: support review required", { event: event.id, user: owner, subscription: subId });
+    // The /start hook (founder 2026-12-12) even when the return page never loads (tab closed on Stripe): the video is
+    // made and its hook reserved BEFORE Stripe gets its answer, so a failure here makes Stripe deliver again; the
+    // per-minute recovery cron then makes the hook. A few quick database writes, no AI here. The return page and this
+    // are both safe, in any order (one video, one hook per account).
+    else if (checkout && ["trialing", "active"].includes(status ?? "")) {
+      const picks = decodePicks(onboarding);
+      if (picks) await startOnboardingHook(owner, picks);
+    }
     return Response.json({ received: true, result });
   } catch (error) {
     console.error("stripe webhook failed", event.type, error);

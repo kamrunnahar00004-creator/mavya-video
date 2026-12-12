@@ -71,7 +71,7 @@ finish('meta-pixel-checks', EXPECTED, () => checks, async () => {
   const fresh = { id: uid, created_at: new Date(Date.now() - 20_000).toISOString() };
   const old = { id: uid, created_at: '2026-10-01T00:00:00Z' };
   const r1 = await run(fresh, false);
-  eq(r1.headers.get('location'), 'https://mavya.app/pricing', 'new account without a plan still goes to Pricing');
+  eq(r1.headers.get('location'), 'https://mavya.app/start', 'new account without a plan goes to /start (founder 2026-12-12)');
   ok((r1.headers.get('set-cookie') || '').includes(`mv_signup=${a}`), 'new account gets the signup cookie');
   const r2 = await run(old, true);
   ok(r2.headers.get('location') === 'https://mavya.app/studio' && !(r2.headers.get('set-cookie') || '').includes('mv_signup'), 'returning login: no cookie, normal redirect');

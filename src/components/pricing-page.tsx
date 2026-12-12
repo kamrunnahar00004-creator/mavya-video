@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@/components/pending-link";
 import { ArrowRight, Check, Minus, Plus } from "lucide-react";
 import { ContactDialog } from "@/components/contact-dialog";
+import { startCheckout } from "@/lib/checkout-client";
 import { MarketingFooter, MarketingHeader, MavyaMark } from "@/components/marketing-chrome";
 import { BUSINESS, PLANS, SHOW_BUSINESS, TRIAL, money, planById, priceOf, trialTerms, type BillingCycle, type Plan } from "@/lib/plans";
 
@@ -70,7 +71,7 @@ const COMPARE = SHOW_BUSINESS ? ALL_COMPARE : ALL_COMPARE.filter((g) => g.group 
 
 const ALL_FAQ = [
   { q: "What counts as an AI hook?", a: "Each hook Mavya generates with your character. Editing, exporting and reusing a hook you already made are free." },
-  { q: "Is there a free trial?", a: `Yes. New accounts get ${TRIAL.days} days free with ${TRIAL.hooks} AI hooks on any plan. Add a card to start; cancel in Billing before the trial ends and you pay nothing.` },
+  { q: "Is there a free trial?", a: `Yes. New accounts get ${TRIAL.days} days free with ${TRIAL.hooks} AI hooks on Starter, and you can switch plans anytime. Add a card to start; cancel in Billing before the trial ends and you pay nothing.` },
   { q: "How does yearly billing work?", a: "You pay for the year up front: $290, $590 or $990, two months free. Switch between monthly and yearly any time." },
   { q: "Can I change plans?", a: "Yes, any time from Billing. Upgrades start right away." },
   { q: "Can I cancel?", a: "Yes, any time from Billing. Your plan keeps working until the end of the period you paid for." },
@@ -124,31 +125,6 @@ function useViewer(): Viewer {
   return viewer;
 }
 
-/** Opens Stripe Checkout for a plan (the free trial when the account can still start it). Returns an error message, or
- * null once the browser is on its way to Checkout. */
-let opening = false;
-async function openCheckout(plan: string, cycle: BillingCycle): Promise<string | null> {
-  // One checkout at a time across every button on the page (Codex 2026-12-07): a second tap while the first is still
-  // opening just waits for that navigation.
-  if (opening) return null;
-  opening = true;
-  try {
-    const r = await fetch("/api/billing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "checkout", plan, cycle }) });
-    const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
-    if (r.ok && j.url) {
-      window.location.assign(j.url);
-      // Back from Stripe can restore this page as it was; free the guard so the buttons work again.
-      setTimeout(() => (opening = false), 5000);
-      return null;
-    }
-    opening = false;
-    return j.error ?? "Something went wrong. Try again.";
-  } catch {
-    opening = false;
-    return "Something went wrong. Try again.";
-  }
-}
-
 const TRIAL_PLAN = planById("starter");
 
 /**
@@ -159,10 +135,8 @@ const TRIAL_PLAN = planById("starter");
  * Everyone else sees nothing here; their plan buttons say what to do.
  */
 export function TrialButton({ viewer, cycle, className = "" }: { viewer: Viewer; cycle: BillingCycle; className?: string }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const cls = `inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-accent px-8 text-[15px] font-semibold text-white transition-colors hover:bg-accent-hover ${className}`;
-  const terms = <p className="mt-2 text-center text-[12.5px] text-soft">{trialTerms(TRIAL_PLAN, cycle)}</p>;
+  const terms = <p className="mt-2 text-center text-[12.5px] text-soft">{trialTerms(TRIAL_PLAN, "monthly")}</p>;
   const label = (
     <>
       Start free trial
@@ -180,28 +154,18 @@ export function TrialButton({ viewer, cycle, className = "" }: { viewer: Viewer;
   if (viewer.kind === "out") {
     return (
       <div className="flex flex-col items-center">
-        <Link href="/?auth=signup&next=%2Fpricing" scroll={false} className={cls}>{label}</Link>
+        <Link href="/?auth=signup&next=%2Fstart" scroll={false} className={cls}>{label}</Link>
         {terms}
       </div>
     );
   }
   if (viewer.kind !== "none" || !viewer.trial) return null;
-  async function start() {
-    setBusy(true);
-    setError(null);
-    const failed = await openCheckout(TRIAL_PLAN.id, cycle);
-    if (failed) {
-      setError(failed);
-      setBusy(false);
-    }
-  }
+  // Founder 2026-12-12: Pricing only shows the prices. A trial starts on /start (pick a hook and a face first), so
+  // every new trial gets its hook made as soon as it begins.
   return (
     <div className="flex flex-col items-center">
-      <button type="button" disabled={busy} onClick={() => void start()} className={`${cls} cursor-pointer disabled:opacity-60`}>
-        {busy ? "Opening checkout..." : label}
-      </button>
+      <Link href="/start" className={cls}>{label}</Link>
       {terms}
-      {error && <p role="alert" className="mt-2 text-[12.5px] font-semibold text-red-700">{error}</p>}
     </div>
   );
 }
@@ -209,6 +173,8 @@ export function TrialButton({ viewer, cycle, className = "" }: { viewer: Viewer;
 export function PlanButton({ plan, cycle, viewer }: { plan: Plan; cycle: BillingCycle; viewer: Viewer }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Back from Stripe can restore this page as it was: the button works again (Codex 2026-12-12).
+  useEffect(() => { const f = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false); }; window.addEventListener("pageshow", f); return () => window.removeEventListener("pageshow", f); }, []);
   const cls = `${cardBtn} mt-5 ${plan.popular ? "bg-accent text-white hover:bg-accent-hover" : "bg-text text-white hover:opacity-90"}`;
   if (viewer.kind === "loading") return <button type="button" disabled className={cls}>Choose {plan.name}</button>;
   if (viewer.kind === "error") return <button type="button" onClick={() => window.location.reload()} className={cls}>Try again</button>;
@@ -220,14 +186,23 @@ export function PlanButton({ plan, cycle, viewer }: { plan: Plan; cycle: Billing
       </Link>
     );
   }
-  // A new account starts with the free trial; Stripe Checkout shows the same terms before the card is taken.
-  const terms = <p className="mt-2 text-center text-[12.5px] text-soft">{trialTerms(plan, cycle)}</p>;
+  // The free trial is always Starter monthly (it starts on /start); other plans are one switch away after.
+  const terms = <p className="mt-2 text-center text-[12.5px] text-soft">{trialTerms(TRIAL_PLAN, "monthly")}{plan.id === TRIAL_PLAN.id ? "" : " on Starter"}</p>;
   if (viewer.kind !== "none") {
     return (
       <>
-        <Link href="/?auth=signup&next=%2Fpricing" scroll={false} className={cls}>
+        <Link href="/?auth=signup&next=%2Fstart" scroll={false} className={cls}>
           Start free trial
         </Link>
+        {terms}
+      </>
+    );
+  }
+  // Can still start a trial: it starts on /start, like everyone's (founder 2026-12-12). No trial left: they pick a plan here.
+  if (viewer.trial) {
+    return (
+      <>
+        <Link href="/start" className={cls}>Start free trial</Link>
         {terms}
       </>
     );
@@ -235,7 +210,10 @@ export function PlanButton({ plan, cycle, viewer }: { plan: Plan; cycle: Billing
   async function checkout() {
     setBusy(true);
     setError(null);
-    const failed = await openCheckout(plan.id, cycle);
+    const r = await startCheckout(plan.id, cycle, { trial: false });
+    // Another card is already opening Checkout: this one stays usable (Codex 2026-12-12).
+    if (r.busy) setBusy(false);
+    const failed = r.error;
     if (failed) {
       setError(failed);
       setBusy(false);
@@ -244,9 +222,8 @@ export function PlanButton({ plan, cycle, viewer }: { plan: Plan; cycle: Billing
   return (
     <>
       <button type="button" disabled={busy} onClick={() => void checkout()} className={`${cls} cursor-pointer disabled:opacity-60`}>
-        {busy ? "Opening checkout..." : viewer.trial ? "Start free trial" : `Choose ${plan.name}`}
+        {busy ? "Opening checkout..." : `Choose ${plan.name}`}
       </button>
-      {viewer.trial && terms}
       {error && <p role="alert" className="mt-2 text-[12.5px] font-semibold text-red-700">{error}</p>}
     </>
   );
@@ -322,7 +299,7 @@ export function PricingPage() {
 
       <main className="mx-auto max-w-[1240px] px-5 pb-24 pt-14 sm:pt-20">
         <PricingHeading viewer={viewer} />
-        <TrialButton viewer={viewer} cycle={cycle} className="mt-6" />
+        {/* Founder 2026-12-12: no trial button up here (it looked odd); the Starter card and the end of the page start it. */}
 
         {/* Monthly / Yearly */}
         <div className="mt-8 flex items-center justify-center gap-2.5">

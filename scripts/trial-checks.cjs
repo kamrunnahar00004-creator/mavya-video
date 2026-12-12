@@ -37,7 +37,7 @@ async function main() {
     throw new Error(`unexpected rpc ${name}`);
   } };
   let created = [], expired = [];
-  const stripeStub = { subscriptions: { retrieve: async () => ({ status: 'canceled' }) }, checkout: { sessions: { create: async (params) => { created.push(params); return { ...session, id: `cs_${created.length}` }; }, retrieve: async (id) => ({ ...session, id }), expire: async (id) => { expired.push(id); } } } };
+  const stripeStub = { subscriptions: { retrieve: async () => ({ status: 'canceled' }) }, checkout: { sessions: { create: async (params) => { created.push(params); return { ...session, id: `cs_${created.length}` }; }, retrieve: async (id) => ({ ...session, id }), expire: async (id) => { expired.push(id); return { id, status: 'expired' }; } } } };
   const state = load('src/lib/server/billing-state.ts', {
     '@/lib/plans': plans,
     '@/lib/supabase/server': { createSupabaseAdminClient: () => db },
@@ -126,6 +126,7 @@ async function main() {
     '@/lib/server/stripe': { planOfPrice: () => null, stripe: () => ({}), stripeEnabled: () => true },
     '@/lib/server/billing-change': { changeSubscription() { throw Error('unexpected'); }, clearPendingChange() { throw Error('unexpected'); } },
     '@/lib/supabase/server': { getSessionUser: async () => ({ id: 'u1', email: 'a@fixture.invalid' }) },
+    '@/lib/server/onboarding': { readPicks: async () => ({ ref: 'r', face: { kind: 'character', id: 'ava' }, site: '', at: 'A' }), encodePicks: (p) => JSON.stringify(p) },
     '@/lib/server/billing-state': {
       applyBillingAction: async () => {}, BillingBusy: class extends Error {}, billingRow: async () => null,
       withBillingLock: async (_u, work) => work('token'),
@@ -134,9 +135,17 @@ async function main() {
     },
   }, { STRIPE_SECRET_KEY: 'sk_test' });
   const post = (body) => route.POST(new Request('https://mavya.test/api/billing', { method: 'POST', body: JSON.stringify(body) }));
-  await ok('checkout route: eligible account gets the trial flag', async () => {
-    trialAnswer = true; const r = await post({ action: 'checkout', plan: 'starter', cycle: 'monthly' });
-    assert.equal(r.status, 200); assert.equal(passed[6], true); assert.equal(passed[3], 'starter');
+  await ok('checkout route: eligible account gets the trial flag (from /start, with its picks)', async () => {
+    trialAnswer = true; const r = await post({ action: 'checkout', plan: 'starter', cycle: 'monthly', from: 'start', picks: 'A' });
+    assert.equal(r.status, 200); assert.equal(passed[6], true); assert.equal(passed[3], 'starter'); assert.ok(JSON.parse(passed[7].onboarding).ref === 'r');
+  });
+  await ok('checkout route: a trial never opens without /start picks (founder 2026-12-12; Codex)', async () => {
+    for (const body of [{}, { trial: true }, { trial: false }]) {
+      trialAnswer = true; passed = [];
+      const r = await post({ action: 'checkout', plan: 'pro', cycle: 'annual', ...body });
+      const j = await r.json();
+      assert.equal(r.status, 409); assert.equal(j.start, true); assert.deepEqual(passed, []);
+    }
   });
   await ok('checkout route: ineligible account does not', async () => {
     trialAnswer = false; await post({ action: 'checkout', plan: 'pro', cycle: 'annual' });
@@ -271,7 +280,7 @@ async function main() {
   const pricing = load('src/components/pricing-page.tsx', { ...ui, '@/components/marketing-chrome': { MarketingFooter: () => null, MarketingHeader: () => null, MavyaMark: () => null } }, {}, { fetch: async () => new Response('{}') });
   const button = (viewer, cycle = 'monthly', id = 'starter') => renderToStaticMarkup(React.createElement(pricing.PlanButton, { plan: plans.planById(id), cycle, viewer }));
   await ok('pricing: signed out sees the trial and its terms', () => { const h = button({ kind: 'out' }); assert.ok(h.includes('Start free trial')); assert.ok(h.includes('3 days free, then $29/mo')); });
-  await ok('pricing: eligible signed-in sees the trial', () => { const h = button({ kind: 'none', trial: true }, 'annual', 'pro'); assert.ok(h.includes('Start free trial')); assert.ok(h.includes('3 days free, then $590/yr')); });
+  await ok('pricing: eligible signed-in sees the trial', () => { const h = button({ kind: 'none', trial: true }, 'annual', 'pro'); assert.ok(h.includes('Start free trial')); assert.ok(h.includes('3 days free, then $29/mo on Starter')); assert.ok(h.includes('href="/start"')); });
   await ok('pricing: ineligible signed-in sees a normal plan button', () => { const h = button({ kind: 'none', trial: false }); assert.ok(h.includes('Choose Starter')); assert.ok(!h.includes('free')); });
   await ok('pricing: a plan holder is not offered a trial', () => { const h = button({ kind: 'plan', plan: 'starter' }, 'monthly', 'pro'); assert.ok(h.includes('Switch to Pro')); assert.ok(!h.includes('free')); });
   const heading = (viewer) => renderToStaticMarkup(React.createElement(pricing.PricingHeading, { viewer }));
@@ -288,7 +297,7 @@ async function main() {
   await ok('pricing: FAQ states the trial terms', () => {
     const page = renderToStaticMarkup(React.createElement(pricing.PricingPage));
     assert.ok(page.includes('Is there a free trial?'));
-    assert.ok(page.includes('3 days free with 3 AI hooks on any plan'));
+    assert.ok(page.includes('3 days free with 3 AI hooks on Starter'));
     assert.ok(page.includes('you pay nothing'));
     assert.ok(!page.includes('Is there a free plan?'));
   });
@@ -302,7 +311,21 @@ async function main() {
   await ok('Plans: eligible account sees Start free trial on every plan with terms', () => {
     const h = plansView({ plan: null, trialEligible: true });
     assert.equal((h.match(/Start free trial/g) || []).length, 3);
-    for (const t of ['3 days free, then $29/mo', '3 days free, then $59/mo', '3 days free, then $99/mo']) assert.ok(h.includes(t), t);
+    // Founder 2026-12-12: the trial is always Starter monthly, started on /start.
+    assert.equal((h.match(/3 days free, then \$29\/mo/g) || []).length, 3); assert.equal((h.match(/ on Starter/g) || []).length, 2);
+    assert.ok(!h.includes('$59/mo') || !h.includes('then $59'));
+  });
+  await ok('Plans: a trial card goes to /start, never to Checkout', () => {
+    const src = require('node:fs').readFileSync('src/components/plans-view.tsx', 'utf8');
+    assert.ok(/const choose = async \(p: Plan\) => \{\s*(\/\/[^\n]*\n\s*)*if \(trial\) \{\s*window\.location\.assign\("\/start"\);\s*return;\s*\}\s*setBusy\(p\.id\);/.test(src), 'goes before busy is set (Back restores working buttons)');
+  });
+  await ok('server says start: both billing helpers go to /start (no repeated error)', async () => {
+    const nav = [];
+    const m = load('src/lib/checkout-client.ts', {}, {}, { window: { location: { assign: (u) => nav.push(u) } }, fetch: async () => Response.json({ error: 'x', start: true, stale: true, trial: true }, { status: 409 }) });
+    const r = await m.startCheckout('pro', 'monthly', { trial: false });
+    assert.deepEqual(nav, ['/start']); assert.equal(r.error, null);
+    const shellSrc = require('node:fs').readFileSync('src/components/settings-shell.tsx', 'utf8');
+    assert.ok(/if \(j\.start\) \{\s*window\.location\.assign\("\/start"\);\s*return null;\s*\}\s*if \(!r\.ok\)/.test(shellSrc), 'settings billingAction follows start before showing an error');
   });
   await ok('Plans: ineligible account sees Choose and no terms', () => {
     const h = plansView({ plan: null, trialEligible: false });

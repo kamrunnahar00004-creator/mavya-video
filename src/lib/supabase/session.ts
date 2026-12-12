@@ -64,9 +64,12 @@ export async function updateSession(request: NextRequest) {
   }
   // Founder rule 2026-10-25: nothing leads into the app without a paid plan. Unpaid accounts only see Pricing (and
   // Settings, to manage billing and their profile). Admins (ADMIN_USER_IDS) are always in.
+  // Founder 2026-12-12: unpaid accounts go to /start (pick an app, a viral hook and a face, then the free trial) instead.
   if ((pathname === "/login" || APP_PAGES.some((p) => pathname === p || pathname.startsWith(`${p}/`))) && !(await paid(data!.claims.sub as string))) {
-    return redirect(new URL("/pricing", request.url));
+    return redirect(new URL("/start", request.url));
   }
+  // /start is only for accounts without a plan: with one, the app.
+  if (pathname === "/start" && (await paid(data!.claims.sub as string))) return redirect(new URL("/studio", request.url));
   if (pathname === "/login") return redirect(new URL("/studio", request.url));
   return response;
 }

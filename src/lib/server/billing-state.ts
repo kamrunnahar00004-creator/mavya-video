@@ -57,13 +57,19 @@ export async function applyBillingAction(user: string, token: string, before: Bi
 type Pending = { request_key: string; params: Stripe.Checkout.SessionCreateParams; session_id: string | null; created_at: string };
 const terminal = (status: string | null) => status === "canceled" || status === "incomplete_expired";
 /** Caller holds the account lease. Persist exact request parameters BEFORE an idempotent Stripe create. */
-export async function pendingCheckout(user: { id: string; email?: string }, token: string, row: BillingRow | null, plan: PlanId, cycle: BillingCycle, origin: string, trial = false): Promise<string> {
+/**
+ * `from`: "start" when the checkout opens from /start. Its picks (src/lib/server/onboarding.ts encodePicks) go into the
+ * session's metadata, so the video is made from the picks they saw when they paid, and Stripe's Back link returns
+ * to /start. Everyone else goes back to Pricing.
+ */
+export async function pendingCheckout(user: { id: string; email?: string }, token: string, row: BillingRow | null, plan: PlanId, cycle: BillingCycle, origin: string, trial = false, from: { onboarding: string } | null = null): Promise<string> {
   if (row?.stripe_subscription_id) {
     if (!terminal(row.status)) throw new BillingBusy("You already have a plan. Change it instead.");
     const current = await stripe().subscriptions.retrieve(row.stripe_subscription_id);
     if (!terminal(current.status)) throw new BillingBusy("Your plan is updating. Try again.");
   }
   const price = priceFor(plan, cycle);
+  const cancelUrl = `${origin}${from ? "/start?resume=1" : "/pricing"}`;
   for (let i = 0; i < 2; i++) {
     const pending = await billingRpc<Pending>("mavya_checkout_prepare", { p_user: user.id, p_token: token, p_params: {
       mode: "subscription", line_items: [{ price, quantity: 1 }], client_reference_id: user.id,
@@ -75,7 +81,8 @@ export async function pendingCheckout(user: { id: string; email?: string }, toke
       ...(row?.stripe_customer_id ? { customer: row.stripe_customer_id } : { customer_email: user.email }),
       allow_promotion_codes: true, expires_at: Math.floor(Date.now() / 1000) + 3600,
       // The return page confirms the payment with Stripe itself and opens the app at once (no waiting for the webhook).
-      success_url: `${origin}/checkout/return?session_id={CHECKOUT_SESSION_ID}`, cancel_url: `${origin}/pricing`,
+      success_url: `${origin}/checkout/return?session_id={CHECKOUT_SESSION_ID}`, cancel_url: cancelUrl,
+      ...(from ? { metadata: { onboarding: from.onboarding } } : {}),
     } });
     let session: Stripe.Checkout.Session;
     if (pending.session_id) session = await stripe().checkout.sessions.retrieve(pending.session_id);
@@ -98,8 +105,14 @@ export async function pendingCheckout(user: { id: string; email?: string }, toke
     // An open checkout made with other trial terms (say, paid before the trial went live) is replaced first, whatever
     // its plan, so the page Stripe shows always matches what the button said.
     const wantTrial = trial ? TRIAL.days : undefined;
-    if (pending.params.subscription_data?.trial_period_days !== wantTrial) {
-      await stripe().checkout.sessions.expire(session.id);
+    // Same for an open checkout from the other page, or with other /start picks (Codex 2026-12-12): replaced, so the
+    // video is made from the picks on screen and Back returns to the page they came from.
+    if (pending.params.subscription_data?.trial_period_days !== wantTrial || pending.params.cancel_url !== cancelUrl || (pending.params.metadata?.onboarding ?? null) !== (from?.onboarding ?? null)) {
+      // The clear only removes a checkout recorded as expired: record Stripe's own answer first (Codex 2026-12-12: the
+      // first tap after a switch failed). Paid in that same moment: never cleared, the plan is updating.
+      const gone = await stripe().checkout.sessions.expire(session.id);
+      await billingRpc("mavya_checkout_record", { p_user: user.id, p_token: token, p_key: pending.request_key, p_session: session.id, p_status: gone.status });
+      if (gone.status !== "expired") throw new BillingBusy("Your payment is updating. Try again.");
       await billingRpc("mavya_checkout_clear", { p_user: user.id, p_token: token, p_key: pending.request_key });
       continue;
     }

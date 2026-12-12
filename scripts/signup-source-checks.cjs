@@ -99,7 +99,7 @@ finish('signup-source-checks', 29, () => checks, async () => {
     return [res.headers.get('location'), saved];
   }
   const [loc1, s1] = await cont('https://mavya.app/auth/continue?next=%2Fstudio&utm_source=meta&utm_medium=paid');
-  eq([loc1, s1.map(x => x.slice(0, 2)), s1[0] && s1[0][2] === new Date(fresh).toISOString()], ['https://mavya.app/pricing', [['u9', 'meta']], true], 'no cookie, codes in the link: saved as Meta (dated at signup), still goes to Pricing');
+  eq([loc1, s1.map(x => x.slice(0, 2)), s1[0] && s1[0][2] === new Date(fresh).toISOString()], ['https://mavya.app/start', [['u9', 'meta']], true], 'no cookie, codes in the link: saved as Meta (dated at signup), goes to /start');
   const yt = encodeURIComponent(JSON.stringify({ at: new Date(Date.now() - 5 * 60_000).toISOString(), utm_source: 'youtube' }));
   const [, s2] = await cont('https://mavya.app/auth/continue?next=%2Fstudio&utm_source=meta', `mavya_src=${yt}`);
   eq(s2.map(x => x.slice(0, 2)), [['u9', 'youtube']], 'cookie from before signup wins over codes in the link');

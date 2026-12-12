@@ -11,7 +11,7 @@ import { PIXEL_OK_COOKIE, clientIp, fbcFrom, sendCapi } from "@/lib/server/meta-
 
 /**
  * Where people land after signing in or signing up (password, Google or the email link).
- * Founder 2026-10-24: anyone without a plan goes to the pricing page (full comparison) to choose one; people with a plan (and admins)
+ * Founder 2026-10-24, changed 2026-12-12: anyone without a plan goes to /start (pick a hook and a face, then the free trial); people with a plan (and admins)
  * continue to where they were going.
  */
 export async function GET(request: NextRequest) {
@@ -46,10 +46,12 @@ async function destination(request: NextRequest, user: Awaited<ReturnType<typeof
   const next = safeNext(searchParams.get("next"), origin);
   if (!user) return NextResponse.redirect(`${origin}/?auth=login`);
   try {
+    // Back from Stripe (signed in on the way): the return page records the plan itself, so it goes first.
+    if (next.startsWith("/checkout/return?")) return NextResponse.redirect(`${origin}${next}`);
     const a = await allowance(user.id);
     if (!a.plan && a.limit !== null) {
       const billing = await billingRow(user.id);
-      return NextResponse.redirect(`${origin}${billing?.status === "past_due" ? "/settings/billing" : "/pricing"}`);
+      return NextResponse.redirect(`${origin}${billing?.status === "past_due" ? "/settings/billing" : "/start"}`);
     }
   } catch (error) {
     // Billing unavailable: do not block sign-in; the app asks for a plan when an AI step needs one.
