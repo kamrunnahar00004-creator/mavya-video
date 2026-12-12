@@ -33,7 +33,7 @@ const ed = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
 ok(/`\/api\/examples\/\$\{code\}`\}#t=/.test(ed) && /v\.currentTime >= end/.test(ed) && /Like this<\/figcaption>/.test(ed), '"Like this" plays only the moment, on a loop');
 ok(/brief\.camera \|\| brief\.steps\?\.length \|\| brief\.example/.test(ed) && /<ExampleClip example=\{clip\.example\} \/>/.test(ed), 'shown beside the shot to film');
 const ex = fs.readFileSync('src/app/api/examples/[code]/route.ts', 'utf8');
-ok(/\^\[A-Za-z0-9_-\]\{5,40\}\$/.test(ex) && /currentUser\(\)\)\) return signInFirst/.test(ex) && /libraryLink\("sources", code\)/.test(ex), 'example route: valid codes only, signed in, the library reel');
+ok(/\^\[A-Za-z0-9_-\]\{5,40\}\$/.test(ex) && /currentUser\(\)\)\) return signInFirst/.test(ex) && /libraryLink\(kind, code\)/.test(ex) && /: "sources";/.test(ex), 'example route: valid codes only, signed in, the library reel');
 
 ok(edit.reelCode('https://www.instagram.com/reel/ABC123x/?igsh=xyz') === 'ABC123x' && edit.reelCode('https://www.instagram.com/reel/ABC123x/') === 'ABC123x' && edit.reelCode('not a url') === '' && edit.reelCode('https://x.com/a/../') === '', 'reel code from the link path, ?igsh ignored (Codex)');
 ok(/: <p className="text-\[13\.5px\] text-muted">\{clip\.hint\}<\/p>/.test(ed), 'a shot with only a hint still shows it beside the example (Codex)');

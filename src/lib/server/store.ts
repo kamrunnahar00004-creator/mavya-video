@@ -3,7 +3,7 @@ import { readPhase } from "@/lib/server/read-timing";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { r2Enabled, downloadTo, objectSize, putObject, putObjectIfUnchanged, signedGet, signedPut } from "@/lib/server/r2";
+import { r2Enabled, downloadTo, objectInfo, objectSize, putObject, putObjectIfUnchanged, signedGet, signedPut } from "@/lib/server/r2";
 import { authEnabled, createSupabaseAdminClient } from "@/lib/supabase/server";
 import type { Asset, Reference, Run } from "@/lib/types";
 import { byGeneration, ownSaves, saveIdOf, staleEdit } from "@/lib/edit-version";
@@ -442,6 +442,21 @@ export async function libraryFile(kind: LibraryKind, code: string, dir: string):
   }
   const file = path.join(dir, `${kind}-${code}.${LIBRARY_EXT[kind]}`);
   return (await downloadTo(libraryKey(kind, code), file)) ? file : null;
+}
+
+/** Whether a library file is stored (no download). A storage error throws, so it is never read as "missing". */
+export async function libraryHas(kind: LibraryKind, code: string): Promise<boolean> {
+  if (!/^[A-Za-z0-9_-]{5,40}$/.test(code)) return false;
+  if (!cloud()) return stat(path.join(DATA_DIR, kind, `${code}.${LIBRARY_EXT[kind]}`)).then((s) => s.size > 0, () => false);
+  return ((await objectInfo(libraryKey(kind, code)))?.size ?? 0) > 0;
+}
+
+/** Whether a stored file this account may read is really there (no download). A storage error throws. */
+export async function mediaStored(mediaId: string, who: string): Promise<{ mime: string } | null> {
+  const info = await mediaAccess(mediaId, who);
+  if (!info) return null;
+  if (!cloud()) return info.size > 0 ? info : null;
+  return ((await objectInfo(mediaKey(mediaId)))?.size ?? 0) > 0 ? info : null;
 }
 
 /** Cloud: a short-lived link to a library file (the hook's sound for the player). */

@@ -1,11 +1,11 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { CHARACTERS } from "@/lib/characters";
-import { startHook } from "@/lib/onboarding-hooks";
+import { hookCode, startHookOk } from "@/lib/library-hooks";
 import { pickedWith } from "@/lib/my-files";
 import { advanceGeneration, reserveGeneration } from "@/lib/server/generation-jobs";
 import { readProduct } from "@/lib/server/product-read";
-import { createRun, getReference, getRun, getRunStored, isMediaId, ownMedia, updateRun } from "@/lib/server/store";
+import { createRun, getReference, getRun, getRunStored, isMediaId, libraryHas, mediaStored, ownMedia, updateRun } from "@/lib/server/store";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import type { Run } from "@/lib/types";
 
@@ -46,6 +46,9 @@ export const onboardingIds = (user: string) => ({ run: uuidFrom(`mavya-onboardin
 import { cleanSite, safeSite, siteUrl } from "@/lib/site-name";
 export { cleanSite, safeSite, siteUrl };
 
+/** A library hook id (the stored row id). */
+const REF_ID = /^[\w-]{1,64}$/;
+
 function parseFace(raw: unknown): OnboardingFace | null {
   const f = raw as { kind?: unknown; id?: unknown; mediaId?: unknown } | null;
   if (f?.kind === "character" && typeof f.id === "string" && CHARACTERS.some((c) => c.id === f.id)) return { kind: "character", id: f.id };
@@ -56,7 +59,7 @@ function parseFace(raw: unknown): OnboardingFace | null {
 /** The saved picks, checked again on every read (app_metadata could hold anything an older build wrote). */
 export function parsePicks(raw: unknown): Picks | null {
   const p = raw as Partial<Record<keyof Picks, unknown>> | null;
-  if (!p || typeof p !== "object" || typeof p.ref !== "string" || !startHook(p.ref) || typeof p.at !== "string") return null;
+  if (!p || typeof p !== "object" || typeof p.ref !== "string" || !REF_ID.test(p.ref) || typeof p.at !== "string") return null;
   const face = parseFace(p.face);
   if (!face) return null;
   return {
@@ -100,11 +103,27 @@ async function writePicks(user: string, picks: Picks, db = createSupabaseAdminCl
   if (error) throw error;
 }
 
+export const HOOK_GONE = "That hook is gone. Pick another one.";
+/**
+ * Whether a hook from /start can really be made for this account, checked on save and again right before checkout
+ * (Codex 2026-12-12): offered on /start, and the video the generator reads is there and theirs to read, in its order
+ * (src/lib/server/hookgen.ts hookVideo): the library's cut clip by reel code, else the hook's stored video. A storage
+ * error throws (never read as "gone").
+ */
+export async function hookUsable(user: string, ref: string): Promise<boolean> {
+  const source = REF_ID.test(ref) ? await getReference(ref, user) : null;
+  if (!startHookOk(source)) return false;
+  const code = hookCode(source);
+  if (code && (await libraryHas("hooks", code))) return true;
+  return Boolean(source.mediaId && (await mediaStored(source.mediaId, user))?.mime.startsWith("video/"));
+}
+
 /** Saves the picks from /start. A video already made from them keeps them (the trial started; the editor takes over). */
 export async function savePicks(user: string, input: { ref?: unknown; face?: unknown; site?: unknown }): Promise<{ picks: Picks } | { error: string; status: number }> {
-  if (typeof input.ref !== "string" || !startHook(input.ref)) return { error: "Pick a hook first.", status: 400 };
-  // Still in the library (never checkout for a hook that can no longer be made).
-  if (!(await getReference(input.ref, user))) return { error: "That hook is gone. Pick another one.", status: 400 };
+  if (typeof input.ref !== "string" || !REF_ID.test(input.ref)) return { error: "Pick a hook first.", status: 400 };
+  // Any hook in the library, same as in the app (founder 2026-12-12), still there: never checkout for a hook that can
+  // no longer be made.
+  if (!(await hookUsable(user, input.ref))) return { error: HOOK_GONE, status: 400 };
   const face = parseFace(input.face);
   if (!face) return { error: "Pick a face first.", status: 400 };
   if (face.kind === "photo") {

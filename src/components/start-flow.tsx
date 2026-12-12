@@ -11,7 +11,9 @@ import { Caveat } from "next/font/google";
 import Link from "next/link";
 import { MavyaMark } from "@/components/marketing-chrome";
 import { PLANS, TRIAL } from "@/lib/plans";
-import { START_HOOKS } from "@/lib/onboarding-hooks";
+import { loadLibrary } from "@/lib/library-cache";
+import { hookVideoUrl, startHooks } from "@/lib/library-hooks";
+import { fmtViews, type Reference } from "@/lib/types";
 import { startCheckout } from "@/lib/checkout-client";
 import { safeSite } from "@/lib/site-name";
 
@@ -23,7 +25,11 @@ type Step = (typeof STEPS)[number];
 type Face = { kind: "character"; id: string } | { kind: "photo"; mediaId: string };
 type Saved = { ref: string; face: Face; site: string; runId?: string };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const hookSrc = (code: string, kind: "s" | "poster" | "mp4") => `/start/hooks/${code}${kind === "s" ? "-s.webp" : kind === "poster" ? ".webp" : ".mp4"}`;
+/** A library hook's pictures and video, the same ones the app's library shows (src/lib/server/list-pages.ts). */
+const coverOf = (r: Reference) => r.coverUrl ?? r.thumbUrl ?? undefined;
+const videoOf = hookVideoUrl;
+/** Hooks put on the screen at a time; more join as they scroll (the whole library is there). */
+const HOOK_BATCH = 30;
 /** Bottom bar: solid so nothing shows through it, with room for the iPhone home bar. */
 const FOOTER = "sticky bottom-0 z-10 -mx-5 mt-auto border-t border-line bg-bg px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]";
 
@@ -86,8 +92,12 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
   // ?resume=1 (back from Stripe): wait for the saved picks instead of showing the first screen for a moment.
   const [step, setStep] = useState<Step | null>(resume ? null : "app");
   const [link, setLink] = useState("");
-  /** The hook's library id (START_HOOKS). */
+  /** The hook's library id. */
   const [hook, setHook] = useState<string | null>(null);
+  /** The whole hook library, as in the app (founder 2026-12-12), most viewed first; null while it loads. */
+  const [lib, setLib] = useState<Reference[] | null>(null);
+  const [libErr, setLibErr] = useState(false);
+  const [libKey, setLibKey] = useState(0);
   /** An AI face's id, or "you" for their own photo. */
   const [face, setFace] = useState<string | null>(null);
   // Their own photo: shown from this device at once, uploaded in the background; the uploaded copy is what is saved.
@@ -130,13 +140,12 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
       }
       if (j.pastDue) { window.location.assign("/settings/billing"); return; }
       setTrial(j.trial);
-      const h = j.picks && START_HOOKS.find((x) => x[1] === j.picks!.ref);
-      if (j.picks && h && ((!typed.current && loadKey === 0) || reload.current)) {
+      if (j.picks && ((!typed.current && loadKey === 0) || reload.current)) {
         reload.current = false;
         const p = j.picks;
         setSavedAt((p as Saved & { at?: string }).at ?? null);
         setLink(p.site);
-        setHook(h[1]);
+        setHook(p.ref);
         if (p.face.kind === "photo") { setOwn(`/api/media/${p.face.mediaId}`); setOwnId(p.face.mediaId); setFace("you"); }
         else setFace(p.face.id);
         setStep((s) => (s === null || s === "app" ? "trial" : s));
@@ -146,6 +155,13 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
     return () => { alive = false; };
   }, [loadKey]);
   useEffect(() => { if (step) track(step); }, [step]);
+  // The hook library: the same cached list the app's library reads (the page preloads it with the HTML).
+  useEffect(() => {
+    let alive = true;
+    loadLibrary().then((page) => { if (alive) setLib(startHooks(page.items)); }).catch(() => { if (alive) setLibErr(true); });
+    return () => { alive = false; };
+  }, [libKey]);
+  const retryLib = () => { setLibErr(false); setLibKey((k) => k + 1); };
 
   const pickPhoto = async (file?: File) => {
     if (!file) return;
@@ -160,14 +176,14 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
     catch (e) { setUpErr(e instanceof Error && e.message !== "photo" ? e.message : "That file didn't work. Try a JPG or PNG photo."); setFace(null); setOwn(null); }
     finally { setUploading(false); }
   };
-  const code = START_HOOKS.find((h) => h[1] === hook)?.[0] ?? null;
+  const picked = (hook && lib?.find((r) => r.id === hook)) || null;
   const faceSrc = face === "you" ? own ?? "" : `/start/faces/${face}.webp`;
   const faceName = face === "you" ? "You" : cap(face ?? "");
   const i = step ? STEPS.indexOf(step) : 0;
   const back = step && i > 0 && step !== "analyze" && step !== "setup" ? () => go(step === "hook" ? "app" : step === "trial" ? "generate" : STEPS[i - 1]) : null;
   // A website shows as its domain; a typed name as typed; skipped: "your app".
   const site = safeSite(link) || "your app";
-  const hookViews = START_HOOKS.find((h) => h[1] === hook)?.[2];
+  const hookViews = picked ? fmtViews(picked.views ?? null) : "";
   // Saves the picks on the account (the setup screen). The trial screen only opens once they are saved.
   const save = useCallback(async (): Promise<boolean> => {
     const body = { ref: hook, site: link.trim(), face: face === "you" ? { kind: "photo", mediaId: ownId } : { kind: "character", id: face } };
@@ -229,16 +245,13 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
 
         {step === "hook" && (
           <Screen title="Pick a viral hook" sub={`These already went viral. Pick one and we'll remake it for ${site}.`}>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6 lg:gap-3">
-              {START_HOOKS.map(([c, id, views], k) => (
-                <button key={id} type="button" aria-label={`Hook with ${views} views`} aria-pressed={hook === id} onClick={() => setHook(id)} className={`relative aspect-[9/16] overflow-hidden rounded-xl bg-raised ring-offset-2 ring-offset-bg ${hook === id ? "ring-[3px] ring-accent" : ""}`}>
-                  <img src={hookSrc(c, "s")} alt="" width={216} height={384} loading={k < 12 ? "eager" : "lazy"} decoding="async" className="absolute inset-0 h-full w-full object-cover" />
-                  {hook === id && motion && <video src={hookSrc(c, "mp4")} poster={hookSrc(c, "s")} muted loop playsInline autoPlay className="absolute inset-0 h-full w-full scale-[1.01] object-cover" />}
-                  <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[11.5px] font-bold text-white">{views} views</span>
-                  {hook === id && <span className="absolute top-1.5 right-1.5 grid h-6 w-6 place-items-center rounded-full bg-accent text-white"><Check className="h-4 w-4" /></span>}
-                </button>
-              ))}
-            </div>
+            {lib ? <HookGrid hooks={lib} hook={hook} motion={motion} onPick={setHook} /> : libErr ? (
+              <button type="button" onClick={retryLib} className="h-12 self-start bg-accent px-5 text-[16px] font-semibold text-white">Couldn&apos;t load the hooks. Try again</button>
+            ) : (
+              <div aria-busy="true" aria-label="Loading hooks" className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6 lg:gap-3">
+                {Array.from({ length: 12 }, (_, k) => <div key={k} className="aspect-[9/16] animate-pulse rounded-xl bg-raised" />)}
+              </div>
+            )}
             <Next onClick={() => go("face")} disabled={!hook} hint="Pick a hook first">Use this hook</Next>
           </Screen>
         )}
@@ -271,14 +284,23 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
           </Screen>
         )}
 
-        {step === "generate" && code && face && (
+        {/* Back with saved picks: the library (for the picked hook's video) may still be loading. */}
+        {(step === "generate" || step === "trial") && !picked && (
+          <div className="grid flex-1 place-items-center py-20">
+            {lib ? (
+              // The saved hook left the library since: pick another (the server refuses it too).
+              <button type="button" onClick={() => { setHook(null); go("hook"); }} className="h-12 bg-accent px-5 text-[16px] font-semibold text-white">That hook is gone. Pick another one</button>
+            ) : libErr ? <button type="button" onClick={retryLib} className="h-12 bg-accent px-5 text-[16px] font-semibold text-white">Couldn&apos;t load your hook. Try again</button> : <Loader2 className="h-7 w-7 animate-spin text-accent" aria-label="Loading" />}
+          </div>
+        )}
+        {step === "generate" && picked && face && (
           <Screen lgHideHead title="Ready to make your hook" sub={face === "you" ? `We remake this hook with your face, for ${site}.` : `${faceName} remakes this hook for ${site}.`}>
             <div className="flex flex-1 flex-col gap-5 lg:flex-row lg:items-center lg:justify-center lg:gap-16">
               {/* The hook, playing inside the realistic phone, with the AI face on it (phone and laptop). */}
               <Phone className="mx-auto w-[min(64vw,calc(52dvh*9/19.5))] lg:mx-0 lg:w-[clamp(260px,22vw,320px)]">
                 {/* Clipped and overscaled 1% so no light seam shows at the video's edges (sub-pixel rounding). */}
                 <div className="relative aspect-[9/16] w-full overflow-hidden bg-black">
-                  <video src={motion ? hookSrc(code, "mp4") : undefined} poster={hookSrc(code, "poster")} muted loop playsInline autoPlay={motion} className="absolute inset-0 h-full w-full scale-[1.01] object-cover" />
+                  <video src={motion ? videoOf(picked) : undefined} poster={coverOf(picked)} muted loop playsInline autoPlay={motion} className="absolute inset-0 h-full w-full scale-[1.01] object-cover" />
                   <span className="absolute top-[3cqw] left-[3cqw] bg-black/65 px-[2cqw] py-[0.6cqw] text-[4cqw] font-bold whitespace-nowrap text-white lg:hidden">Went viral, {hookViews} views</span>
                   <div className="absolute inset-x-0 -bottom-px flex items-center gap-[3cqw] bg-gradient-to-t from-black/85 via-black/45 to-transparent px-[4cqw] pt-[14cqw] pb-[4cqw]">
                     <img src={faceSrc} alt="" className="keep-round h-[13cqw] w-[13cqw] shrink-0 rounded-full border-2 border-white object-cover" />
@@ -294,7 +316,7 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
                 <div className="mt-8 border border-line bg-panel p-5 shadow-[0_10px_30px_-18px_rgba(15,23,42,0.35)]">
                   <span className="inline-flex items-center gap-1.5 bg-done/10 px-2.5 py-1 text-[12.5px] font-bold text-done"><span className="h-2 w-2 animate-pulse bg-done" />All set</span>
                   <div className="mt-4 flex flex-col divide-y divide-line [&>*]:py-3 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
-                    <Pick title="Viral hook" sub={`Went viral, ${hookViews} views`}><img src={hookSrc(code, "s")} alt="" className="h-14 w-10 object-cover" /></Pick>
+                    <Pick title="Viral hook" sub={`Went viral, ${hookViews} views`}><img src={coverOf(picked)} alt="" className="h-14 w-10 object-cover" /></Pick>
                     <Pick title={face === "you" ? "Your face" : "Your AI face"} sub={faceName}><img src={faceSrc} alt="" className="keep-round h-12 w-12 rounded-full object-cover" /></Pick>
                     <Pick title="Made for" sub={site}><span className="grid h-12 w-12 place-items-center bg-accent-tint text-[20px] font-bold text-accent">{site === "your app" ? <Link2 className="h-5 w-5" /> : site.charAt(0).toUpperCase()}</span></Pick>
                   </div>
@@ -319,13 +341,45 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
 
         {step === "setup" && saving && <Setup own={face === "you"} saving={saving} onDone={(ok) => go(ok ? "trial" : "generate")} />}
 
-        {step === "trial" && code && face && <Trial code={code} faceSrc={faceSrc} trial={trial} savedAt={savedAt} motion={motion} onTrial={setTrial} retry={() => { setTrial(null); setLoadKey((k) => k + 1); }} onPicksChanged={() => { reload.current = true; setStep(null); setLoadKey((k) => k + 1); }} />}
+        {step === "trial" && picked && lib && face && <Trial hook={picked} strip={lib.slice(0, 10)} faceSrc={faceSrc} trial={trial} savedAt={savedAt} motion={motion} onTrial={setTrial} retry={() => { setTrial(null); setLoadKey((k) => k + 1); }} onPicksChanged={() => { reload.current = true; setStep(null); setLoadKey((k) => k + 1); }} />}
         </div>
         {/* Laptop only: the form steps get a wall of viral hooks beside them, so the page never looks like a phone. */}
         {laptop && (step === "app" || step === "analyze" || step === "setup") && <ReelPanel motion={motion} />}
         </div>
       </div>
     </div>
+  );
+}
+
+/** The whole library, most viewed first, put on screen 30 at a time as they scroll. Only the picked hook plays. */
+function HookGrid({ hooks, hook, motion, onPick }: { hooks: Reference[]; hook: string | null; motion: boolean; onPick: (id: string) => void }) {
+  const [shown, setShown] = useState(HOOK_BATCH);
+  const more = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = more.current;
+    if (!el || shown >= hooks.length) return;
+    // Starts loading the next batch a screen before they reach the end.
+    const io = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) setShown((n) => Math.min(n + HOOK_BATCH, hooks.length)); }, { rootMargin: "100% 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [shown, hooks.length]);
+  return (
+    <>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6 lg:gap-3">
+        {hooks.slice(0, shown).map((r, k) => {
+          const views = fmtViews(r.views ?? null);
+          return (
+            <button key={r.id} type="button" aria-label={views ? `Hook with ${views} views` : "Hook"} aria-pressed={hook === r.id} onClick={() => onPick(r.id)} className={`relative aspect-[9/16] overflow-hidden rounded-xl bg-raised ring-offset-2 ring-offset-bg ${hook === r.id ? "ring-[3px] ring-accent" : ""}`}>
+              <img src={coverOf(r)} alt="" width={216} height={384} loading={k < 12 ? "eager" : "lazy"} decoding="async" className="absolute inset-0 h-full w-full object-cover" />
+              {hook === r.id && motion && <video src={videoOf(r)} poster={coverOf(r)} muted loop playsInline autoPlay preload="metadata" className="absolute inset-0 h-full w-full scale-[1.01] object-cover" />}
+              {views && <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[11.5px] font-bold text-white">{views} views</span>}
+              {hook === r.id && <span className="absolute top-1.5 right-1.5 grid h-6 w-6 place-items-center rounded-full bg-accent text-white"><Check className="h-4 w-4" /></span>}
+            </button>
+          );
+        })}
+      </div>
+      {shown < hooks.length && <div ref={more} aria-hidden className="h-px" />}
+    </>
   );
 }
 
@@ -397,7 +451,7 @@ function Setup({ own, saving, onDone }: { own: boolean; saving: Promise<boolean>
   );
 }
 
-function Trial({ code, faceSrc, trial, savedAt, motion, onTrial, retry, onPicksChanged }: { code: string; faceSrc: string; trial: boolean | null | "error"; savedAt: string | null; motion: boolean; onTrial: (t: boolean) => void; retry: () => void; onPicksChanged: () => void }) {
+function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, retry, onPicksChanged }: { hook: Reference; strip: Reference[]; faceSrc: string; trial: boolean | null | "error"; savedAt: string | null; motion: boolean; onTrial: (t: boolean) => void; retry: () => void; onPicksChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Starter, monthly: the free trial when the account can still start one (the server decides; Stripe shows the terms).
@@ -428,11 +482,11 @@ function Trial({ code, faceSrc, trial, savedAt, motion, onTrial, retry, onPicksC
       <div className="flex min-w-0 flex-col">
       {/* Hero: the hook they picked, playing, with their face, waiting behind one tap. */}
       <div className="relative overflow-hidden rounded-2xl bg-ink p-4 text-white lg:p-6">
-        <img src={hookSrc(code, "s")} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-md" />
+        <img src={coverOf(hook)} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-md" />
         <div className="relative flex items-center gap-4">
           <div className="relative shrink-0">
             <div className="aspect-[9/16] w-[104px] overflow-hidden rounded-xl bg-black ring-2 ring-white/80 lg:w-[150px]">
-              <video src={motion ? hookSrc(code, "mp4") : undefined} poster={hookSrc(code, "poster")} muted loop playsInline autoPlay={motion} className="h-full w-full scale-[1.01] object-cover" />
+              <video src={motion ? videoOf(hook) : undefined} poster={coverOf(hook)} muted loop playsInline autoPlay={motion} className="h-full w-full scale-[1.01] object-cover" />
             </div>
             <img src={faceSrc} alt="" className="absolute -right-3 -bottom-3 h-12 w-12 rounded-full border-[3px] border-accent object-cover" />
           </div>
@@ -452,10 +506,10 @@ function Trial({ code, faceSrc, trial, savedAt, motion, onTrial, retry, onPicksC
               marquee keyframes (list doubled, -50% loops seamlessly); stops for reduced motion. */}
           <div className="h-full w-full overflow-hidden" style={{ maskImage: "linear-gradient(to right, transparent, #000 14%, #000 86%, transparent)", WebkitMaskImage: "linear-gradient(to right, transparent, #000 14%, #000 86%, transparent)" }}>
             <div className="flex h-full w-max animate-[marquee_28s_linear_infinite] items-center gap-1.5 motion-reduce:animate-none">
-              {[...START_HOOKS.slice(0, 10), ...START_HOOKS.slice(0, 10)].map(([c, , v], k) => (
+              {[...strip, ...strip].map((r, k) => (
                 <div key={k} className="relative aspect-[9/16] h-[100px] shrink-0 overflow-hidden bg-raised">
-                  <img src={hookSrc(c, "s")} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent pt-3 pb-0.5 text-center text-[9.5px] font-bold text-white tabular-nums">{v}</span>
+                  <img src={coverOf(r)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent pt-3 pb-0.5 text-center text-[9.5px] font-bold text-white tabular-nums">{fmtViews(r.views ?? null)}</span>
                 </div>
               ))}
             </div>

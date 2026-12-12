@@ -119,14 +119,14 @@ async function main() {
   });
 
   // ---- /api/billing checkout passes eligibility ----
-  let trialAnswer = true, passed = [];
+  let trialAnswer = true, passed = [], usable = true;
   const route = load('src/app/api/billing/route.ts', {
     'next/server': { connection: async () => {} },
     '@/lib/plans': plans,
     '@/lib/server/stripe': { planOfPrice: () => null, stripe: () => ({}), stripeEnabled: () => true },
     '@/lib/server/billing-change': { changeSubscription() { throw Error('unexpected'); }, clearPendingChange() { throw Error('unexpected'); } },
     '@/lib/supabase/server': { getSessionUser: async () => ({ id: 'u1', email: 'a@fixture.invalid' }) },
-    '@/lib/server/onboarding': { readPicks: async () => ({ ref: 'r', face: { kind: 'character', id: 'ava' }, site: '', at: 'A' }), encodePicks: (p) => JSON.stringify(p) },
+    '@/lib/server/onboarding': { readPicks: async () => ({ ref: 'r', face: { kind: 'character', id: 'ava' }, site: '', at: 'A' }), encodePicks: (p) => JSON.stringify(p), hookUsable: async () => usable, HOOK_GONE: 'That hook is gone. Pick another one.' },
     '@/lib/server/billing-state': {
       applyBillingAction: async () => {}, BillingBusy: class extends Error {}, billingRow: async () => null,
       withBillingLock: async (_u, work) => work('token'),
@@ -138,6 +138,12 @@ async function main() {
   await ok('checkout route: eligible account gets the trial flag (from /start, with its picks)', async () => {
     trialAnswer = true; const r = await post({ action: 'checkout', plan: 'starter', cycle: 'monthly', from: 'start', picks: 'A' });
     assert.equal(r.status, 200); assert.equal(passed[6], true); assert.equal(passed[3], 'starter'); assert.ok(JSON.parse(passed[7].onboarding).ref === 'r');
+  });
+  await ok('checkout route: a hook that can no longer be made never opens Checkout (Codex 2026-12-12)', async () => {
+    trialAnswer = true; usable = false; passed = [];
+    const r = await post({ action: 'checkout', plan: 'starter', cycle: 'monthly', from: 'start', picks: 'A' });
+    usable = true;
+    assert.equal(r.status, 409); assert.equal((await r.json()).error, 'That hook is gone. Pick another one.'); assert.deepEqual(passed, []);
   });
   await ok('checkout route: a trial never opens without /start picks (founder 2026-12-12; Codex)', async () => {
     for (const body of [{}, { trial: true }, { trial: false }]) {

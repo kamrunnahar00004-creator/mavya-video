@@ -1,4 +1,5 @@
 "use client";
+import { inLibrary } from "@/lib/library-hooks";
 import { MediaVideo } from "@/components/media-video";
 import { ThumbImg } from "@/components/thumb-img";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -37,7 +38,7 @@ export function SourcePicker({ refs, source, onRefsChange, onPick, onClear, onLo
 
   // Pending hooks (not yet fit-checked) are hidden from users; the curator sees them tagged.
   // Dropped hooks stay in the data (training labels) but never show.
-  const library = useMemo(() => refs.filter((r) => (r.owner ?? "curated") === "curated" && (r.mediaId || r.sourceUrl) && (!r.pending || CURATOR) && r.review?.verdict !== "drop"), [refs]);
+  const library = useMemo(() => refs.filter((r) => inLibrary(r, CURATOR)), [refs]);
   const list = useMemo(() => [...library].filter((r) => (style === "all" || r.ai?.style === style)).sort((a, b) => {
     const x = sortValue(a, sort);
     const y = sortValue(b, sort);

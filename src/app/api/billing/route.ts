@@ -5,7 +5,7 @@ import { planOfPrice, stripe, stripeEnabled } from "@/lib/server/stripe";
 import { changeSubscription, clearPendingChange, startTrialNow, startedAndPaid } from "@/lib/server/billing-change";
 import { getSessionUser } from "@/lib/supabase/server";
 import { applyBillingAction, BillingBusy, billingRow, pendingCheckout, trialEligible, withBillingLock, type BillingRow } from "@/lib/server/billing-state";
-import { encodePicks, readPicks } from "@/lib/server/onboarding";
+import { encodePicks, readPicks, hookUsable, HOOK_GONE } from "@/lib/server/onboarding";
 
 export const maxDuration = 120;
 
@@ -108,6 +108,8 @@ export async function POST(request: Request) {
             if (!picks) return Response.json({ error: "Pick a hook first." }, { status: 400 });
             // The picks this page saved, not ones another tab saved since (Codex 2026-12-12).
             if (picks.at !== body.picks) return Response.json({ error: "Your picks changed in another tab. Have a look again.", picksChanged: true }, { status: 409 });
+            // The hook can still be made (it may have changed since the picks were saved): never a checkout otherwise.
+            if (!(await hookUsable(user.id, picks.ref))) return Response.json({ error: HOOK_GONE }, { status: 409 });
             from = { onboarding: encodePicks(picks) };
           }
           return Response.json({ url: await pendingCheckout(user, token, row, plan, cycle, origin, trial, from) });

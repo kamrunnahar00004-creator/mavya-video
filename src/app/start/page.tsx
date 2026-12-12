@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { preload } from "react-dom";
+import { URL_CATALOG } from "@/lib/library-cache";
 import type { Metadata } from "next";
 import { StartFlow, StartLoading } from "@/components/start-flow";
 
@@ -8,6 +10,8 @@ import { StartFlow, StartLoading } from "@/components/start-flow";
 export const metadata: Metadata = { title: "Make your first hook · Mavya", robots: { index: false } };
 
 export default function Start({ searchParams }: { searchParams: Promise<{ resume?: string }> }) {
+  // The hook library starts loading with the HTML, as on the app's library page; loadLibrary() picks this response up.
+  preload(URL_CATALOG, { as: "fetch", crossOrigin: "anonymous" });
   return (
     <Suspense fallback={<StartLoading />}>
       <Flow searchParams={searchParams} />

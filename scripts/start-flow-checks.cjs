@@ -12,9 +12,22 @@ const ok = (c, m) => { checks++; assert.ok(c, m); };
 const eq = (a, b, m) => { checks++; assert.equal(JSON.stringify(a), JSON.stringify(b), m); };
 const read = (f) => fs.readFileSync(f, 'utf8');
 
-const hooks = load('src/lib/onboarding-hooks.ts');
+const hooks = load('src/lib/library-hooks.ts');
 const characters = load('src/lib/characters.ts');
-const REF = hooks.START_HOOKS[4][1];
+const REF = '7d3c1f0e-2b4a-4c5d-8e9f-0a1b2c3d4e5f';
+/** Library rows the fake store knows: one good hook, and ones /start must refuse. */
+const REFS = {
+  [REF]: { id: REF, title: 'Viral', owner: 'curated', mediaId: 'b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d.mp4', sourceUrl: 'https://www.instagram.com/reel/GOOD123/', views: 5, analysis: null },
+  pending: { id: 'pending', owner: 'curated', mediaId: 'm.mp4', pending: true },
+  dropped: { id: 'dropped', owner: 'curated', mediaId: 'm.mp4', review: { verdict: 'drop' } },
+  founderDropped: { id: 'founderDropped', owner: 'curated', mediaId: 'm.mp4', sourceUrl: 'https://www.instagram.com/reel/DZ8__oTNbiZ/' },
+  noVideo: { id: 'noVideo', owner: 'curated', sourceUrl: 'https://example.com/' },
+  curatorUpload: { id: 'curatorUpload', owner: 'curated', mediaId: 'private.mp4', sourceUrl: 'https://www.instagram.com/reel/NoClip12345/' },
+  sharedUpload: { id: 'sharedUpload', owner: 'curated', mediaId: 'shared.mp4' },
+  missingClip: { id: 'missingClip', owner: 'curated', sourceUrl: 'https://www.instagram.com/reel/NoClip12345/' },
+  libraryClip: { id: 'libraryClip', owner: 'curated', sourceUrl: 'https://www.instagram.com/reel/DQabc123xyz/', views: 70 },
+  mine: { id: 'mine', owner: 'user', mediaId: 'm.mp4' },
+};
 const MEDIA = 'a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d.jpg';
 
 /** A fake account store (GoTrue merges app_metadata keys) and a fake app. Every call yields first, so parallel callers
@@ -31,7 +44,9 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   const store = {
     isMediaId: (id) => /^[0-9a-f-]{36}\.[a-z0-9]+$/.test(id),
     ownMedia: async (id, who) => media[id] && media[id].owner === who ? { mime: media[id].mime, size: 1 } : null,
-    getReference: async (id) => { await tick(); return id === REF ? { id, title: 'Viral', owner: 'curated', analysis: null } : null; },
+    getReference: async (id) => { await tick(); return REFS[id] ?? null; },
+    libraryHas: async (kind, code) => { await tick(); calls.push(['has', kind, code]); return code !== 'NoClip12345'; },
+    mediaStored: async (id) => { await tick(); return id === 'shared.mp4' ? { mime: 'video/mp4' } : null; },
     getRunStored: async (id) => { await tick(); return runs[id] ?? null; },
     getRun: async (id) => { await tick(); return runs[id] && !runs[id].deletedAt ? runs[id] : null; },
     createRun: async (who, id, source) => { await tick(); calls.push(['create', id]); runs[id] ??= { id, sourceRefId: source.id, hook: { mode: 'upload', text: '', source: 'library' }, picked: undefined }; return runs[id]; },
@@ -45,7 +60,7 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   const mod = load('src/lib/server/onboarding.ts', {
     'node:crypto': require('node:crypto'),
     '@/lib/characters': characters,
-    '@/lib/onboarding-hooks': hooks,
+    '@/lib/library-hooks': hooks,
     '@/lib/server/generation-jobs': gen,
     '@/lib/server/product-read': product,
     '@/lib/server/store': store,
@@ -54,14 +69,19 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   return { mod, users, runs, jobs, calls };
 }
 
-finish('start-flow-checks', 109, () => checks, async () => {
-  // The hook list: real library ids, founder-dropped hooks left out, every picture and clip on disk.
-  const H = hooks.START_HOOKS;
-  ok(H.length === 47 && new Set(H.map((h) => h[1])).size === 47 && new Set(H.map((h) => h[0])).size === 47, '47 hooks, no repeats');
-  ok(!H.some((h) => ['DZ8__oTNbiZ', 'DeDepLxNWBO', 'Dal4KNut1oI'].includes(h[0])), 'hooks the founder dropped are not offered');
-  ok(H.every((h) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(h[1]) && /^[\d.]+[MK]$/.test(h[2])), 'each hook: a library id and its views');
-  ok(H.every((h) => ['-s.webp', '.webp', '.mp4'].every((x) => fs.existsSync(`public/start/hooks/${h[0]}${x}`))), 'every hook has its small picture, poster and clip');
-  ok(H.every((h) => fs.statSync(`public/start/hooks/${h[0]}-s.webp`).size < 20_000), 'grid pictures stay small (under 20 KB each)');
+finish('start-flow-checks', 123, () => checks, async () => {
+  // The hooks: the whole library, same rule as the app's library (founder 2026-12-12), most viewed first.
+  {
+    const lib = [{ id: 'a', owner: 'curated', mediaId: 'a.mp4', views: 10 }, { id: 'b', owner: 'curated', mediaId: 'b.mp4', views: 900 }, { id: 'c', mediaId: 'c.mp4', views: 50 }, ...Object.values(REFS)];
+    eq(hooks.startHooks(lib).map((r) => r.id), ['b', 'libraryClip', 'c', 'a', REF, 'curatorUpload', 'missingClip', 'sharedUpload'], 'every library hook, most viewed first (no upload needed: the cut clip by its code); pending, dropped, no-video and own uploads left out');
+    eq([hooks.hookVideoUrl(REFS.libraryClip), hooks.hookVideoUrl(REFS[REF])], ['/api/examples/DQabc123xyz?part=hook', '/api/media/' + REFS[REF].mediaId], 'plays the cut hook clip the generator uses, or the uploaded file');
+    const ex = read('src/app/api/examples/[code]/route.ts');
+    ok(/searchParams\.get\("part"\) === "hook" \? "hooks" : "sources"/.test(ex) && /libraryLink\(kind, code\)/.test(ex), 'the clip route serves the cut hook clip for ?part=hook');
+    ok(hooks.START_DROPPED.length === 3 && !hooks.startHookOk(REFS.founderDropped), 'the 3 hooks the founder dropped stay off /start');
+    const picker = read('src/components/source-picker.tsx');
+    ok(/refs\.filter\(\(r\) => inLibrary\(r, CURATOR\)\)/.test(picker), 'the app library and /start use the same rule (inLibrary)');
+    ok(!fs.existsSync('src/lib/onboarding-hooks.ts') && !fs.existsSync('public/start/hooks'), 'no fixed hook list or copied clips left');
+  }
   const flow = read('src/components/start-flow.tsx');
   const faces = [...flow.match(/const FACES = \[([^\]]+)\]/)[1].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
   ok(faces.length === characters.CHARACTERS.length && faces.every((f) => characters.CHARACTERS.some((c) => c.id === f) && fs.existsSync(`public/start/faces/${f}.webp`)), 'every face on /start is a real character with its small picture');
@@ -102,7 +122,7 @@ finish('start-flow-checks', 109, () => checks, async () => {
   // Saved picks are checked on every read.
   const good = { ref: REF, face: { kind: 'character', id: 'ava' }, site: 'x.io', at: 'now' };
   eq(mod.parsePicks(good), good, 'good picks read back');
-  eq(mod.parsePicks({ ...good, ref: '00000000-0000-4000-8000-000000000000' }), null, 'a hook not on /start: ignored');
+  eq([mod.parsePicks({ ...good, ref: '../etc' }), mod.parsePicks({ ...good, ref: 'x'.repeat(65) })], [null, null], 'a hook id that is not an id: ignored (library checks happen on save and when the hook is made)');
   eq(mod.parsePicks({ ...good, face: { kind: 'character', id: 'nobody' } }), null, 'an unknown face: ignored');
   eq(mod.parsePicks({ ...good, face: { kind: 'described', text: 'x' } }), null, 'only a character or a photo');
   eq(mod.parsePicks({ ...good, runId: 'bad', extra: 1 }), good, 'a bad video id and unknown keys are dropped');
@@ -111,7 +131,7 @@ finish('start-flow-checks', 109, () => checks, async () => {
   // Saving.
   {
     const w = world({ media: { [MEDIA]: { owner: 'u1', mime: 'image/jpeg' }, ['b' + MEDIA.slice(1)]: { owner: 'u2', mime: 'image/jpeg' } } });
-    eq(await w.mod.savePicks('u1', { ref: 'x', face: good.face }), { error: 'Pick a hook first.', status: 400 }, 'unknown hook: refused');
+    eq(await w.mod.savePicks('u1', { ref: 'x', face: good.face }), { error: 'That hook is gone. Pick another one.', status: 400 }, 'unknown hook: refused');
     eq(await w.mod.savePicks('u1', { ref: REF, face: { kind: 'character', id: '../etc' } }), { error: 'Pick a face first.', status: 400 }, 'bad face: refused');
     eq((await w.mod.savePicks('u1', { ref: REF, face: { kind: 'photo', mediaId: 'b' + MEDIA.slice(1) } })).status, 400, "someone else's photo: refused");
     const saved = await w.mod.savePicks('u1', { ref: REF, face: { kind: 'photo', mediaId: MEDIA }, site: ' yourapp.com/?ref=abc ' });
@@ -181,7 +201,11 @@ finish('start-flow-checks', 109, () => checks, async () => {
   }
   {
     const w = world();
-    eq(await w.mod.savePicks('u1', { ref: hooks.START_HOOKS[0][1], face: good.face }), { error: 'That hook is gone. Pick another one.', status: 400 }, 'a hook removed from the library cannot be picked');
+    for (const ref of ['5e0c1f0e-2b4a-4c5d-8e9f-0a1b2c3d4e5f', 'pending', 'dropped', 'founderDropped', 'noVideo', 'mine', 'missingClip', 'curatorUpload']) eq(await w.mod.savePicks('u1', { ref, face: good.face }), { error: 'That hook is gone. Pick another one.', status: 400 }, `not offered, cannot be saved: ${ref}`);
+    ok('picks' in (await w.mod.savePicks('u1', { ref: REF, face: good.face })), 'any hook in the library can be saved');
+    ok('picks' in (await world().mod.savePicks('u1', { ref: 'sharedUpload', face: good.face })), 'an uploaded library hook everyone may read can be saved');
+    { const w2 = world(); ok('picks' in (await w2.mod.savePicks('u1', { ref: 'libraryClip', face: good.face })) && w2.calls.some((c) => c[0] === 'has' && c[1] === 'hooks' && c[2] === 'DQabc123xyz'), 'a library hook with only its cut clip can be saved, once the clip is checked in storage'); }
+    eq(await w.mod.savePicks('u1', { ref: '../x', face: good.face }), { error: 'Pick a hook first.', status: 400 }, 'not an id: refused');
   }
   {
     const w = world();
@@ -202,7 +226,7 @@ finish('start-flow-checks', 109, () => checks, async () => {
   }
   {
     const w = world();
-    const failing = load('src/lib/server/onboarding.ts', { 'node:crypto': require('node:crypto'), '@/lib/characters': characters, '@/lib/onboarding-hooks': hooks, '@/lib/server/generation-jobs': { reserveGeneration: async () => { throw new Error('db down'); }, advanceGeneration: async () => {} }, '@/lib/server/product-read': {}, '@/lib/server/store': { getRunStored: async () => null, getReference: async () => ({ id: REF }), createRun: async (w2, id) => ({ id, hook: { face: { kind: 'character', id: 'ava' } } }), updateRun: async () => null, getRun: async () => null, isMediaId: () => true, ownMedia: async () => null }, '@/lib/supabase/server': { createSupabaseAdminClient: () => null } });
+    const failing = load('src/lib/server/onboarding.ts', { 'node:crypto': require('node:crypto'), '@/lib/characters': characters, '@/lib/library-hooks': hooks, '@/lib/server/generation-jobs': { reserveGeneration: async () => { throw new Error('db down'); }, advanceGeneration: async () => {} }, '@/lib/server/product-read': {}, '@/lib/server/store': { getRunStored: async () => null, getReference: async () => ({ id: REF }), createRun: async (w2, id) => ({ id, hook: { face: { kind: 'character', id: 'ava' } } }), updateRun: async () => null, getRun: async () => null, isMediaId: () => true, ownMedia: async () => null }, '@/lib/supabase/server': { createSupabaseAdminClient: () => null } });
     let threw = false;
     try { await failing.startOnboardingHook('u1', picksOf()); } catch { threw = true; }
     ok(threw && !w.users.u1.app_metadata.onboarding_run, 'storage down: it throws (the webhook answers 500 and Stripe delivers again)');
@@ -226,7 +250,7 @@ finish('start-flow-checks', 109, () => checks, async () => {
   ok(/pending\.params\.cancel_url !== cancelUrl \|\| \(pending\.params\.metadata\?\.onboarding \?\? null\) !== \(from\?\.onboarding \?\? null\)/.test(billing), 'an open checkout from the other page or with other picks is replaced');
   const billRoute = read('src/app/api/billing/route.ts');
   ok(/typeof body\.trial === "boolean" && body\.trial !== trial\) return Response\.json\(\{[^}]*stale: true \}, \{ status: 409 \}\)/.test(billRoute), 'a stale trial offer is refused, the page looks again');
-  ok(/body\.from === "start"[\s\S]{0,200}readPicks\(user\.id\)[\s\S]{0,120}"Pick a hook first\."[\s\S]{0,400}encodePicks\(picks\)/.test(billRoute), 'checkout from /start takes the saved picks');
+  ok(/body\.from === "start"[\s\S]{0,200}readPicks\(user\.id\)[\s\S]{0,120}"Pick a hook first\."[\s\S]{0,700}hookUsable\(user\.id, picks\.ref\)[\s\S]{0,300}encodePicks\(picks\)/.test(billRoute), 'checkout from /start takes the saved picks');
   const ret = read('src/app/checkout/return/route.ts');
   ok(/const picks = decodePicks\(session\.metadata\?\.onboarding\);/.test(ret) && /picks && sub0 && \["trialing", "active"\]\.includes\(sub0\.status\) \? await startOnboardingHook\(user\.id, picks\)\.catch/.test(ret) && /after\(\(\) => continueOnboarding\(user\.id, started\)\)/.test(ret), 'return page: the session\'s picks, only on a trialing or active plan, work after the reply');
   ok(ret.indexOf('await startOnboardingHook') > ret.indexOf('if (result === "conflict")') && /to\(started \? `\/studio\/\$\{started\.runId\}` : "\/studio"\)/.test(ret), 'only after billing is recorded; they land in the video');
@@ -289,8 +313,10 @@ finish('start-flow-checks', 109, () => checks, async () => {
   ok(/if \(e\.persisted\) opening = false;/.test(read('src/lib/checkout-client.ts')) && /if \(r\.busy\) \{ setBusy\(false\); return; \}/.test(flow), 'back from Stripe: the button works again at once');
   ok(/\{laptop && \(step === "app"/.test(flow) && /useMedia\("\(prefers-reduced-motion: reduce\)"\)/.test(flow) && /autoPlay=\{motion\}/.test(flow), 'phones never load the laptop-only reel; less motion: still pictures');
   ok(/free \? "Start my free trial" : `Start for \$\$\{STARTER\.price\}\/mo`/.test(flow), 'no trial left: the button says the price');
-  ok(/loading=\{k < 12 \? "eager" : "lazy"\}/.test(flow) && /hookSrc\(c, "s"\)/.test(flow) && !/design-demo/.test(flow), 'grid: small pictures, lazy below the first rows, no mockup files');
-  ok(/\{hook === id && motion && <video/.test(flow), 'only the picked hook plays');
+  ok(/loading=\{k < 12 \? "eager" : "lazy"\}/.test(flow) && /src=\{coverOf\(r\)\}/.test(flow) && !/design-demo/.test(flow), 'grid: the library covers, lazy below the first rows, no mockup files');
+  ok(/\{hook === r\.id && motion && <video src=\{videoOf\(r\)\}/.test(flow), 'only the picked hook plays');
+  ok(/const HOOK_BATCH = 30;/.test(flow) && /hooks\.slice\(0, shown\)/.test(flow) && /new IntersectionObserver/.test(flow), 'the whole library, 30 at a time as they scroll');
+  ok(/loadLibrary\(\)\.then\(\(page\) => \{ if \(alive\) setLib\(startHooks\(page\.items\)\)/.test(flow) && /preload\(URL_CATALOG/.test(read('src/app/start/page.tsx')), 'same cached library list as the app, loaded with the page');
   ok(/"set", "start_step", step/.test(flow), 'Clarity tags each step');
   ok(/if \(r\?\.status === 401\)/.test(flow) && /j\.pastDue\) \{ window\.location\.assign\("\/settings\/billing"\)/.test(flow), 'signed out or payment overdue: sent where they belong');
   ok(/c\.toBlob[\s\S]{0,80}"image\/jpeg", 0\.9/.test(flow), 'input capped; photos shrunk to JPEG before upload');
