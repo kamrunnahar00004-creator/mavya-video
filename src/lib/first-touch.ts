@@ -62,6 +62,32 @@ export function readSource(raw: string | undefined | null): Source | null {
 /** True when the tagged visit came before the account existed (a returning user's later visit never counts). */
 export const beforeSignup = (s: Source, createdAt: string) => Date.parse(s.at) <= Date.parse(createdAt) + 60_000;
 
+/**
+ * Late save (founder 2026-12-12): Facebook's in-app browser lost the cookie between the ad's landing page and sign-up
+ * for 2 of about 15 ad signups, then put the ad's UTMs back on the next page (/pricing), after the account was made.
+ * A tagged page within this window of the account being made still counts as where it came from; later never does.
+ */
+export const LATE_SAVE_MS = 30 * 60 * 1000;
+export function lateSaveOk(createdAt: string | undefined, now: number): boolean {
+  const made = createdAt ? Date.parse(createdAt) : NaN;
+  if (Number.isNaN(made)) return false;
+  const age = now - made;
+  return age >= -60_000 && age <= LATE_SAVE_MS;
+}
+
+/** Signed in, as far as the page can tell: Supabase's session cookie (sb-<project>-auth-token, maybe split in parts). */
+export const hasSessionCookie = (cookies: string) => /(^|;\s*)sb-[A-Za-z0-9_-]+-auth-token(\.\d+)?=/.test(cookies);
+
+/** Only the ad's codes from a query, for passing them along a redirect (null when there are none). */
+export function adQuery(search: string): string | null {
+  let params: URLSearchParams;
+  try { params = new URLSearchParams(search); } catch { return null; }
+  const out = new URLSearchParams();
+  for (const k of KEYS) { const v = params.get(k); if (v) out.set(k, v.slice(0, k === "fbclid" ? 400 : 200)); }
+  const s = out.toString();
+  return s ? s : null;
+}
+
 /** The cookie value, kept under 3,000 bytes (browsers drop cookies over 4 KB; non-Latin names encode large, Codex). */
 export function writeSource(s: Source): string {
   const out: Source = { ...s };

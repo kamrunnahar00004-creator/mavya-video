@@ -1,6 +1,7 @@
 import { safeNext } from "@/lib/auth-next";
 import { NextResponse, type NextRequest } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { adQuery } from "@/lib/first-touch";
 
 const RESET = "/reset-password";
 
@@ -21,7 +22,9 @@ export async function GET(request: NextRequest) {
     const { error } = tokenHash
       ? await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" })
       : await supabase.auth.exchangeCodeForSession(code!);
-    if (!error) return NextResponse.redirect(reset ? `${origin}${RESET}` : `${origin}/auth/continue?next=${encodeURIComponent(next)}`);
+    // The ad's codes, when this link carries them, go along to /auth/continue (it saves them if the cookie was lost).
+    const ad = adQuery(request.nextUrl.search);
+    if (!error) return NextResponse.redirect(reset ? `${origin}${RESET}` : `${origin}/auth/continue?next=${encodeURIComponent(next)}${ad ? `&${ad}` : ""}`);
     } catch {
       console.error("auth_callback_failed");
     }

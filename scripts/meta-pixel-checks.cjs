@@ -57,7 +57,7 @@ finish('meta-pixel-checks', EXPECTED, () => checks, async () => {
     const route = load('src/app/auth/continue/route.ts', {
       'next/server': { ...nextServer, after: (fn) => welcomed.push(fn) },
       '@/lib/server/welcome-email': { sendWelcome: async (u) => u.id },
-      '@/lib/first-touch': { SOURCE_COOKIE: 'mavya_src', readSource: () => null, beforeSignup: () => false },
+      '@/lib/first-touch': { SOURCE_COOKIE: 'mavya_src', readSource: () => null, beforeSignup: () => false, sourceFromSearch: () => null },
       '@/lib/server/signup-source': { saveSource: async () => true },
       '@/lib/server/meta-capi': { PIXEL_OK_COOKIE: 'mv_px', clientIp: () => null, fbcFrom: () => null, sendCapi: async () => 'capi' },
       '@/lib/auth-next': { safeNext: (n) => n || '/studio' },

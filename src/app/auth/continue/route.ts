@@ -5,7 +5,7 @@ import { getSessionUser } from "@/lib/supabase/server";
 import { billingRow } from "@/lib/server/billing-state";
 import { NEW_ACCOUNT_MS, SIGNUP_COOKIE, isNewSignup, signupEventId } from "@/lib/meta-pixel";
 import { sendWelcome } from "@/lib/server/welcome-email";
-import { SOURCE_COOKIE, beforeSignup, readSource } from "@/lib/first-touch";
+import { SOURCE_COOKIE, beforeSignup, readSource, sourceFromSearch } from "@/lib/first-touch";
 import { saveSource } from "@/lib/server/signup-source";
 import { PIXEL_OK_COOKIE, clientIp, fbcFrom, sendCapi } from "@/lib/server/meta-capi";
 
@@ -25,8 +25,10 @@ export async function GET(request: NextRequest) {
     after(() => sendWelcome(user));
     // Where they came from (the ad's codes from their first tagged visit, made before the account), saved on the account.
     // The cookie stays until it expires: a failed save can be retried, and a saved one is never overwritten (Codex).
-    const source = readSource(request.cookies.get(SOURCE_COOKIE)?.value);
-    if (source && beforeSignup(source, user.created_at)) after(() => saveSource(user.id, source));
+    // No cookie (Facebook's in-app browser lost it, founder 2026-12-12): the ad's codes passed along in this link count too.
+    const cookie = readSource(request.cookies.get(SOURCE_COOKIE)?.value);
+    const source = cookie && beforeSignup(cookie, user.created_at) ? cookie : cookie ? null : sourceFromSearch(new URL(request.url).search, new Date(user.created_at));
+    if (source) after(() => saveSource(user.id, source));
     // The same signup from the server too (founder 2026-12-06: Meta saw 2 of 6 ad signups), with the Pixel's event id so
     // Meta counts it once. Only where the Pixel may run (mv_px=1, set by the browser before signup).
     const c = request.cookies;
