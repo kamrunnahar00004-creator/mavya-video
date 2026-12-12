@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { load, finish } = require('./check-module.cjs');
+const { load, loadContinue, finish } = require('./check-module.cjs');
 process.chdir(path.join(__dirname, '..'));
 let checks = 0;
 const ok = (c, m) => { checks++; assert.ok(c, m); };
@@ -40,7 +40,7 @@ finish('signup-source-checks', 29, () => checks, async () => {
   eq(await save('u2', s, db({ signup_source: { at: 'old' } })), false, 'already has one: kept, never overwritten');
   eq(await save('u3', s, db({}, true)), false, 'a failed save never throws (signup goes on)');
 
-  const route = fs.readFileSync('src/app/auth/continue/route.ts', 'utf8');
+  const route = fs.readFileSync('src/lib/server/after-sign-in.ts', 'utf8');
   ok(/isNewSignup\(user\.created_at, Date\.now\(\)\)\)[\s\S]*const cookie = readSource\(request\.cookies\.get\(SOURCE_COOKIE\)\?\.value\);[\s\S]*const source = cookie && beforeSignup\(cookie, user\.created_at\) \? cookie : cookie \? null : sourceFromSearch\(new URL\(request\.url\)\.search, new Date\(user\.created_at\)\);\s*if \(source\) after\(\(\) => saveSource\(user\.id, source\)\)/.test(route) && !/SOURCE_COOKIE, ""/.test(route), 'only a brand-new account; the cookie wins (only a visit made before it existed); no cookie: the codes in the link; after the redirect; cookie kept so a failed save can retry');
   eq([ft.beforeSignup({ at: '2026-11-27T12:00:00Z' }, '2026-11-27T12:05:00Z'), ft.beforeSignup({ at: '2026-11-27T12:10:00Z' }, '2026-11-27T12:05:00Z')], [true, false], 'a tagged visit after the account was made never counts');
   eq(ft.sourceFromSearch('?utm_campaign=%E6%97%A5%E6%9C%AC%E3%82%AD%E3%83%A3%E3%83%B3%E3%83%9A%E3%83%BC%E3%83%B3&utm_id=120200', now), { at: now.toISOString(), utm_campaign: '日本キャンペーン', utm_id: '120200' }, 'non-Latin campaign names and utm_id kept');
@@ -81,7 +81,7 @@ finish('signup-source-checks', 29, () => checks, async () => {
   const px = load('src/lib/meta-pixel.ts', {}, {}, { Date, JSON, crypto: globalThis.crypto, TextEncoder });
   async function cont(url, cookie) {
     const saved = [];
-    const route = load('src/app/auth/continue/route.ts', {
+    const route = loadContinue( {
       'next/server': { ...nextServer, after: (fn) => { const p = fn(); return p; } },
       '@/lib/server/welcome-email': { sendWelcome: async () => true },
       '@/lib/first-touch': ft,

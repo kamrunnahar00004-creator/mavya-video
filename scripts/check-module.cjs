@@ -21,3 +21,8 @@ exports.finish=(name,expected,count,work,ms=60000)=>{
   done=true;process.exitCode=0;console.log(`${name}: ${count()} checks pass`);
  },(e)=>{clearTimeout(watchdog);console.error(e);process.exit(1);});
 };
+/** /auth/continue with its shared afterSignIn (src/lib/server/after-sign-in.ts) loaded from the same stubs. */
+exports.loadContinue=(stubs={},env={},globals={})=>{
+ const lib=exports.load('src/lib/server/after-sign-in.ts',stubs,env,globals);
+ return exports.load('src/app/auth/continue/route.ts',{...stubs,'@/lib/server/after-sign-in':lib},env,globals);
+};

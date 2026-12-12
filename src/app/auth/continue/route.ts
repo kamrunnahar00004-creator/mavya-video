@@ -1,61 +1,8 @@
-import { NextResponse, after, type NextRequest } from "next/server";
-import { safeNext } from "@/lib/auth-next";
-import { allowance } from "@/lib/server/usage";
+import type { NextRequest } from "next/server";
 import { getSessionUser } from "@/lib/supabase/server";
-import { billingRow } from "@/lib/server/billing-state";
-import { NEW_ACCOUNT_MS, SIGNUP_COOKIE, isNewSignup, signupEventId } from "@/lib/meta-pixel";
-import { sendWelcome } from "@/lib/server/welcome-email";
-import { SOURCE_COOKIE, beforeSignup, readSource, sourceFromSearch } from "@/lib/first-touch";
-import { saveSource } from "@/lib/server/signup-source";
-import { PIXEL_OK_COOKIE, clientIp, fbcFrom, sendCapi } from "@/lib/server/meta-capi";
+import { afterSignIn } from "@/lib/server/after-sign-in";
 
-/**
- * Where people land after signing in or signing up (password, Google or the email link).
- * Founder 2026-10-24, changed 2026-12-12: anyone without a plan goes to /start (pick a hook and a face, then the free trial); people with a plan (and admins)
- * continue to where they were going.
- */
+/** After a password sign-in or sign-up (src/components/auth-modal.tsx). Google skips this hop: /auth/callback runs the same afterSignIn. */
 export async function GET(request: NextRequest) {
-  const user = await getSessionUser();
-  const response = await destination(request, user);
-  // A brand-new account: the Meta Pixel fires CompleteRegistration once on the next page (src/components/meta-pixel.tsx).
-  if (user && isNewSignup(user.created_at, Date.now())) {
-    const eventId = await signupEventId(user.id);
-    response.cookies.set(SIGNUP_COOKIE, eventId, { path: "/", maxAge: NEW_ACCOUNT_MS / 1000, sameSite: "lax", secure: true });
-    // Welcome email with the link to open on a computer (founder 2026-11-26), after the redirect: signup never waits.
-    after(() => sendWelcome(user));
-    // Where they came from (the ad's codes from their first tagged visit, made before the account), saved on the account.
-    // The cookie stays until it expires: a failed save can be retried, and a saved one is never overwritten (Codex).
-    // No cookie (Facebook's in-app browser lost it, founder 2026-12-12): the ad's codes passed along in this link count too.
-    const cookie = readSource(request.cookies.get(SOURCE_COOKIE)?.value);
-    const source = cookie && beforeSignup(cookie, user.created_at) ? cookie : cookie ? null : sourceFromSearch(new URL(request.url).search, new Date(user.created_at));
-    if (source) after(() => saveSource(user.id, source));
-    // The same signup from the server too (founder 2026-12-06: Meta saw 2 of 6 ad signups), with the Pixel's event id so
-    // Meta counts it once. Only where the Pixel may run (mv_px=1, set by the browser before signup).
-    const c = request.cookies;
-    after(() => sendCapi({
-      name: "CompleteRegistration", eventId, userId: user.id, email: user.email,
-      fbc: fbcFrom(c.get("_fbc")?.value, source), fbp: c.get("_fbp")?.value ?? null,
-      ip: clientIp(request.headers.get("x-forwarded-for")), userAgent: request.headers.get("user-agent"), url: `${new URL(request.url).origin}/`,
-    }, c.get(PIXEL_OK_COOKIE)?.value === "1"));
-  }
-  return response;
-}
-
-async function destination(request: NextRequest, user: Awaited<ReturnType<typeof getSessionUser>>) {
-  const { searchParams, origin } = new URL(request.url);
-  const next = safeNext(searchParams.get("next"), origin);
-  if (!user) return NextResponse.redirect(`${origin}/?auth=login`);
-  try {
-    // Back from Stripe (signed in on the way): the return page records the plan itself, so it goes first.
-    if (next.startsWith("/checkout/return?")) return NextResponse.redirect(`${origin}${next}`);
-    const a = await allowance(user.id);
-    if (!a.plan && a.limit !== null) {
-      const billing = await billingRow(user.id);
-      return NextResponse.redirect(`${origin}${billing?.status === "past_due" ? "/settings/billing" : "/start"}`);
-    }
-  } catch (error) {
-    // Billing unavailable: do not block sign-in; the app asks for a plan when an AI step needs one.
-    console.error("auth continue", error);
-  }
-  return NextResponse.redirect(`${origin}${next}`);
+  return afterSignIn(request, await getSessionUser());
 }

@@ -35,7 +35,7 @@ const mod=(env)=>load('src/lib/server/meta-capi.ts',{'@/lib/meta-pixel':pixel,'@
   ok(await on.sendCapi({...e,eventId:'signup-x'},true,fetcher)===false&&calls.length===1,'database down: the claim fails and nothing is sent');
   ok(await on.sendCapi({...e,eventId:'signup-y',userAgent:null},true,fetcher,claim)===false&&calls.length===1,'no user agent: not sent (Meta needs it)');
   ok(await on.sendCapi({...e,eventId:'s1'},true,async()=>{throw Error('down');},claim)===false&&await on.sendCapi({...e,eventId:'s2'},true,async()=>new Response('{}',{status:400}),claim)===false,'Meta down or refusing: false, never throws');
-  const cont=fs.readFileSync('src/app/auth/continue/route.ts','utf8');
+  const cont=fs.readFileSync('src/lib/server/after-sign-in.ts','utf8');
   ok(/after\(\(\) => sendCapi\(\{\s*name: "CompleteRegistration", eventId, userId: user\.id/.test(cont)&&/c\.get\(PIXEL_OK_COOKIE\)\?\.value === "1"\)\)/.test(cont)&&/response\.cookies\.set\(SIGNUP_COOKIE, eventId/.test(cont),'signup: sent after the redirect with the Pixel\'s id, only when allowed');
   const ret=fs.readFileSync('src/app/checkout/return/route.ts','utf8');
   ok(/name: kind === "trial" \? "StartTrial" : "Subscribe", eventId/.test(ret)&&/conversionCookie\(\{ kind, eventId, value, currency \}\)/.test(ret)&&/c\.get\(PIXEL_OK_COOKIE\)\?\.value === "1"\)\)/.test(ret),'trial or purchase: same id as the Pixel, only when allowed');

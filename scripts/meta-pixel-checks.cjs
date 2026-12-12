@@ -3,7 +3,7 @@
 // while keeping its redirects. Offline.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { load, finish } = require('./check-module.cjs');
+const { load, loadContinue, finish } = require('./check-module.cjs');
 process.chdir(path.join(__dirname, '..'));
 
 let checks = 0;
@@ -54,7 +54,7 @@ finish('meta-pixel-checks', EXPECTED, () => checks, async () => {
   const nextServer = require('next/server');
   const welcomed = [];
   async function run(user, plan) {
-    const route = load('src/app/auth/continue/route.ts', {
+    const route = loadContinue( {
       'next/server': { ...nextServer, after: (fn) => welcomed.push(fn) },
       '@/lib/server/welcome-email': { sendWelcome: async (u) => u.id },
       '@/lib/first-touch': { SOURCE_COOKIE: 'mavya_src', readSource: () => null, beforeSignup: () => false, sourceFromSearch: () => null },
