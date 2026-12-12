@@ -61,7 +61,7 @@ export function Landing() {
 
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <Link href="/studio" className="btn-primary h-[52px] px-5 text-[16px] sm:px-7">
-                Get 3 free hooks
+                Start free trial
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link href="/pricing" className="inline-flex h-[52px] items-center justify-center border border-line-strong bg-panel px-5 text-[16px] sm:px-7 font-bold text-text transition-colors hover:border-ink">
@@ -108,7 +108,7 @@ export function Landing() {
           <div aria-hidden className="pointer-events-none absolute left-1/2 top-0 h-[460px] w-[760px] -translate-x-1/2 -translate-y-1/3 rounded-full bg-[radial-gradient(closest-side,rgba(74,168,224,0.38),transparent)]" />
           <h2 className="relative max-w-[640px] text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[44px] text-white!">Start with a hook that already went viral.</h2>
           <Link href="/studio" className="btn-primary relative mt-8 h-12 px-7 text-[16px]">
-            Get 3 free hooks
+            Start free trial
             <ArrowRight className="h-4 w-4" />
           </Link>
           <p className="relative mt-4 text-[13.5px] font-semibold text-white/70">$0 today. Cancel anytime.</p>

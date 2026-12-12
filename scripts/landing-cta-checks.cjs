@@ -11,7 +11,7 @@ const s = fs.readFileSync('src/components/landing.tsx', 'utf8');
 
 ok(/No filming\. An AI face says the hook, then your app demo plays\./.test(s), 'subtitle: no filming, AI face says the hook, then the app demo (founder 2026-12-05)');
 ok(!/For your app<\/span>/.test(s) && !/My sister is actually nuts/.test(s), 'no script card: the video on the right explains it');
-ok((s.match(/>\s*Get 3 free hooks\s*</g) || []).length === 2 && !/>\s*Start free trial\s*</.test(s) && !/>\s*Sign up\s*</.test(s), 'hero and last call say Get 3 free hooks (founder 2026-12-03)');
+ok((s.match(/>\s*Start free trial\s*</g) || []).length === 2 && !/free hooks/.test(s) && !/>\s*Sign up\s*</.test(s), 'hero and last call say Start free trial, never "free hooks": the next step asks for a card (founder 2026-12-12, Clarity: 0 of 12 Meta signups gave one)');
 ok(/>\s*See pricing\s*</.test(s) && !/>\s*Billing\s*</.test(s), 'secondary button says See pricing');
 ok((s.match(/>\$0 today\. Cancel anytime\.</g) || []).length === 2 && !/3-day free trial\./.test(s) && !/AI faces/.test(s), 'under both buttons: $0 today. Cancel anytime. No AI-face count');
 ok(!/FACES|landing\/faces/.test(s), 'no avatar row');
