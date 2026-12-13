@@ -10,7 +10,7 @@ process.chdir(path.join(__dirname, '..'));
 
 let checks = 0;
 const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
-const EXPECTED = 31;
+const EXPECTED = 35;
 const tpl = load('src/lib/recovery-email.ts');
 const H = 3600_000;
 
@@ -32,6 +32,14 @@ finish('recovery-email-checks', EXPECTED, () => checks, async () => {
   ok(all[1].html.includes('20.2k views and 582 users') && all[1].html.includes('More posts. More views. More users.') && all[1].html.includes('You never film your face.'), "email 2 is the founder's copy");
   ok(!/[–—]/.test(all.map((m) => m.subject + m.html + m.text).join('')), 'no em or en dashes');
   ok(tpl.recoveryEmail(0, 'https://x.co/?a="><script>', 's').html.includes('&#34;&#62;&#60;script&#62;'), 'link escaped in HTML');
+  {
+    // Founder 2026-12-13: people who picked a hook and a face on /start get a short, urgent email 1 signed "Mavya".
+    const mine = tpl.recoveryEmail(0, 'https://mavya.app/pricing', 's', true);
+    ok(mine.subject === 'your hook?' && mine.text.startsWith('Hey there,\n\nYour hook is ready to make.\n\nStart your free trial and we make it right away.') && mine.html.includes('Start my 3-day free trial'), 'email 1 with picks: the founder\'s copy and the trial button');
+    ok(!/Farhan/.test(mine.html + mine.text) && /<p style="margin:0 0 28px">Mavya<\/p>/.test(mine.html), 'signed Mavya, no name');
+    ok(tpl.recoveryEmail(0, 'l', 's').subject === 'you were one click away' && tpl.recoveryEmail(1, 'l', 's', true).subject === tpl.recoveryEmail(1, 'l', 's').subject, 'no picks, or a later email: the usual copy');
+    ok(!/[\u2013\u2014]/.test(mine.html) && !/is ready\b(?! to make)/i.test(mine.text) && mine.html.includes('Unsubscribe'), 'no dashes, never claims the hook is made, unsubscribe kept');
+  }
 
   // runRecovery with stubs.
   const rows = new Set();

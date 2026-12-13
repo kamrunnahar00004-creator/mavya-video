@@ -5,6 +5,12 @@ import { stripe } from "@/lib/server/stripe";
 import { subscriptionOf } from "@/lib/server/usage";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { SITE, STEP_HOURS, DUE_WINDOW_H, dueStep, recoveryEmail } from "@/lib/recovery-email";
+import { readPicks } from "@/lib/server/onboarding";
+
+/** Email 1 only: did they pick a hook and a face on /start? Unreadable: the usual email. */
+async function picked(user: string, step: number): Promise<boolean> {
+  return step === 0 && Boolean(await readPicks(user).catch(() => null));
+}
 
 /**
  * Follow-up emails to everyone who signed up and did not start the trial (founder 2026-12-02: "anyone who signs up,
@@ -122,7 +128,7 @@ export async function runRecovery(now = Date.now(), fetcher: typeof fetch = fetc
     // Checked last, right before sending (Codex 2026-11-27: a payment can land after the Stripe list was read).
     if (await newerCheckout(user, s.id, s.created)) continue;
     if (await subscriptionOf(user)) continue;
-    if (!(await send(to, recoveryEmail(step, `${SITE}/pricing`, stopLink(user)), id, fetcher))) continue;
+    if (!(await send(to, recoveryEmail(step, `${SITE}/pricing`, stopLink(user), await picked(user, step)), id, fetcher))) continue;
     await record(id);
     sent++;
   }
@@ -138,7 +144,7 @@ export async function runRecovery(now = Date.now(), fetcher: typeof fetch = fetc
     if (await stopped(u.id)) continue;
     if (await anyCheckout(u.id)) continue;
     if (await subscriptionOf(u.id)) continue;
-    if (!(await send(to, recoveryEmail(step, `${SITE}/pricing`, stopLink(u.id)), id, fetcher))) continue;
+    if (!(await send(to, recoveryEmail(step, `${SITE}/pricing`, stopLink(u.id), await picked(u.id, step)), id, fetcher))) continue;
     await record(id);
     sent++;
   }

@@ -58,8 +58,21 @@ const STEPS: { subject: string; lines: Line[]; ask: string; plain?: true }[] = [
   },
 ];
 
-/** Email `step` (0 to 3): subject, HTML and plain text. `link` reopens their checkout; `stop` unsubscribes. */
-export function recoveryEmail(step: number, link: string, stop: string): { subject: string; html: string; text: string } {
+/** Email 1 for someone who already picked a hook and a face on /start (founder 2026-12-13, copy chosen with the
+    founder): short and urgent, signed "Mavya" (no name). "Ready to make", never "ready": nothing is made before the trial. */
+const PICKED_FIRST = {
+  subject: "your hook?",
+  lines: ["Hey there,", "Your hook is ready to make.", "Start your free trial and we make it right away.", "Did something stop you? Just reply. I read every email."],
+};
+
+/** Email `step` (0 to 3): subject, HTML and plain text. `link` reopens their checkout; `stop` unsubscribes. `picked`:
+    they picked a hook and a face on /start; it changes email 1 only. */
+export function recoveryEmail(step: number, link: string, stop: string, picked = false): { subject: string; html: string; text: string } {
+  if (step === 0 && picked) {
+    const html = wrap(PICKED_FIRST.lines.map((l) => p(esc(l))).join("") + button(link) + RISK + `<p style="margin:0 0 28px">Mavya</p>` + footer(stop));
+    const text = [...PICKED_FIRST.lines, `Start my 3-day free trial: ${link}`, "Free for 3 days. Cancel anytime.", "", "Mavya", "", `Unsubscribe: ${stop}`].join("\n\n");
+    return { subject: PICKED_FIRST.subject, html, text };
+  }
   const s = STEPS[step];
   const gif = `<a href="${esc(link)}"><img src="${SITE}/email/before-after.gif" width="420" alt="A viral hook and the same hook made with Mavya" style="display:block;width:100%;max-width:420px;height:auto;border-radius:8px;margin:0 0 18px"></a>`;
   const body = s.lines.map((l) => (typeof l === "string" ? p(esc(l)) : gif)).join("") + (s.ask ? p(esc(s.ask)) : "");
