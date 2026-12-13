@@ -97,7 +97,12 @@ export function RunView() {
   /** Phone uploads already placed in this video (Upload from phone), so a note is never placed twice. */
   const placedPhone = useRef(new Set<string>());
   /** The slot the phone's videos go into first (a slot's Phone button). */
-  const phoneTarget = useRef<string | null>(null);
+  // A new object each time Phone is pressed, so a placement still running never clears a newer press for the same clip.
+  const phoneTarget = useRef<{ id: string } | null>(null);
+  /** Phone notes being placed and not saved yet: another check (a QR panel shown again meanwhile) never clears them. */
+  const placingPhone = useRef(new Set<string>());
+  /** Phone notes placed but whose save failed: cleared only once a later save goes through (Codex 2026-12-13). */
+  const unsavedPhone = useRef(new Set<string>());
   const [missing, setMissing] = useState<string | null>(null);
   /** A video New video opened before the server finished creating it, and the create failed: offer to retry. */
   const [createFailed, setCreateFailed] = useState<{ id: string; sourceRefId?: string } | null>(null);
@@ -1064,10 +1069,14 @@ export function RunView() {
   };
   const placePhoneClips = async (list: { key: string; mediaId: string; seconds: number | null }[]): Promise<number | void> => {
     if (layerPhoneOwner.current) return placeLayerPhone(layerPhoneOwner.current, list);
+    // One placement at a time: a check while another is still placing (a QR panel shown again) leaves the notes for the
+    // next check, so two never fill the same clip (Codex 2026-12-13).
+    if (placingPhone.current.size) return 0;
     // Already in the video (placed before a reload, or a note sent twice; also a video on top of a clip): only cleared,
     // never placed again (Codex).
     // The slot chosen when this upload came in, even if another slot's QR opens while it loads (Codex 2026-11-29).
-    const slot = phoneTarget.current;
+    const target = phoneTarget.current;
+    const slot = target?.id ?? null;
     const cur0 = runRef.current ?? run;
     const inVideo = new Set([...demoClips(cur0).map((c) => c.mediaId), ...[...(cur0.hook.layers ?? []), ...demoClips(cur0).flatMap((c) => c.layers ?? [])].map((l) => l.mediaId)].filter(Boolean));
     // A note taken for a layer and not saved yet (or one that did not fit) is the layer's: never placed or cleared here.
@@ -1079,15 +1088,42 @@ export function RunView() {
       // Not cleared: these notes come back on the next check and are cleared then (they are in the video already).
       if (!res?.ok) keys.forEach((k) => placedPhone.current.delete(k));
     };
-    if (!fresh.length) return clear(mine.map((x) => x.key));
-    fresh.forEach((x) => placedPhone.current.add(x.key));
-    const got = await Promise.all(fresh.map((x) => (x.seconds ? Promise.resolve({ mediaId: x.mediaId, name: "Phone video", kind: "video" as const, offset: 0, length: x.seconds }) : clipFromAsset({ mediaId: x.mediaId, name: "Phone video", kind: "video" }))));
-    setPicked((p) => Array.from(new Set([...(p ?? openSteps), 5])));
-    setLibraryKey((k) => k + 1);
-    placeInSlots(got, slot);
-    // Cleared only once the clips are saved; a failed save keeps the notes, and the next check places them again (Codex).
-    if (!(await waitRunSaves(id))) { fresh.forEach((x) => placedPhone.current.delete(x.key)); return; }
-    await clear(mine.map((x) => x.key));
+    if (!fresh.length) {
+      // A failed save that went through since: counted now. One the page dropped meanwhile (reloaded without it, another
+      // tab saved first): placed again on the next check, never cleared unplaced (Codex 2026-12-13).
+      const waiting = mine.filter((x) => unsavedPhone.current.has(x.key));
+      let saved = 0;
+      if (waiting.length && (await waitRunSaves(id))) {
+        const now = runRef.current ?? run;
+        const has = new Set(demoClips(now).map((c) => c.mediaId).filter(Boolean));
+        waiting.forEach((x) => { if (!unsavedPhone.current.delete(x.key)) return; if (has.has(x.mediaId)) saved++; else placedPhone.current.delete(x.key); });
+      }
+      const gone = new Set(waiting.filter((x) => !placedPhone.current.has(x.key)).map((x) => x.key));
+      await clear(mine.filter((x) => !placingPhone.current.has(x.key) && !unsavedPhone.current.has(x.key) && !gone.has(x.key)).map((x) => x.key));
+      return saved;
+    }
+    fresh.forEach((x) => { placedPhone.current.add(x.key); placingPhone.current.add(x.key); });
+    // The chosen clip is taken now, before any wait: a check running at the same time (a QR panel shown again) puts its
+    // video in a new clip, and a video that comes in later is a new clip, never a replace of this one (founder 2026-12-13:
+    // two videos picked together landed 15 s apart and the second replaced the first).
+    if (target && phoneTarget.current === target) phoneTarget.current = null;
+    try {
+      const got = await Promise.all(fresh.map((x) => (x.seconds ? Promise.resolve({ mediaId: x.mediaId, name: "Phone video", kind: "video" as const, offset: 0, length: x.seconds }) : clipFromAsset({ mediaId: x.mediaId, name: "Phone video", kind: "video" }))));
+      setPicked((p) => Array.from(new Set([...(p ?? openSteps), 5])));
+      setLibraryKey((k) => k + 1);
+      placeInSlots(got, slot);
+      // Cleared only once the clips are saved; a failed save keeps the notes until a later save goes through (Codex).
+      if (!(await waitRunSaves(id))) { fresh.forEach((x) => unsavedPhone.current.add(x.key)); return 0; }
+      await clear(mine.filter((x) => fresh.includes(x) || (!placingPhone.current.has(x.key) && !unsavedPhone.current.has(x.key))).map((x) => x.key));
+      return fresh.length;
+    } catch (e) {
+      // Not placed (its video could not be read): the next check tries it again, into the clip it was meant for.
+      fresh.forEach((x) => placedPhone.current.delete(x.key));
+      if (target && !phoneTarget.current) phoneTarget.current = target;
+      throw e;
+    } finally {
+      fresh.forEach((x) => placingPhone.current.delete(x.key));
+    }
   };
   /** Puts demo clips in before demo clip `at` (default: the end). Texts from there on move later by their length. */
   const insertClips = (added: DemoClip[], at?: number) => {
@@ -1540,8 +1576,8 @@ export function RunView() {
                 onMove={moveClip}
                 onSwap={swapClips}
                 onReset={resetDemo}
-                phonePanel={<PhonePanel runId={run.id} onClips={placePhoneClips} />}
-                onPhoneFor={(target) => { phoneTarget.current = target ?? null; }}
+                phonePanel={<PhonePanel runId={run.id} onClips={placePhoneClips} remember />}
+                onPhoneFor={(target) => { phoneTarget.current = target ? { id: target } : null; phoneAdded.set(run.id, { press: (phoneAdded.get(run.id)?.press ?? 0) + 1, n: 0 }); }}
                 fallbackExamples={exampleShots(source)}
                 onAddSlot={(nid) => insertClips([{ id: nid, label: `Clip ${demoClips(runRef.current ?? run).length + 1}` }])}
                 onFilesFor={(target) => { setLayerPick(null); filesTarget.current = target; setLibraryTab(undefined); setLibraryOpen(true); }}
@@ -2924,14 +2960,21 @@ function HookRating({ runId, src }: { runId: string; src: string }) {
  * videos; while this is open, the page checks every few seconds and places what arrived. The link is renewed before
  * its hour is up.
  */
-function PhonePanel({ runId, onClips, onShown }: { runId: string; /** Returns how many went in (else all are counted). */ onClips: (list: { key: string; mediaId: string; seconds: number | null }[]) => Promise<void | number>; /** Told when it opens and closes. */ onShown?: (on: boolean) => void }) {
+/** Videos the demo step's QR panel added since its Phone button was last pressed, by video: the panel shows them again
+ *  after it was hidden and back (another clip picked, then this one; founder 2026-12-13: it said "Waiting for your phone"
+ *  with the video already in). */
+const phoneAdded = new Map<string, { press: number; n: number }>();
+function PhonePanel({ runId, onClips, onShown, remember = false }: { runId: string; /** Returns how many went in (else all are counted). */ onClips: (list: { key: string; mediaId: string; seconds: number | null }[]) => Promise<void | number>; /** Told when it opens and closes. */ onShown?: (on: boolean) => void; /** Keeps its count while hidden (the demo step's panel). */ remember?: boolean }) {
   const shown = useRef(onShown);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => { shown.current = onShown; });
   useEffect(() => { shown.current?.(true); return () => shown.current?.(false); }, []);
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [got, setGot] = useState(0);
+  const [got, setGot] = useState(() => (remember ? phoneAdded.get(runId)?.n ?? 0 : 0));
+  const keep = useRef(remember);
+  // The Phone press this panel belongs to: a check that ends after a newer press counts for nothing (Codex 2026-12-13).
+  const press = useRef(phoneAdded.get(runId)?.press ?? 0);
   const take = useRef(onClips);
   useEffect(() => { take.current = onClips; });
   useEffect(() => {
@@ -2957,6 +3000,8 @@ function PhonePanel({ runId, onClips, onShown }: { runId: string; /** Returns ho
     const poll = setInterval(async () => {
       // Hidden (its step collapsed) it takes nothing: an upload goes only where a QR code is on screen (Codex 2026-11-29).
       if (checking || !root.current?.offsetParent) return;
+      // A check by this panel before it was hidden and shown again may have ended since: show what it added.
+      if (keep.current) { const e = phoneAdded.get(runId); if (e && e.press === press.current) setGot(e.n); }
       checking = true;
       try {
         const res = await fetch(`/api/runs/${runId}/phone-inbox`, { cache: "no-store" });
@@ -2965,7 +3010,10 @@ function PhonePanel({ runId, onClips, onShown }: { runId: string; /** Returns ho
         if (!alive || !root.current?.offsetParent) return;
         if (res.ok && json.clips?.length) {
           const went = await take.current(json.clips);
-          if (alive) setGot((n) => n + (typeof went === "number" ? went : json.clips!.length));
+          const n = typeof went === "number" ? went : json.clips!.length;
+          const now = phoneAdded.get(runId);
+          if (keep.current && n && (now?.press ?? 0) === press.current) phoneAdded.set(runId, { press: press.current, n: (now?.n ?? 0) + n });
+          if (alive) setGot((c) => c + n);
         }
       } catch { /* the next check tries again */ }
       finally { checking = false; }
