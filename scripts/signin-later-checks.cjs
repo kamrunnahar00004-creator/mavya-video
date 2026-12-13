@@ -12,7 +12,7 @@ const ok = (c, m) => { checks++; assert.ok(c, m); };
 const eq = (a, b, m) => { checks++; assert.equal(JSON.stringify(a), JSON.stringify(b), m); };
 const read = (f) => fs.readFileSync(f, 'utf8');
 
-finish('signin-later-checks', 33, () => checks, async () => {
+finish('signin-later-checks', 35, () => checks, async () => {
   // 1. Picks waiting through the sign-in.
   const { takePending, pendingNext, PENDING_MS } = load('src/lib/start-pending.ts');
   const FACES = ['olivia', 'ava'];
@@ -83,7 +83,7 @@ finish('signin-later-checks', 33, () => checks, async () => {
   const flow = read('src/components/start-flow.tsx');
   ok(/if \(anon\) \{ if \(hook && face && face !== "you"\) askSignIn\(\{ step: "generate", site: link\.trim\(\), hook, face \}\); return; \}/.test(flow), 'signed out, Generate hook: the picks wait and the sign-in popup opens; nothing is saved or made');
   ok(/anon \? \([\s\S]{0,200}askSignIn\(\{ step: "face"/.test(flow), 'signed out, Use your own photo: sign in first (upload needs an account)');
-  ok(/const back = loadKey === 0 \? readPending\(\) : null;[\s\S]{0,500}if \(p\.step === "generate" && back\.mine\) autoGen\.current = true;/.test(flow) && /return \{ p, mine: Boolean\(p\.n\) && mark === p\.n \};/.test(flow) && /document\.cookie = `\$\{MARK_COOKIE\}=; path=\/; max-age=0/.test(flow), 'back from sign-in: Generate goes on by itself only in the browser that started it (one-time mark, used up); a crafted or replayed link only shows the picks (Codex P1 round 2)');
+  ok(/const back = loadKey === 0 \? readPending\(\) : null;[\s\S]{0,500}if \(p\.step === "generate" && back\.mine\) \{ autoGen\.current = true;/.test(flow) && /return \{ p, mine: Boolean\(p\.n\) && mark === p\.n \};/.test(flow) && /document\.cookie = `\$\{MARK_COOKIE\}=; path=\/; max-age=0/.test(flow), 'back from sign-in: Generate goes on by itself only in the browser that started it (one-time mark, used up); a crafted or replayed link only shows the picks (Codex P1 round 2)');
   ok(/setSavedAt\(j\.at \?\? null\); clearPending\(\); return true;/.test(flow) && (flow.match(/clearPending\(\)/g) ?? []).length === 2 && !/localStorage/.test(flow), 'the link drops the picks on any successful save (auto or a later tap), never before; never device storage');
   ok(/if \(Date\.now\(\) - hooksAt > 20 \* 60_000\) \{ hooksOnce = null;/.test(flow), 'a tab left open gets fresh hook links after 20 minutes (signed links last 30 or more)');
   ok(/const start = next === "\/start" \|\| next\.startsWith\("\/start\?"\) \? next : "\/start";/.test(read('src/lib/server/after-sign-in.ts')) && /if \(justCreated\(user\.created_at\)\) return NextResponse\.redirect\(`\$\{origin\}\$\{start\}`\);/.test(read('src/lib/server/after-sign-in.ts')), 'after sign-up: back to /start with the picks link');
@@ -92,6 +92,9 @@ finish('signin-later-checks', 33, () => checks, async () => {
   ok(!/href="\/studio" className="btn-primary/.test(read('src/components/landing.tsx')) && (read('src/components/landing.tsx').match(/<Link href="\/start" className="btn-primary/g) ?? []).length === 2, 'landing: both Start free trial buttons open /start (button text unchanged)');
   ok((read('src/components/landing.tsx').match(/Start free trial/g) ?? []).length >= 2, 'landing button still says Start free trial');
   ok(!/auth=signup&next=%2Fstart/.test(read('src/components/pricing-page.tsx')), 'pricing, signed out: /start too');
+  // Founder 2026-12-13: back from sign-in, step 1 flashed before the ticks.
+  ok(/resume=\{sp\.resume !== undefined \|\| sp\.picks !== undefined\}/.test(read('src/app/start/page.tsx')) && /if \(!step \|\| \(autoing && step === "generate"\)\) return <StartLoading \/>;/.test(flow) && /go\("setup"\); setAutoing\(false\);/.test(flow), 'back from sign-in: a loading screen, then straight to the ticks (no flash of step 1 or the Ready screen)');
+  ok(/fetch\("\/api\/onboarding", \{ cache: "no-store", signal: AbortSignal\.timeout\(10_000\) \}\)/.test(flow), 'a stalled account check times out and retries: the loading screen never waits forever');
   // Founder 2026-12-13: the popup at Generate hook must open as fast as on the landing page.
   ok(/if \(r\?\.status === 401\) \{ signedOutNow\(\);/.test(flow) && /setSignedOut\(known\); setSure\(false\);[\s\S]{0,80}void Promise\.resolve\(\)\.then\(sessionState\)/.test(read('src/components/auth-modal.tsx')), 'popup opens at once: no page request, no second account check when /start already knows they are signed out');
 });

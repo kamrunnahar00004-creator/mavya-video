@@ -146,8 +146,10 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
   const [saveErr, setSaveErr] = useState("");
   /** Signed out: they pick first, and sign in at Generate hook (or Use your own photo). */
   const [anon, setAnon] = useState(false);
-  /** Back from sign-in with picks waiting: Generate hook runs once by itself. */
+  /** Back from sign-in with picks waiting: Generate hook runs once by itself (the ref guards it; the state keeps the
+      Ready screen from flashing before the ticks). */
   const autoGen = useRef(false);
+  const [autoing, setAutoing] = useState(false);
   /** The saved picks' revision (their save time): the checkout must carry exactly these. */
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const typed = useRef(false);
@@ -159,7 +161,8 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
   useEffect(() => {
     let alive = true;
     const load = async (tries = 0): Promise<void> => {
-      const r = await fetch("/api/onboarding", { cache: "no-store" }).catch(() => null);
+      // A stalled request times out and retries, so the loading screen never waits forever (Codex 2026-12-13).
+      const r = await fetch("/api/onboarding", { cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch(() => null);
       if (!alive) return;
       // Signed out: the flow works without an account until Generate hook. Never an automatic sign-in (no loop).
       if (r?.status === 401) { signedOutNow(); setAnon(true); setStep((s) => s ?? "app"); return; }
@@ -184,7 +187,7 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
         setHook(p.hook);
         setFace(p.face);
         // Only the browser that started this sign-in goes on by itself; any other link waits for the Generate tap.
-        if (p.step === "generate" && back.mine) autoGen.current = true;
+        if (p.step === "generate" && back.mine) { autoGen.current = true; setAutoing(true); }
         track("signed_in");
         setStep(p.step);
         return;
@@ -262,10 +265,10 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
   useEffect(() => {
     if (!autoGen.current || step !== "generate" || anon || !hook || !face) return;
     autoGen.current = false;
-    setSaveErr(""); setSaving(save()); go("setup");
+    setSaveErr(""); setSaving(save()); go("setup"); setAutoing(false);
   }, [step, anon, hook, face, save, go]);
 
-  if (!step) return <StartLoading />;
+  if (!step || (autoing && step === "generate")) return <StartLoading />;
 
   return (
     <div className="landing-theme flex min-h-dvh justify-center bg-bg">

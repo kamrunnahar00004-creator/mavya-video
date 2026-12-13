@@ -10,7 +10,7 @@ import { StartFlow, StartLoading } from "@/components/start-flow";
 // in with the popup at Generate hook; the proxy sends accounts with a plan to the app (src/lib/supabase/session.ts).
 export const metadata: Metadata = { title: "Make your first hook · Mavya", robots: { index: false } };
 
-export default function Start({ searchParams }: { searchParams: Promise<{ resume?: string }> }) {
+export default function Start({ searchParams }: { searchParams: Promise<{ resume?: string; picks?: string }> }) {
   // The hook list starts loading with the HTML; the flow's fetch picks this response up.
   preload(START_HOOKS_URL, { as: "fetch", crossOrigin: "anonymous" });
   return (
@@ -26,6 +26,9 @@ export default function Start({ searchParams }: { searchParams: Promise<{ resume
   );
 }
 
-async function Flow({ searchParams }: { searchParams: Promise<{ resume?: string }> }) {
-  return <StartFlow resume={(await searchParams).resume !== undefined} />;
+// Back from Stripe (?resume) or from sign-in with picks (?picks): a loading screen until the saved state is read, never
+// a flash of the first step (founder 2026-12-13: step 1 showed for a moment before the ticks).
+async function Flow({ searchParams }: { searchParams: Promise<{ resume?: string; picks?: string }> }) {
+  const sp = await searchParams;
+  return <StartFlow resume={sp.resume !== undefined || sp.picks !== undefined} />;
 }
