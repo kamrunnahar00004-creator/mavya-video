@@ -66,6 +66,7 @@ ok(/track\(auto \? "google_auto_browser" : env \? `google_tap_\$\{env\.app\.toLo
 ok(/\(stub\.q \?\?= \[\]\)\.push\(a\)/.test(modal) && /w\.clarity\("event", name\);\s*\} catch \{\}/.test(modal), 'tracking never throws; before Clarity loads, events wait in its queue');
 ok(!/[—–]/.test(modal + fs.readFileSync('src/lib/email-typo.ts', 'utf8')), 'no em or en dashes');
 
-ok(/queueMicrotask\(\(\) => \{ if \(active\) \{ setSignedOut\(false\); setSure\(false\); \} \}\);\s*void Promise\.resolve\(\)\.then\(sessionState\)/.test(modal), 'a reopened popup waits for a fresh session check (no stale answer)');
+// Founder 2026-12-13: /start's own fresh 401 (signedOutNow, 5 minutes) shows the popup at once; the real check still runs.
+ok(/const known = Date\.now\(\) - knownOut < 5 \* 60_000;\s*queueMicrotask\(\(\) => \{ if \(active\) \{ setSignedOut\(known\); setSure\(false\); \} \}\);\s*void Promise\.resolve\(\)\.then\(sessionState\)/.test(modal), 'a reopened popup always runs a fresh session check (no stale answer); /start shows it at once meanwhile, and sure comes only from the real check');
 assert.equal(checks, 52);
 console.log(`signup-popup-checks: ${checks} checks pass`);

@@ -9,7 +9,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowRight, CalendarClock, Camera, Check, Link2, Loader2, LockOpen, MousePointerClick, ShieldCheck, Sparkles, Video, Signal, Wifi, BatteryFull } from "lucide-react";
 import { Caveat } from "next/font/google";
-import { useRouter } from "next/navigation";
 import { MavyaMark } from "@/components/marketing-chrome";
 import { PLANS, TRIAL } from "@/lib/plans";
 import { START_HOOKS_URL, type StartHook } from "@/lib/library-hooks";
@@ -17,6 +16,7 @@ import { fmtViews } from "@/lib/types";
 import { MARK_COOKIE, PENDING, pendingNext, takePending, type Pending } from "@/lib/start-pending";
 import { startCheckout } from "@/lib/checkout-client";
 import { safeSite } from "@/lib/site-name";
+import { signedOutNow } from "@/components/auth-modal";
 
 const hand = Caveat({ subsets: ["latin"], weight: "700", display: "swap" });
 const STARTER = PLANS.find((p) => p.id === "starter")!;
@@ -148,7 +148,6 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
   const [anon, setAnon] = useState(false);
   /** Back from sign-in with picks waiting: Generate hook runs once by itself. */
   const autoGen = useRef(false);
-  const router = useRouter();
   /** The saved picks' revision (their save time): the checkout must carry exactly these. */
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const typed = useRef(false);
@@ -163,7 +162,7 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
       const r = await fetch("/api/onboarding", { cache: "no-store" }).catch(() => null);
       if (!alive) return;
       // Signed out: the flow works without an account until Generate hook. Never an automatic sign-in (no loop).
-      if (r?.status === 401) { setAnon(true); setStep((s) => s ?? "app"); return; }
+      if (r?.status === 401) { signedOutNow(); setAnon(true); setStep((s) => s ?? "app"); return; }
       const j = r?.ok ? ((await r.json().catch(() => null)) as { picks: Saved | null; trial: boolean; pastDue: boolean } | null) : null;
       if (!alive) return;
       if (!j) {
@@ -251,7 +250,8 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
     track(`signin_${p.step}`);
     const n = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
     document.cookie = `${MARK_COOKIE}=${n}; path=/; max-age=3600; samesite=lax; secure`;
-    router.replace(`/start?auth=signup&next=${encodeURIComponent(pendingNext({ ...p, site: safeSite(p.site), n }))}`, { scroll: false });
+    // Only the link changes (no page request): the popup opens at once.
+    window.history.replaceState(null, "", `/start?auth=signup&next=${encodeURIComponent(pendingNext({ ...p, site: safeSite(p.site), n }))}`);
   };
   // One save per tap of Generate hook, started by the tap itself (never by an effect that could run twice).
   // Signed out: the sign-in popup first; back here, the same Generate runs once by itself (autoGen).

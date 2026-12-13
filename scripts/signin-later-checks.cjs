@@ -12,7 +12,7 @@ const ok = (c, m) => { checks++; assert.ok(c, m); };
 const eq = (a, b, m) => { checks++; assert.equal(JSON.stringify(a), JSON.stringify(b), m); };
 const read = (f) => fs.readFileSync(f, 'utf8');
 
-finish('signin-later-checks', 32, () => checks, async () => {
+finish('signin-later-checks', 33, () => checks, async () => {
   // 1. Picks waiting through the sign-in.
   const { takePending, pendingNext, PENDING_MS } = load('src/lib/start-pending.ts');
   const FACES = ['olivia', 'ava'];
@@ -88,8 +88,10 @@ finish('signin-later-checks', 32, () => checks, async () => {
   ok(/if \(Date\.now\(\) - hooksAt > 20 \* 60_000\) \{ hooksOnce = null;/.test(flow), 'a tab left open gets fresh hook links after 20 minutes (signed links last 30 or more)');
   ok(/const start = next === "\/start" \|\| next\.startsWith\("\/start\?"\) \? next : "\/start";/.test(read('src/lib/server/after-sign-in.ts')) && /if \(justCreated\(user\.created_at\)\) return NextResponse\.redirect\(`\$\{origin\}\$\{start\}`\);/.test(read('src/lib/server/after-sign-in.ts')), 'after sign-up: back to /start with the picks link');
   ok(/pendingNext\(\{ \.\.\.p, site: safeSite\(p\.site\), n \}\)/.test(flow), 'only the safe host or name goes in the link, never a pasted link');
-  ok(/<AuthModalHost \/>/.test(read('src/app/start/page.tsx')) && /router\.replace\(`\/start\?auth=signup&next=\$\{encodeURIComponent\(pendingNext/.test(flow), 'the same sign-in popup as the landing page, coming back to /start');
+  ok(/<AuthModalHost \/>/.test(read('src/app/start/page.tsx')) && /window\.history\.replaceState\(null, "", `\/start\?auth=signup&next=\$\{encodeURIComponent\(pendingNext/.test(flow) && !/router\.(replace|push)/.test(flow), 'the same sign-in popup as the landing page, coming back to /start');
   ok(!/href="\/studio" className="btn-primary/.test(read('src/components/landing.tsx')) && (read('src/components/landing.tsx').match(/<Link href="\/start" className="btn-primary/g) ?? []).length === 2, 'landing: both Start free trial buttons open /start (button text unchanged)');
   ok((read('src/components/landing.tsx').match(/Start free trial/g) ?? []).length >= 2, 'landing button still says Start free trial');
   ok(!/auth=signup&next=%2Fstart/.test(read('src/components/pricing-page.tsx')), 'pricing, signed out: /start too');
+  // Founder 2026-12-13: the popup at Generate hook must open as fast as on the landing page.
+  ok(/if \(r\?\.status === 401\) \{ signedOutNow\(\);/.test(flow) && /setSignedOut\(known\); setSure\(false\);[\s\S]{0,80}void Promise\.resolve\(\)\.then\(sessionState\)/.test(read('src/components/auth-modal.tsx')), 'popup opens at once: no page request, no second account check when /start already knows they are signed out');
 });

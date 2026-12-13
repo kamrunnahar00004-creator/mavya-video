@@ -46,6 +46,12 @@ function googleTried(): string | null {
 }
 const noop = () => () => undefined;
 
+/** When a page last got a real "signed out" answer from the server (/start's own account check). */
+let knownOut = 0;
+/** /start already knows the visitor is signed out: its popup opens at once, without asking Supabase again (founder
+    2026-12-13: the popup at Generate hook took 1 to 2 s, the landing one is instant). Good for 5 minutes. */
+export function signedOutNow() { knownOut = Date.now(); }
+
 /**
  * Signed in (true), signed out (false), or unknown (null: the check itself failed, e.g. no network). Supabase answers a
  * signed-out visitor with AuthSessionMissingError, which is a clear "signed out", not a failure (Codex 2026-12-01).
@@ -85,7 +91,10 @@ export function AuthModalHost() {
     if (auth !== "login" && auth !== "signup") { queueMicrotask(() => setClosed(false)); return; }
     let active = true;
     // Each opening checks afresh: a popup reopened on this page must not mount on the last check's answer (Codex).
-    queueMicrotask(() => { if (active) { setSignedOut(false); setSure(false); } });
+    // /start just got a signed-out answer (signedOutNow, 5 minutes): the popup shows at once, while the real check below
+    // still runs; signed in meanwhile (another tab) still goes on as before. `sure` comes only from the real check (Codex).
+    const known = Date.now() - knownOut < 5 * 60_000;
+    queueMicrotask(() => { if (active) { setSignedOut(known); setSure(false); } });
     void Promise.resolve().then(sessionState).then((state) => {
       if (!active) return;
       // A full load discards any prefetched signed-out app response.
