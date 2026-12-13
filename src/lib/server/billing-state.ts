@@ -79,7 +79,8 @@ export async function pendingCheckout(user: { id: string; email?: string }, toke
       // Founder 2026-12-08: trial signups opened Checkout but never added a card; say plainly that today costs nothing.
       ...(trial ? { custom_text: { submit: { message: `You won't be charged today. Cancel anytime in Billing before day ${TRIAL.days} and you pay nothing.` } } } : {}),
       ...(row?.stripe_customer_id ? { customer: row.stripe_customer_id } : { customer_email: user.email }),
-      allow_promotion_codes: true, expires_at: Math.floor(Date.now() / 1000) + 3600,
+      // No "Add promotion code" link (founder 2026-12-14): it sends people off to look for a code and they do not come back.
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
       // The return page confirms the payment with Stripe itself and opens the app at once (no waiting for the webhook).
       success_url: `${origin}/checkout/return?session_id={CHECKOUT_SESSION_ID}`, cancel_url: cancelUrl,
       ...(from ? { metadata: { onboarding: from.onboarding } } : {}),

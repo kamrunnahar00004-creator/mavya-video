@@ -88,5 +88,8 @@ function harness(globals) {
   ok(/viewer\.kind === "plan" \? \(\s*<Link href="\/studio"[^>]*>\s*Open app/.test(src), "end of page: paying accounts get Open app");
   ok(!/[–—]/.test(src.slice(src.indexOf("export function TrialButton"), src.indexOf("export function PlanButton"))), "no em or en dashes");
 
+  // Founder 2026-12-14: no "Add promotion code" link on Checkout (people leave to look for a code).
+  const bs = fs.readFileSync("src/lib/server/billing-state.ts", "utf8");
+  ok(!/allow_promotion_codes/.test(bs) && /mode: "subscription", line_items/.test(bs), "Checkout has no promotion code link");
   console.log(`pricing-trial-button-checks: ${n} checks pass`);
 })().catch((e) => { console.error("FAIL:", e.message); process.exit(1); });
