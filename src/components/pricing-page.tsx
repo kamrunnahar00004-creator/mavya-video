@@ -154,7 +154,7 @@ export function TrialButton({ viewer, cycle, className = "" }: { viewer: Viewer;
   if (viewer.kind === "out") {
     return (
       <div className="flex flex-col items-center">
-        <Link href="/?auth=signup&next=%2Fstart" scroll={false} className={cls}>{label}</Link>
+        <Link href="/start" className={cls}>{label}</Link>
         {terms}
       </div>
     );
@@ -191,7 +191,7 @@ export function PlanButton({ plan, cycle, viewer }: { plan: Plan; cycle: Billing
   if (viewer.kind !== "none") {
     return (
       <>
-        <Link href="/?auth=signup&next=%2Fstart" scroll={false} className={cls}>
+        <Link href="/start" className={cls}>
           Start free trial
         </Link>
         {terms}

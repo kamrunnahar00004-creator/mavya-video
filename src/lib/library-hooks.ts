@@ -26,3 +26,7 @@ export function startHookOk(r: Reference | null | undefined): r is Reference {
 export function startHooks(refs: readonly Reference[]): Reference[] {
   return refs.filter(startHookOk).sort((a, b) => (b.views ?? 0) - (a.views ?? 0) || a.id.localeCompare(b.id));
 }
+
+/** One hook tile on /start (GET /api/start/hooks): its picture and video are links anyone can load. */
+export type StartHook = Pick<Reference, "id" | "views" | "sourceUrl" | "coverUrl"> & { clip: string };
+export const START_HOOKS_URL = "/api/start/hooks";

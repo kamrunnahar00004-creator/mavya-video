@@ -1,19 +1,20 @@
 "use client";
 
-/* /start (founder 2026-12-12): after sign-up, before the free trial. Pick your app, a viral hook and a face; the picks are
-   saved on the account; then the trial. Nothing is made and no AI runs here: once the trial starts, the hook is made
+/* /start (founder 2026-12-12): before the free trial. Pick your app, a viral hook and a face; the picks are
+   saved on the account; then the trial. Founder 2026-12-13: signed-out visitors start here too and sign in at the
+   Generate hook tap (or at Use your own photo, which needs an account); their picks wait on this device meanwhile. Nothing is made and no AI runs here: once the trial starts, the hook is made
    from these picks (src/lib/server/onboarding.ts) and they land in it. Phone first (94% of ad visitors are on
    phones); laptop gets a two column layout. Copy rules: plain words, no dashes, never claims a hook exists before it
    is made. Design: the approved mockup (docs/onboarding-phone-final-2026-12-12). */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowRight, CalendarClock, Camera, Check, Link2, Loader2, LockOpen, MousePointerClick, ShieldCheck, Sparkles, Video, Signal, Wifi, BatteryFull } from "lucide-react";
 import { Caveat } from "next/font/google";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { MavyaMark } from "@/components/marketing-chrome";
 import { PLANS, TRIAL } from "@/lib/plans";
-import { loadLibrary } from "@/lib/library-cache";
-import { hookVideoUrl, startHooks } from "@/lib/library-hooks";
-import { fmtViews, type Reference } from "@/lib/types";
+import { START_HOOKS_URL, type StartHook } from "@/lib/library-hooks";
+import { fmtViews } from "@/lib/types";
+import { MARK_COOKIE, PENDING, pendingNext, takePending, type Pending } from "@/lib/start-pending";
 import { startCheckout } from "@/lib/checkout-client";
 import { safeSite } from "@/lib/site-name";
 
@@ -25,9 +26,39 @@ type Step = (typeof STEPS)[number];
 type Face = { kind: "character"; id: string } | { kind: "photo"; mediaId: string };
 type Saved = { ref: string; face: Face; site: string; runId?: string };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** A library hook's pictures and video, the same ones the app's library shows (src/lib/server/list-pages.ts). */
-const coverOf = (r: Reference) => r.coverUrl ?? r.thumbUrl ?? undefined;
-const videoOf = hookVideoUrl;
+/** A hook's picture and video: links anyone can load (src/app/api/start/hooks/route.ts). */
+const coverOf = (r: StartHook) => r.coverUrl;
+const videoOf = (r: StartHook) => r.clip;
+/** The hooks, from the edge-cached list (the page preloads it with the HTML). */
+let hooksOnce: Promise<StartHook[]> | null = null;
+let hooksAt = 0;
+/** One request per 20 minutes (a remount, e.g. after the sign-in popup, reuses it); the signed links last 30 minutes or
+    more, so a tab left open gets fresh ones. A failure can be retried. */
+function loadHooks(): Promise<StartHook[]> {
+  if (Date.now() - hooksAt > 20 * 60_000) { hooksOnce = null; hooksAt = Date.now(); }
+  hooksOnce ??= fetch(START_HOOKS_URL).then(async (r) => {
+    const j = r.ok ? ((await r.json()) as unknown) : null;
+    if (!Array.isArray(j)) throw new Error("hooks");
+    return j as StartHook[];
+  }).catch((e) => { hooksOnce = null; throw e; });
+  return hooksOnce;
+}
+
+/** Picks made before sign-in, from this page's own link (src/lib/start-pending.ts). `mine`: this browser started that
+    sign-in (its one-time mark matches), so Generate may run by itself; the mark is used up here. */
+function readPending(): { p: Pending; mine: boolean } | null {
+  try {
+    const p = takePending(new URLSearchParams(window.location.search).get(PENDING), FACES);
+    if (!p) return null;
+    const mark = document.cookie.split("; ").find((c) => c.startsWith(`${MARK_COOKIE}=`))?.slice(MARK_COOKIE.length + 1) ?? "";
+    document.cookie = `${MARK_COOKIE}=; path=/; max-age=0; samesite=lax`;
+    return { p, mine: Boolean(p.n) && mark === p.n };
+  } catch { return null; }
+}
+/** Saved on the account: the picks leave the link, so Back or a reload never applies them again. */
+function clearPending() {
+  try { if (new URLSearchParams(window.location.search).has(PENDING)) window.history.replaceState(null, "", "/start"); } catch {}
+}
 /** Hooks put on the screen at a time; more join as they scroll (the whole library is there). */
 const HOOK_BATCH = 30;
 /** Bottom bar: solid so nothing shows through it, with room for the iPhone home bar. */
@@ -95,7 +126,7 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
   /** The hook's library id. */
   const [hook, setHook] = useState<string | null>(null);
   /** The whole hook library, as in the app (founder 2026-12-12), most viewed first; null while it loads. */
-  const [lib, setLib] = useState<Reference[] | null>(null);
+  const [lib, setLib] = useState<StartHook[] | null>(null);
   const [libErr, setLibErr] = useState(false);
   const [libKey, setLibKey] = useState(0);
   /** An AI face's id, or "you" for their own photo. */
@@ -113,7 +144,11 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
   const motion = useMotion();
   const laptop = useMedia("(min-width: 1024px)");
   const [saveErr, setSaveErr] = useState("");
-  const [signedOut, setSignedOut] = useState(false);
+  /** Signed out: they pick first, and sign in at Generate hook (or Use your own photo). */
+  const [anon, setAnon] = useState(false);
+  /** Back from sign-in with picks waiting: Generate hook runs once by itself. */
+  const autoGen = useRef(false);
+  const router = useRouter();
   /** The saved picks' revision (their save time): the checkout must carry exactly these. */
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const typed = useRef(false);
@@ -127,8 +162,8 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
     const load = async (tries = 0): Promise<void> => {
       const r = await fetch("/api/onboarding", { cache: "no-store" }).catch(() => null);
       if (!alive) return;
-      // Signed out (the session ended) or the account is closing: a plain screen, never an automatic sign-in loop.
-      if (r?.status === 401) { setSignedOut(true); return; }
+      // Signed out: the flow works without an account until Generate hook. Never an automatic sign-in (no loop).
+      if (r?.status === 401) { setAnon(true); setStep((s) => s ?? "app"); return; }
       const j = r?.ok ? ((await r.json().catch(() => null)) as { picks: Saved | null; trial: boolean; pastDue: boolean } | null) : null;
       if (!alive) return;
       if (!j) {
@@ -140,6 +175,21 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
       }
       if (j.pastDue) { window.location.assign("/settings/billing"); return; }
       setTrial(j.trial);
+      setAnon(false);
+      // Back from sign-in: the picks made before it win over any saved earlier, and the flow goes on where it stopped.
+      const back = loadKey === 0 ? readPending() : null;
+      if (back) {
+        const { p } = back;
+        typed.current = true;
+        setLink(p.site);
+        setHook(p.hook);
+        setFace(p.face);
+        // Only the browser that started this sign-in goes on by itself; any other link waits for the Generate tap.
+        if (p.step === "generate" && back.mine) autoGen.current = true;
+        track("signed_in");
+        setStep(p.step);
+        return;
+      }
       if (j.picks && ((!typed.current && loadKey === 0) || reload.current)) {
         reload.current = false;
         const p = j.picks;
@@ -158,7 +208,7 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
   // The hook library: the same cached list the app's library reads (the page preloads it with the HTML).
   useEffect(() => {
     let alive = true;
-    loadLibrary().then((page) => { if (alive) setLib(startHooks(page.items)); }).catch(() => { if (alive) setLibErr(true); });
+    loadHooks().then((hooks) => { if (alive) setLib(hooks); }).catch(() => { if (alive) setLibErr(true); });
     return () => { alive = false; };
   }, [libKey]);
   const retryLib = () => { setLibErr(false); setLibKey((k) => k + 1); };
@@ -189,26 +239,32 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
     const body = { ref: hook, site: link.trim(), face: face === "you" ? { kind: "photo", mediaId: ownId } : { kind: "character", id: face } };
     for (let k = 0; k < 2; k++) {
       const r = await fetch("/api/onboarding", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
-      if (r?.ok) { const j = (await r.json().catch(() => ({}))) as { at?: string }; setSavedAt(j.at ?? null); return true; }
+      if (r?.ok) { const j = (await r.json().catch(() => ({}))) as { at?: string }; setSavedAt(j.at ?? null); clearPending(); return true; }
       const j = r ? ((await r.json().catch(() => ({}))) as { error?: string }) : {};
       if (r && r.status < 500) { setSaveErr(j.error ?? "Couldn't save. Try again."); return false; }
     }
     setSaveErr("Couldn't save. Check your connection and try again.");
     return false;
   }, [hook, link, face, ownId]);
+  // The sign-in popup (AuthModalHost on this page); sign-in comes back to /start with the picks in the link.
+  const askSignIn = (p: Omit<Pending, "at" | "n">) => {
+    track(`signin_${p.step}`);
+    const n = crypto.randomUUID().replace(/-/g, "").slice(0, 20);
+    document.cookie = `${MARK_COOKIE}=${n}; path=/; max-age=3600; samesite=lax; secure`;
+    router.replace(`/start?auth=signup&next=${encodeURIComponent(pendingNext({ ...p, site: safeSite(p.site), n }))}`, { scroll: false });
+  };
   // One save per tap of Generate hook, started by the tap itself (never by an effect that could run twice).
-  const generate = () => { setSaveErr(""); setSaving(save()); go("setup"); };
+  // Signed out: the sign-in popup first; back here, the same Generate runs once by itself (autoGen).
+  const generate = () => {
+    if (anon) { if (hook && face && face !== "you") askSignIn({ step: "generate", site: link.trim(), hook, face }); return; }
+    setSaveErr(""); setSaving(save()); go("setup");
+  };
+  useEffect(() => {
+    if (!autoGen.current || step !== "generate" || anon || !hook || !face) return;
+    autoGen.current = false;
+    setSaveErr(""); setSaving(save()); go("setup");
+  }, [step, anon, hook, face, save, go]);
 
-  if (signedOut) {
-    return (
-      <div className="landing-theme grid min-h-dvh place-items-center bg-bg px-6 text-center">
-        <div>
-          <p className="text-[20px] font-semibold">Please sign in again.</p>
-          <Link href="/" className="mt-4 inline-flex h-12 items-center justify-center bg-accent px-6 text-[16px] font-semibold text-white">Go to Mavya</Link>
-        </div>
-      </div>
-    );
-  }
   if (!step) return <StartLoading />;
 
   return (
@@ -260,7 +316,12 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
           <Screen title="Pick your AI face" sub="No filming. Pick who does your hook.">
             {upErr && <p role="alert" className="-mb-2 text-[14px] font-semibold text-red-700">{upErr}</p>}
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-7 lg:gap-3">
-              <label className={`relative flex aspect-[3/4] cursor-pointer flex-col items-center justify-center gap-1.5 overflow-hidden focus-within:ring-[3px] focus-within:ring-accent rounded-xl border-2 border-dashed border-accent bg-accent-tint text-center ring-offset-2 ring-offset-bg ${face === "you" ? "ring-[3px] ring-accent" : ""}`}>
+              {anon ? (
+                <button type="button" onClick={() => hook && askSignIn({ step: "face", site: link.trim(), hook, face: null })} className="relative flex aspect-[3/4] flex-col items-center justify-center gap-1.5 overflow-hidden rounded-xl border-2 border-dashed border-accent bg-accent-tint text-center">
+                  <span className="grid h-11 w-11 place-items-center rounded-full bg-accent text-white"><Camera className="h-5 w-5" /></span>
+                  <span className="px-2 text-[13.5px] leading-tight font-semibold text-accent">Use your own photo</span>
+                </button>
+              ) : <label className={`relative flex aspect-[3/4] cursor-pointer flex-col items-center justify-center gap-1.5 overflow-hidden focus-within:ring-[3px] focus-within:ring-accent rounded-xl border-2 border-dashed border-accent bg-accent-tint text-center ring-offset-2 ring-offset-bg ${face === "you" ? "ring-[3px] ring-accent" : ""}`}>
                 <input type="file" accept="image/*" className="sr-only" disabled={uploading} onChange={(e) => { void pickPhoto(e.target.files?.[0]); e.target.value = ""; }} />
                 {own ? <img src={own} alt="You" className="absolute inset-0 h-full w-full object-cover" /> : (
                   <>
@@ -271,7 +332,7 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
                 {own && <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2 pt-6 pb-1.5 text-left text-[13px] font-semibold text-white">You</span>}
                 {uploading && <span className="absolute inset-0 grid place-items-center bg-black/40"><Loader2 className="h-6 w-6 animate-spin text-white" aria-label="Uploading your photo" /></span>}
                 {face === "you" && <span className="absolute top-1.5 right-1.5 grid h-6 w-6 place-items-center rounded-full bg-accent text-white"><Check className="h-4 w-4" /></span>}
-              </label>
+              </label>}
               {FACES.map((f, k) => (
                 <button key={f} type="button" aria-pressed={face === f} onClick={() => setFace(f)} className={`relative overflow-hidden rounded-xl ring-offset-2 ring-offset-bg ${face === f ? "ring-[3px] ring-accent" : ""}`}>
                   <img src={`/start/faces/${f}.webp`} alt="" width={300} height={400} loading={k < 8 ? "eager" : "lazy"} decoding="async" className="aspect-[3/4] w-full object-cover" />
@@ -352,7 +413,7 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
 }
 
 /** The whole library, most viewed first, put on screen 30 at a time as they scroll. Only the picked hook plays. */
-function HookGrid({ hooks, hook, motion, onPick }: { hooks: Reference[]; hook: string | null; motion: boolean; onPick: (id: string) => void }) {
+function HookGrid({ hooks, hook, motion, onPick }: { hooks: StartHook[]; hook: string | null; motion: boolean; onPick: (id: string) => void }) {
   const [shown, setShown] = useState(HOOK_BATCH);
   const more = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -451,7 +512,7 @@ function Setup({ own, saving, onDone }: { own: boolean; saving: Promise<boolean>
   );
 }
 
-function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, retry, onPicksChanged }: { hook: Reference; strip: Reference[]; faceSrc: string; trial: boolean | null | "error"; savedAt: string | null; motion: boolean; onTrial: (t: boolean) => void; retry: () => void; onPicksChanged: () => void }) {
+function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, retry, onPicksChanged }: { hook: StartHook; strip: StartHook[]; faceSrc: string; trial: boolean | null | "error"; savedAt: string | null; motion: boolean; onTrial: (t: boolean) => void; retry: () => void; onPicksChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Starter, monthly: the free trial when the account can still start one (the server decides; Stripe shows the terms).

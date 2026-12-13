@@ -43,7 +43,7 @@ function harness(globals) {
       const tree = h.render(P, { plan, cycle: "monthly", viewer: { kind: "none", trial: true } });
       ok(nodes(tree).some((x) => x.props.href === "/start") && !nodes(tree).some((x) => x.type === "button"), `${plan.id} card, trial open: goes to /start`);
       h.reset();
-      ok(nodes(h.render(P, { plan, cycle: "monthly", viewer: { kind: "out" } })).some((x) => x.props.href === "/?auth=signup&next=%2Fstart"), `${plan.id} card, signed out: sign up, then /start`);
+      ok(nodes(h.render(P, { plan, cycle: "monthly", viewer: { kind: "out" } })).some((x) => x.props.href === "/start"), `${plan.id} card, signed out: /start (pick first, sign in at Generate hook; founder 2026-12-13)`);
     }
     h.reset();
     const before = calls.length;
@@ -72,7 +72,7 @@ function harness(globals) {
   // Signed out: sign up first, then /start.
   h.reset();
   const out = h.render(B, { viewer: { kind: "out" }, cycle: "monthly" });
-  ok(nodes(out).some((x) => x.props.href === "/?auth=signup&next=%2Fstart"), "signed out: sign up, then /start");
+  ok(nodes(out).some((x) => x.props.href === "/start"), "signed out: /start (pick first, sign in at Generate hook; founder 2026-12-13)");
   // Loading: same spot, disabled, so nothing jumps.
   const loading = nodes(h.render(B, { viewer: { kind: "loading" }, cycle: "monthly" })).find((x) => x.type === "button");
   ok(loading && loading.props.disabled, "loading: disabled placeholder");

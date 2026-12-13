@@ -8,7 +8,7 @@ import { createServerClient } from "@supabase/ssr";
  * locally with no accounts.
  */
 // The fast export lane's own calls carry no user session; those routes check the render secret themselves.
-const PUBLIC_API = ["/api/signed-out", "/api/contact", "/api/stripe/webhook", "/api/internal/generations", "/api/internal/export-run", "/api/internal/export-step", "/api/internal/hook-eval", "/api/internal/recovery", "/api/email/stop"];
+const PUBLIC_API = ["/api/signed-out", "/api/contact", "/api/stripe/webhook", "/api/internal/generations", "/api/internal/export-run", "/api/internal/export-step", "/api/internal/hook-eval", "/api/internal/recovery", "/api/email/stop", "/api/start/hooks"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -56,6 +56,9 @@ export async function updateSession(request: NextRequest) {
     }
     return response;
   }
+  // Founder 2026-12-13: /start opens signed out too. Visitors pick a hook and a face first; the sign-in popup comes at
+  // the Generate hook tap (src/components/start-flow.tsx). Its picks are saved only after sign-in.
+  if (!signedIn && pathname === "/start") return response;
   if (!signedIn) {
     const to = new URL("/", request.url);
     to.searchParams.set("auth", "signup");

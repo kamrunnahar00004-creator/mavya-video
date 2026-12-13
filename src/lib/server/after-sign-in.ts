@@ -53,11 +53,13 @@ async function destination(request: NextRequest, user: User | null) {
     // The sign-up itself (account made in the last 2 minutes) has no plan and no overdue payment yet: straight to /start,
     // without the two billing reads (founder 2026-12-13, speed). Not the whole 10-minute signup window: an account can
     // pay within it and sign in again, and that one keeps its `next` (Codex P2). /start's gate still sends any plan to the app.
-    if (justCreated(user.created_at)) return NextResponse.redirect(`${origin}/start`);
+    // /start with picks made before sign-in (founder 2026-12-13): back to the same link, so the flow goes on.
+    const start = next === "/start" || next.startsWith("/start?") ? next : "/start";
+    if (justCreated(user.created_at)) return NextResponse.redirect(`${origin}${start}`);
     const a = await allowance(user.id);
     if (!a.plan && a.limit !== null) {
       const billing = await billingRow(user.id);
-      return NextResponse.redirect(`${origin}${billing?.status === "past_due" ? "/settings/billing" : "/start"}`);
+      return NextResponse.redirect(`${origin}${billing?.status === "past_due" ? "/settings/billing" : start}`);
     }
   } catch (error) {
     // Billing unavailable: do not block sign-in; the app asks for a plan when an AI step needs one.

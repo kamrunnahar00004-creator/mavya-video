@@ -244,7 +244,7 @@ finish('start-flow-checks', 123, () => checks, async () => {
   ok(/APP_PAGES\.some[\s\S]{0,200}return redirect\(new URL\("\/start", request\.url\)\);/.test(session) && !/new URL\("\/pricing", request\.url\)/.test(session), 'unpaid accounts opening the app go to /start, not Pricing');
   ok(/pathname === "\/start" && \(await paid\(data!\.claims\.sub as string\)\)\) return redirect\(new URL\("\/studio"/.test(session), 'accounts with a plan skip /start');
   ok(read('src/proxy.ts').includes('"/start"'), '/start passes the sign-in gate (signed out: sign up first)');
-  ok(/past_due" \? "\/settings\/billing" : "\/start"/.test(read('src/lib/server/after-sign-in.ts')), 'after sign-up: /start (overdue payment: Billing)');
+  ok(/past_due" \? "\/settings\/billing" : start\}/.test(read('src/lib/server/after-sign-in.ts')), 'after sign-up: /start (overdue payment: Billing)');
   const billing = read('src/lib/server/billing-state.ts');
   ok(/const cancelUrl = `\$\{origin\}\$\{from \? "\/start\?resume=1" : "\/pricing"\}`;/.test(billing) && /\.\.\.\(from \? \{ metadata: \{ onboarding: from\.onboarding \} \} : \{\}\)/.test(billing), 'the picks go into the Checkout Session; Back returns to the page they came from');
   ok(/pending\.params\.cancel_url !== cancelUrl \|\| \(pending\.params\.metadata\?\.onboarding \?\? null\) !== \(from\?\.onboarding \?\? null\)/.test(billing), 'an open checkout from the other page or with other picks is replaced');
@@ -261,7 +261,8 @@ finish('start-flow-checks', 123, () => checks, async () => {
   ok(/readProduct\(who, run, body\?\.url\)/.test(read('src/app/api/runs/[id]/product/route.ts')), 'Analyze button and the trial start share one website reader');
   ok(!/\/api\/onboarding/.test(session), 'onboarding API is not behind the paid gate');
   ok(!fs.existsSync('src/app/checkout/cancel'), 'no guessing cancel page');
-  ok(/if \(r\?\.status === 401\) \{ setSignedOut\(true\); return; \}/.test(read('src/components/start-flow.tsx')) && !/auth=signup&next=%2Fstart/.test(read('src/components/start-flow.tsx')), 'session gone or account closing: a plain screen, no sign-in loop');
+  // Founder 2026-12-13: signed out, the flow works until Generate hook; the popup opens only from a tap (no loop).
+  ok(/if \(r\?\.status === 401\) \{ setAnon\(true\); setStep\(\(s\) => s \?\? "app"\); return; \}/.test(read('src/components/start-flow.tsx')) && (read('src/components/start-flow.tsx').match(/auth=signup&next=/g) ?? []).length === 1 && /const askSignIn = /.test(read('src/components/start-flow.tsx')), 'signed out: the picks work without an account; sign-in only from a tap, no sign-in loop');
   ok(/url\.username = ""; url\.password = ""; url\.search = ""; url\.hash = "";/.test(read('src/lib/server/product-read.ts')) && /PROMPT\.replace\("\{URL\}", \(\) => url\.toString\(\)\)/.test(read('src/lib/server/product-read.ts')), 'website read: no login, token or fragment goes to the AI');
   ok(/if \(!user\) return to\(`\/\?auth=login&next=\$\{encodeURIComponent\(`\/checkout\/return\?session_id=\$\{sessionId\}`\)\}`\);/.test(ret) && /if \(next\.startsWith\("\/checkout\/return\?"\)\) return NextResponse\.redirect/.test(read('src/lib/server/after-sign-in.ts')), 'signed out on the way back from Stripe: sign in, then the same return page');
   ok(/reload\.current = true; setStep\(null\); setLoadKey/.test(read('src/components/start-flow.tsx')) && /\|\| reload\.current\)\) \{\s*reload\.current = false;/.test(read('src/components/start-flow.tsx')), 'picks changed in another tab: this page loads and shows them');
@@ -306,7 +307,7 @@ finish('start-flow-checks', 123, () => checks, async () => {
 
   // The page: honest copy, founder rules, fast.
   ok(!/Reading your website|Finding what your app does|Looking up/.test(flow), 'no screen says the website is being read before the trial');
-  ok(/Got your website/.test(flow) && /Saving your hook/.test(flow) && /const generate = \(\) => \{ setSaveErr\(""\); setSaving\(save\(\)\); go\("setup"\); \};/.test(flow) && !/useEffect\(\(\) => \{ queueMicrotask\(\(\) => setSaved/.test(flow), 'one save per tap; the screens say what really happens');
+  ok(/Got your website/.test(flow) && /Saving your hook/.test(flow) && (flow.match(/setSaveErr\(""\); setSaving\(save\(\)\); go\("setup"\);/g) ?? []).length === 2 && /if \(!autoGen\.current \|\| step !== "generate" \|\| anon \|\| !hook \|\| !face\) return;\s*autoGen\.current = false;\s*setSaveErr/.test(flow) && !/useEffect\(\(\) => \{ queueMicrotask\(\(\) => setSaved/.test(flow), 'one save per tap; the screens say what really happens');
   ok(!/[–—]/.test(flow.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')) && !/publish-ready|300\+|Your hook is ready/i.test(flow), 'no dashes, no publish-ready, no hook counts, never says the hook exists');
   ok(/startCheckout\(STARTER\.id, "monthly", \{ from: "start", trial: trial === true, picks: savedAt \?\? "" \}\)/.test(flow) && /\{known && free && <p/.test(flow) && /\{known && <ol/.test(flow) && /disabled=\{busy \|\| trial === null\}/.test(flow), 'trial button opens Starter checkout with the picks and the offer shown, waits until the offer is known');
   ok(/setTrial\("error"\)/.test(flow) && /Couldn&apos;t load\. Try again/.test(flow) && !/setTrial\(false\)/.test(flow), 'cannot tell if the trial is open: never guesses, offers Try again');
@@ -316,7 +317,8 @@ finish('start-flow-checks', 123, () => checks, async () => {
   ok(/loading=\{k < 12 \? "eager" : "lazy"\}/.test(flow) && /src=\{coverOf\(r\)\}/.test(flow) && !/design-demo/.test(flow), 'grid: the library covers, lazy below the first rows, no mockup files');
   ok(/\{hook === r\.id && motion && <video src=\{videoOf\(r\)\}/.test(flow), 'only the picked hook plays');
   ok(/const HOOK_BATCH = 30;/.test(flow) && /hooks\.slice\(0, shown\)/.test(flow) && /new IntersectionObserver/.test(flow), 'the whole library, 30 at a time as they scroll');
-  ok(/loadLibrary\(\)\.then\(\(page\) => \{ if \(alive\) setLib\(startHooks\(page\.items\)\)/.test(flow) && /preload\(URL_CATALOG/.test(read('src/app/start/page.tsx')), 'same cached library list as the app, loaded with the page');
+  // Founder 2026-12-13: signed-out visitors pick too, so /start reads its own public, edge-cached list (same startHooks rule).
+  ok(/loadHooks\(\)\.then\(\(hooks\) => \{ if \(alive\) setLib\(hooks\)/.test(flow) && /preload\(START_HOOKS_URL/.test(read('src/app/start/page.tsx')) && /startHooks\(items as Reference\[\]\)/.test(read('src/app/api/start/hooks/route.ts')), 'same hook list as the app (startHooks), loaded with the page');
   ok(/"set", "start_step", step/.test(flow), 'Clarity tags each step');
   ok(/if \(r\?\.status === 401\)/.test(flow) && /j\.pastDue\) \{ window\.location\.assign\("\/settings\/billing"\)/.test(flow), 'signed out or payment overdue: sent where they belong');
   ok(/c\.toBlob[\s\S]{0,80}"image\/jpeg", 0\.9/.test(flow), 'input capped; photos shrunk to JPEG before upload');

@@ -1,0 +1,95 @@
+// Founder 2026-12-13: sign-in moves from the first step to the Generate hook tap. Signed-out visitors open /start, pick
+// their app, a viral hook and a face, and the Google popup opens at Generate hook (or at Use your own photo, which needs
+// an account). Their picks wait on the device through the sign-in and the flow goes on by itself. Offline: every
+// database, storage and auth call is a stub.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { load, finish } = require('./check-module.cjs');
+process.chdir(path.join(__dirname, '..'));
+let checks = 0;
+const ok = (c, m) => { checks++; assert.ok(c, m); };
+const eq = (a, b, m) => { checks++; assert.equal(JSON.stringify(a), JSON.stringify(b), m); };
+const read = (f) => fs.readFileSync(f, 'utf8');
+
+finish('signin-later-checks', 32, () => checks, async () => {
+  // 1. Picks waiting through the sign-in.
+  const { takePending, pendingNext, PENDING_MS } = load('src/lib/start-pending.ts');
+  const FACES = ['olivia', 'ava'];
+  const now = 1_000_000_000;
+  const good = { step: 'generate', site: 'myapp.io', hook: 'ref-1', face: 'ava', at: now - 1000, n: 'abc123def456' };
+  eq(takePending(JSON.stringify(good), FACES, now), good, 'picks from before the sign-in come back whole');
+  eq(takePending(JSON.stringify({ ...good, at: now - PENDING_MS - 1 }), FACES, now), null, 'older than an hour: dropped');
+  eq(takePending(JSON.stringify({ ...good, at: now + 5 * 60_000 }), FACES, now), null, 'from the future: dropped');
+  eq([takePending(null, FACES, now), takePending('{bad', FACES, now), takePending('null', FACES, now), takePending('5', FACES, now)], [null, null, null, null], 'nothing or broken text: nothing');
+  eq(takePending(JSON.stringify({ ...good, face: 'nobody' }), FACES, now)?.step, 'face', 'an unknown face: back to the face step, never Generate');
+  eq(takePending(JSON.stringify({ ...good, face: 'you' }), FACES, now)?.face, null, 'never a photo (it needs an account first)');
+  eq([takePending(JSON.stringify({ ...good, step: 'trial' }), FACES, now), takePending(JSON.stringify({ ...good, hook: '' }), FACES, now), takePending(JSON.stringify({ ...good, site: 5 }), FACES, now)], [null, null, null], 'unknown step, no hook, odd site: nothing');
+  eq(takePending(JSON.stringify({ ...good, hook: 'x'.repeat(500), site: 'y'.repeat(900) }), FACES, now)?.hook.length, 64, 'long values are cut');
+  {
+    // The picks ride in the sign-in's return link (Codex P1: the jump from Instagram to Safari for Google keeps them).
+    const link = pendingNext({ step: 'generate', site: 'myapp.io', hook: 'ref-1', face: 'ava', n: 'abc123def456' }, now);
+    const back = new URL(link, 'https://mavya.app');
+    eq([back.pathname, takePending(back.searchParams.get('picks'), FACES, now)], ['/start', { ...good, at: now }], 'the return link carries the picks and reads back whole');
+    const { safeNext } = load('src/lib/auth-next.ts');
+    eq(safeNext(link), link, 'the sign-in keeps the whole return link (safeNext)');
+    eq([takePending(JSON.stringify({ ...good, n: 'bad mark!' }), FACES, now).n, takePending(JSON.stringify({ ...good, n: undefined }), FACES, now).n], ['', ''], 'an odd or missing mark reads as none (never runs Generate by itself)');
+  }
+
+  // 2. The gate: /start and its hook list open signed out; everything else stays closed.
+  let claims = null;
+  const next = Object.assign(function () {}, {
+    next: () => ({ kind: 'next', cookies: { getAll: () => [], set() {} } }),
+    redirect: (u) => ({ kind: 'redirect', to: String(u), cookies: { set() {} } }),
+    json: (b, o) => ({ kind: 'json', status: o.status, cookies: { set() {} } }),
+  });
+  const session = load('src/lib/supabase/session.ts', { 'next/server': { NextResponse: next }, '@supabase/ssr': { createServerClient: () => ({ auth: { getClaims: async () => ({ data: { claims } }) } }) } },
+    { NEXT_PUBLIC_SUPABASE_URL: 'https://fixture.invalid', NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon', SUPABASE_SERVICE_ROLE_KEY: 'service' },
+    { fetch: async () => Response.json({ plan: 'starter' }) });
+  const req = (p, method = 'GET') => { const url = new URL(p, 'https://mavya.app'); return { url: url.href, method, nextUrl: url, cookies: { getAll: () => [], set() {} } }; };
+  eq((await session.updateSession(req('/start'))).kind, 'next', 'signed out: /start opens (no sign-up wall first)');
+  eq((await session.updateSession(req('/api/start/hooks'))).kind, 'next', 'signed out: the hook list loads');
+  const studio = await session.updateSession(req('/studio'));
+  ok(studio.kind === 'redirect' && studio.to.includes('auth=signup'), 'signed out: the app itself still asks to sign up');
+  eq([(await session.updateSession(req('/api/onboarding', 'POST'))).status, (await session.updateSession(req('/api/references?view=catalog&scope=curated&all=1'))).status, (await session.updateSession(req('/api/onboarding/photo', 'POST'))).status], [401, 401, 401], 'signed out: saving picks, the full library and photo upload stay closed');
+  claims = { sub: 'paid-user' };
+  const paid = await session.updateSession(req('/start'));
+  ok(paid.kind === 'redirect' && paid.to.endsWith('/studio'), 'with a plan: /start still goes to the app');
+
+  // 3. The public hook list: the same startHooks rule, links anyone can load, cached at the edge.
+  const refs = [
+    { id: 'a', owner: 'curated', sourceUrl: 'https://www.instagram.com/reel/AAAAA1/', views: 10, coverUrl: 'https://r2/cover-a' },
+    { id: 'b', owner: 'curated', sourceUrl: 'https://www.instagram.com/reel/BBBBB2/', views: 90, coverUrl: 'https://r2/cover-b' },
+    { id: 'f', owner: 'curated', sourceUrl: 'https://www.instagram.com/reel/FFFFF6/', views: 95, coverUrl: 'https://r2/cover-f', mediaId: 'b1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d.mp4' },
+    { id: 'c', owner: 'curated', sourceUrl: 'https://www.instagram.com/reel/CCCCC3/', views: 50, thumbUrl: '/api/media/x.jpg' },
+    { id: 'd', owner: 'curated', sourceUrl: 'https://www.instagram.com/reel/DDDDD4/', views: 70, pending: true, coverUrl: 'https://r2/cover-d' },
+    { id: 'e', owner: 'curated', sourceUrl: 'https://www.instagram.com/reel/DZ8__oTNbiZ/', views: 99, coverUrl: 'https://r2/cover-e' },
+  ];
+  let who = null, catalogUrl = null;
+  const route = load('src/app/api/start/hooks/route.ts', {
+    'next/server': { connection: async () => {} },
+    '@/lib/server/list-pages': { listPage: async (kind, w, r) => { who = w; catalogUrl = r.url; return { items: refs }; } },
+    '@/lib/server/store': { cloud: () => true, libraryLink: async (kind, code) => `https://r2/${kind}/${code}`, mediaLink: async () => { throw Error('never signs account media'); } },
+  });
+  const res = await route.GET(new Request('https://mavya.app/api/start/hooks'));
+  const list = await res.json();
+  eq(list.map((h) => h.id), ['b', 'a'], 'most viewed first; pending, founder-dropped, no-public-picture and uploaded-video hooks left out (Codex P1)');
+  eq([list[0].clip, list[1].clip], ['https://r2/hooks/BBBBB2', 'https://r2/hooks/AAAAA1'], 'videos are signed links to the library cut hook clips only');
+  eq(Object.keys(list[0]).sort(), ['clip', 'coverUrl', 'id', 'sourceUrl', 'views'], 'only what a tile needs (no captions, recipes or reviews)');
+  ok(/max-age=60, s-maxage=300/.test(res.headers.get('cache-control')) && /^public/.test(res.headers.get('cache-control')), 'edge-cached 5 minutes: an ad burst is one database read');
+  ok(who === 'public' && /view=catalog&scope=curated/.test(catalogUrl), 'reads the curated catalog only');
+
+  // 4. The page: sign-in at Generate hook, then the flow goes on by itself.
+  const flow = read('src/components/start-flow.tsx');
+  ok(/if \(anon\) \{ if \(hook && face && face !== "you"\) askSignIn\(\{ step: "generate", site: link\.trim\(\), hook, face \}\); return; \}/.test(flow), 'signed out, Generate hook: the picks wait and the sign-in popup opens; nothing is saved or made');
+  ok(/anon \? \([\s\S]{0,200}askSignIn\(\{ step: "face"/.test(flow), 'signed out, Use your own photo: sign in first (upload needs an account)');
+  ok(/const back = loadKey === 0 \? readPending\(\) : null;[\s\S]{0,500}if \(p\.step === "generate" && back\.mine\) autoGen\.current = true;/.test(flow) && /return \{ p, mine: Boolean\(p\.n\) && mark === p\.n \};/.test(flow) && /document\.cookie = `\$\{MARK_COOKIE\}=; path=\/; max-age=0/.test(flow), 'back from sign-in: Generate goes on by itself only in the browser that started it (one-time mark, used up); a crafted or replayed link only shows the picks (Codex P1 round 2)');
+  ok(/setSavedAt\(j\.at \?\? null\); clearPending\(\); return true;/.test(flow) && (flow.match(/clearPending\(\)/g) ?? []).length === 2 && !/localStorage/.test(flow), 'the link drops the picks on any successful save (auto or a later tap), never before; never device storage');
+  ok(/if \(Date\.now\(\) - hooksAt > 20 \* 60_000\) \{ hooksOnce = null;/.test(flow), 'a tab left open gets fresh hook links after 20 minutes (signed links last 30 or more)');
+  ok(/const start = next === "\/start" \|\| next\.startsWith\("\/start\?"\) \? next : "\/start";/.test(read('src/lib/server/after-sign-in.ts')) && /if \(justCreated\(user\.created_at\)\) return NextResponse\.redirect\(`\$\{origin\}\$\{start\}`\);/.test(read('src/lib/server/after-sign-in.ts')), 'after sign-up: back to /start with the picks link');
+  ok(/pendingNext\(\{ \.\.\.p, site: safeSite\(p\.site\), n \}\)/.test(flow), 'only the safe host or name goes in the link, never a pasted link');
+  ok(/<AuthModalHost \/>/.test(read('src/app/start/page.tsx')) && /router\.replace\(`\/start\?auth=signup&next=\$\{encodeURIComponent\(pendingNext/.test(flow), 'the same sign-in popup as the landing page, coming back to /start');
+  ok(!/href="\/studio" className="btn-primary/.test(read('src/components/landing.tsx')) && (read('src/components/landing.tsx').match(/<Link href="\/start" className="btn-primary/g) ?? []).length === 2, 'landing: both Start free trial buttons open /start (button text unchanged)');
+  ok((read('src/components/landing.tsx').match(/Start free trial/g) ?? []).length >= 2, 'landing button still says Start free trial');
+  ok(!/auth=signup&next=%2Fstart/.test(read('src/components/pricing-page.tsx')), 'pricing, signed out: /start too');
+});
