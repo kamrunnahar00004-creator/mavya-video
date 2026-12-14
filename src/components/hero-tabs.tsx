@@ -7,7 +7,7 @@ import { HookSlides, type HookPairData } from "@/components/hook-pair";
 /**
  * Landing hero (founder 2026-12-02): three tabs over one card the size of the Hook pair. Hook: viral hook next to the
  * same hook made in Mavya (the slides as before). App demo: a viral script for an app, shot by shot, each shot with
- * its matching labelled moment from a real viral reel ("Like this"). Result (open first, founder 2026-12-05): a reel
+ * its matching labelled moment from a real viral reel ("Like this"). Result (open first 2026-12-05 to 12-14, now Hook opens first): a reel
  * made with Mavya, its Instagram insights and a subscribers chart. Only the open tab's videos load.
  */
 
@@ -22,7 +22,9 @@ const TABS: { id: Tab; label: string; hidden?: true }[] = [
 const SHOWN = TABS.filter((t) => !t.hidden);
 
 export function HeroTabs({ pairs }: { pairs: HookPairData[] }) {
-  const [tab, setTab] = useState<Tab>("result");
+  // Hook open first (founder 2026-12-14): only 4 of 109 Meta visitors ever tapped a tab, so the AI hook, the core
+  // feature, was almost never seen. Result stays one tap away.
+  const [tab, setTab] = useState<Tab>("hook");
   return (
     // Up to 560 px wide (founder 2026-12-02: the 460 px pair looked small); the pair and the other cards fill it.
     <div className="flex w-full max-w-[560px] flex-col items-center gap-4">

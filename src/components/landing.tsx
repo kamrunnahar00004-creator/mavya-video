@@ -20,10 +20,11 @@ import { LibraryStrip } from "@/components/library-strip";
 // 2: DaFCnEnNxTM (@blair.buildsthingss) / IG 17895093048620048 "Insta + App = 🤯", 2.6 s (not the POV reel: that one drifted to the original's face)
 // 3: DaBzNCqtACr (@blair.buildsthingss) / IG 18486222580115318 "Insta + App = 🤑", 3.17 s
 const MAVYA = "Made with Mavya";
+// The girl in the black hoodie first: she is the face from the Meta ad, so ad visitors see her again (founder 2026-12-14).
 const PAIRS = [
+  { before: { src: "/landing/pair3-before.mp4", poster: "/landing/pair3-before.webp", label: "Viral hook, 443K views" }, after: { src: "/landing/pair3-after.mp4", poster: "/landing/pair3-after.webp", label: MAVYA } },
   { before: { src: "/landing/pair1-before.mp4", poster: "/landing/pair1-before.webp", label: "Viral hook, 5M views" }, after: { src: "/landing/pair1-after.mp4", poster: "/landing/pair1-after.webp", label: MAVYA } },
   { before: { src: "/landing/pair2-before.mp4", poster: "/landing/pair2-before.webp", label: "Viral hook, 1.6M views" }, after: { src: "/landing/pair2-after.mp4", poster: "/landing/pair2-after.webp", label: MAVYA } },
-  { before: { src: "/landing/pair3-before.mp4", poster: "/landing/pair3-before.webp", label: "Viral hook, 443K views" }, after: { src: "/landing/pair3-after.mp4", poster: "/landing/pair3-after.webp", label: MAVYA } },
 ];
 
 /** The explainer plays this one whole; its hook ends at the first cut. */
@@ -41,8 +42,8 @@ const FAQ = [
 export function Landing() {
   return (
     <div className="landing-theme min-h-full bg-bg">
-      <link rel="preload" as="image" href="/landing/pair1-before.webp" fetchPriority="high" />
-      <link rel="preload" as="image" href="/landing/pair1-after.webp" fetchPriority="high" />
+      <link rel="preload" as="image" href="/landing/pair3-before.webp" fetchPriority="high" />
+      <link rel="preload" as="image" href="/landing/pair3-after.webp" fetchPriority="high" />
       <MarketingHeader />
 
       {/* Hero: text left, a before/after right (a viral reel and the same hook made in Mavya), both in the first screen */}
