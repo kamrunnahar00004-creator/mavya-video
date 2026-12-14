@@ -21,8 +21,9 @@ import { LibraryStrip } from "@/components/library-strip";
 // 3: DaBzNCqtACr (@blair.buildsthingss) / IG 18486222580115318 "Insta + App = 🤑", 3.17 s
 const MAVYA = "Made with Mavya";
 // The girl in the black hoodie first: she is the face from the Meta ad, so ad visitors see her again (founder 2026-12-14).
+// Her label carries the 20.2K views shown on the Result tab (founder 2026-12-14, same claim as there).
 const PAIRS = [
-  { before: { src: "/landing/pair3-before.mp4", poster: "/landing/pair3-before.webp", label: "Viral hook, 443K views" }, after: { src: "/landing/pair3-after.mp4", poster: "/landing/pair3-after.webp", label: MAVYA } },
+  { before: { src: "/landing/pair3-before.mp4", poster: "/landing/pair3-before.webp", label: "Viral hook, 443K views" }, after: { src: "/landing/pair3-after.mp4", poster: "/landing/pair3-after.webp", label: `${MAVYA}, 20.2K views` } },
   { before: { src: "/landing/pair1-before.mp4", poster: "/landing/pair1-before.webp", label: "Viral hook, 5M views" }, after: { src: "/landing/pair1-after.mp4", poster: "/landing/pair1-after.webp", label: MAVYA } },
   { before: { src: "/landing/pair2-before.mp4", poster: "/landing/pair2-before.webp", label: "Viral hook, 1.6M views" }, after: { src: "/landing/pair2-after.mp4", poster: "/landing/pair2-after.webp", label: MAVYA } },
 ];

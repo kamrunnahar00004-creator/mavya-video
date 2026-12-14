@@ -25,6 +25,7 @@ ok(["5M", "1.6M", "443K"].every((v) => landing.includes(`label: "Viral hook, ${v
 ok(!/side\.caption|caption:/.test(pair + landing), "no typed subtitle over the Mavya hook: the posted one carries its own");
 ok(landing.includes('href="/landing/pair3-before.webp" fetchPriority="high"') && landing.includes('href="/landing/pair3-after.webp" fetchPriority="high"'), "preloads first pair posters");
 ok(/const PAIRS = \[\s*\{ before: \{ src: "\/landing\/pair3-before\.mp4"/.test(landing), "the black hoodie girl (the Meta ad face) is the first slide (founder 2026-12-14)");
+ok(landing.split('label: `${MAVYA}, 20.2K views`').length === 2 && /pair3-after\.webp", label: `\$\{MAVYA\}, 20\.2K views`/.test(landing), "only her slide says Made with Mavya, 20.2K views (founder 2026-12-14)");
 ok(!landing.includes("lib-DcOiTp0xxTK.webp"), "old hero preload gone");
 // Sync rules: the two hooks restart together and the copy follows the original's clock.
 ok(/addEventListener\("ended", onEnd\)/.test(pair) && /currentTime = 0/.test(pair), "hooks restart in lockstep");
