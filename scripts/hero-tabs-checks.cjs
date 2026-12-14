@@ -49,4 +49,7 @@ ok(/h-\[5px\] bg-\[#5c5c5c\]/.test(ht) && !/h-\[5px\] bg-white\/30/.test(ht), 't
 ok(!/setT\(/.test(ht) && /hookBar\.current\.style\.transform = `scaleX\(/.test(ht) && /el\.addEventListener\("play", onPlay\)/.test(ht) && /const onPause = \(\) => \{ cancelAnimationFrame\(raf\); draw\(\); \}/.test(ht), 'speed: the part bars move without a React redraw every frame, and only while the reel plays (was about 4 s of blocking on phones)');
 ok(/aria-label="A reel made with Mavya: an AI-face hook, then the app demo" className="absolute inset-0 h-full w-full object-contain sm:object-cover"/.test(ht), 'phones: the Result reel shows whole on black, never cropped or squeezed (founder 2026-12-05)');
 assert.equal(checks, 39);
+ok(/const hand = Caveat\(\{ subsets: \["latin"\], weight: "700", display: "swap" \}\);/.test(ht) && />see the result<\/span>/.test(ht), 'hand-drawn "see the result" note in the same hand font /start uses (founder 2026-12-14: plain, not baity)');
+ok(/\{tab !== "result" && \(\s*<button type="button" onClick=\{\(\) => setTab\("result"\)\} className="absolute bottom-\[calc\(100%\+2px\)\]/.test(ht) && /<div className="relative flex w-full max-w-\[560px\]/.test(ht), 'the note floats above the tabs (absolute, so the layout never moves), opens Result, and is gone once Result is open');
+ok(/text-soft transition-colors hover:text-accent/.test(ht) && /strokeWidth="1\.6"/.test(ht), 'subtle: soft grey, thin arrow');
 console.log(`hero-tabs-checks: ${checks} checks pass`);

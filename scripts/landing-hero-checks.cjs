@@ -40,7 +40,7 @@ ok(/export const PLAYS_PER_PAIR = 2;/.test(pair) && /plays >= PLAYS_PER_PAIR\) \
 ok(/<HookPair key=\{index\}/.test(pair), "each pair remounts so its sync state starts fresh");
 ok(/aria-current=\{i === index\}/.test(pair) && /h-3 w-3 border-2 border-ink/.test(pair) && !/rounded/.test(pair), "square dots, current one marked");
 // Codex 2026-11-24: a chosen example stays put; a failed clip does not strand the slideshow.
-ok(/onClick=\{\(\) => \{ setAuto\(false\); setIndex\(i\); \}\}/.test(pair) && /if \(auto\) setIndex/.test(pair), "picking a dot stops rotation");
+ok(/onClick=\{\(\) => setIndex\(i\)\}/.test(pair) && /onDone=\{\(\) => setIndex\(\(i\) => \(i \+ 1\) % pairs\.length\)\}/.test(pair) && !/setAuto|if \(auto\)/.test(pair), "the slideshow never stops: a picked dot jumps there and rotation carries on (founder 2026-12-14)");
 ok(/addEventListener\("error", onError\)/.test(pair) && /clearTimeout\(failed\)/.test(pair), "failed clip moves on");
 // Each pair's clips must be the same length (within 0.1 s) or the lockstep restart cuts one short.
 const dur = (f) => { const b = fs.readFileSync("public/landing/" + f); const i = b.indexOf("mvhd"); const v = b[i + 4]; const scale = v === 1 ? b.readUInt32BE(i + 24) : b.readUInt32BE(i + 16); const len = v === 1 ? Number(b.readBigUInt64BE(i + 28)) : b.readUInt32BE(i + 20); return len / scale; };

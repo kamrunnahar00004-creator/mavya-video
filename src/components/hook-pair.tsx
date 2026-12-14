@@ -10,22 +10,22 @@ export const PLAYS_PER_PAIR = 2;
 
 /**
  * Landing hero: viral hooks next to the same hooks made in Mavya, one pair at a time, with square dots to pick one.
- * Each pair plays PLAYS_PER_PAIR times, then the next one shows. Picking a dot jumps to that pair and stops the
- * rotation, so the example someone chose stays put.
+ * Each pair plays PLAYS_PER_PAIR times, then the next one shows, forever. Picking a dot jumps to that pair and the
+ * rotation carries on from there (founder 2026-12-14: it must never stop; it used to freeze on a still frame after a
+ * dot was picked).
  */
 export function HookSlides({ pairs }: { pairs: HookPairData[] }) {
   const [index, setIndex] = useState(0);
-  const [auto, setAuto] = useState(true);
   const pair = pairs[index];
   return (
     <div className="flex w-full flex-col items-center gap-5">
-      <HookPair key={index} {...pair} onDone={() => { if (auto) setIndex((i) => (i + 1) % pairs.length); }} />
+      <HookPair key={index} {...pair} onDone={() => setIndex((i) => (i + 1) % pairs.length)} />
       <div className="flex gap-2.5" role="group" aria-label="Examples">
         {pairs.map((p, i) => (
           <button
             key={p.after.src}
             type="button"
-            onClick={() => { setAuto(false); setIndex(i); }}
+            onClick={() => setIndex(i)}
             aria-label={`Example ${i + 1}: ${p.before.label}`}
             aria-current={i === index}
             className={`h-3 w-3 border-2 border-ink transition-colors ${i === index ? "bg-accent" : "bg-panel hover:bg-line"}`}

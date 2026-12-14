@@ -67,9 +67,6 @@ export function Landing() {
                 Start free trial
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link href="/pricing" className="inline-flex h-[52px] items-center justify-center border border-line-strong bg-panel px-5 text-[16px] sm:px-7 font-bold text-text transition-colors hover:border-ink">
-                See pricing
-              </Link>
             </div>
             {/* Founder 2026-12-03 (Hormozi): name the result on the button, the risk under it. "$0 today" signals the card. */}
             <p className="mt-4 text-[13.5px] font-semibold text-soft">$0 today. Cancel anytime.</p>

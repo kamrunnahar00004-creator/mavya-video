@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Camera, ChevronRight, Globe, Smartphone, Type, Upload } from "lucide-react";
+import { Caveat } from "next/font/google";
 import { HookSlides, type HookPairData } from "@/components/hook-pair";
+
+// The same hand font /start uses, so it is one shared file, not a new download.
+const hand = Caveat({ subsets: ["latin"], weight: "700", display: "swap" });
 
 /**
  * Landing hero (founder 2026-12-02): three tabs over one card the size of the Hook pair. Hook: viral hook next to the
@@ -27,7 +31,17 @@ export function HeroTabs({ pairs }: { pairs: HookPairData[] }) {
   const [tab, setTab] = useState<Tab>("hook");
   return (
     // Up to 560 px wide (founder 2026-12-02: the 460 px pair looked small); the pair and the other cards fill it.
-    <div className="flex w-full max-w-[560px] flex-col items-center gap-4">
+    <div className="relative flex w-full max-w-[560px] flex-col items-center gap-4">
+      {/* Hand-drawn note in the empty space above the tabs, pointing at Result. Absolute, so the layout never moves
+          (founder 2026-12-14 sketch). Gone once Result is open. */}
+      {tab !== "result" && (
+        <button type="button" onClick={() => setTab("result")} className="absolute bottom-[calc(100%+2px)] right-[15%] flex items-end gap-1 text-soft transition-colors hover:text-accent">
+          <span className={`${hand.className} mb-3 -rotate-3 text-[19px] leading-none`}>see the result</span>
+          <svg aria-hidden viewBox="0 0 40 40" className="h-[34px] w-[34px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 8c16-4 28 4 26 26" /><path d="M23 29l6 6 4-8" />
+          </svg>
+        </button>
+      )}
       <div role="group" aria-label="What Mavya makes" className={`grid w-full ${SHOWN.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-[3px] border border-line bg-panel p-1`}>
         {SHOWN.map((t) => (
           <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}
