@@ -3,14 +3,15 @@
 /* "Pick a hook" slideshow (founder 2026-12-05) between the hero and the explainer, on a white band with hairline
    edges (blue and near-black bands both looked off).
    50 hand-picked library hooks (on-screen people picked to match the US audience, founder: "close to home"; real view
-   counts from the library table) drift past on a loop, each playing a 2.8 s silent preview. A tile has a video only
+   counts from the library table; 400 x 712 stills and 320 x 570 previews since 2026-12-14, sharp on phones; the same person is
+   never twice in a row) drift past on a loop, each playing a 2.8 s silent preview. A tile has a video only
    while it is on screen (a still image otherwise); the drift never stops (founder: continuous); reduced motion: no drift, no autoplay, scroll by hand.
    The drift scrolls the row (2026-12-14, founder's iPhone SE showed the band blank): it used to slide the whole
    14,000 px row as one animated layer, which a small iPhone will not draw. A scrolled row is drawn in small pieces. */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
-const HOOKS = [["DcOiTp0xxTK", "5.6M"], ["Dd--YQOqo16", "5.0M"], ["DdCqlaoP67w", "4.8M"], ["DdLjyNctVi9", "3.6M"], ["DbHo7QFIvD4", "3.3M"], ["DWp_8nwCPSF", "1.8M"], ["DeDo3iHKIKh", "1.6M"], ["DajwiOOtvDL", "1.6M"], ["DaFCnEnNxTM", "1.6M"], ["Dd5IUdKphv8", "1.5M"], ["Da8y1bfqG4V", "1.4M"], ["DdCZhNzvbK2", "1.1M"], ["DZzQN_uKt5o", "1.1M"], ["Dd2QhtfoiVH", "839K"], ["DdprTHqpqo9", "828K"], ["DbyMLGeR6X3", "816K"], ["Dar4NYPNt5Z", "775K"], ["Da01AJnh_hI", "768K"], ["DaJtKjbNN1B", "765K"], ["DcxMcXbNUXx", "668K"], ["DeDoqKlNhTK", "664K"], ["Ddp57DeKBLM", "656K"], ["DTbW0LVEm8h", "651K"], ["DcTqzq1KhEQ", "651K"], ["DWuK12ejIqm", "592K"], ["DdyXeFvpr3w", "567K"], ["DWHSAyajDEQ", "529K"], ["DSYg10ZkvXk", "491K"], ["DeEcVfBKHA6", "458K"], ["DdQZ1NNNIZs", "453K"], ["DaBzNCqtACr", "443K"], ["DcZybqpRqfh", "443K"], ["Dbn8iNux_6X", "425K"], ["DcRMD5fJIdD", "414K"], ["DahXL7It-7K", "414K"], ["Dd7Q9U6tdj-", "392K"], ["Ddhz7IvySf_", "356K"], ["Dd-2_awNGyy", "338K"], ["DSYg0-XEqI3", "338K"], ["DczbLF7JC4H", "335K"], ["DTR2ioVjvUz", "317K"], ["Dc7gmPuBLj8", "294K"], ["DZ8__oTNbiZ", "260K"], ["DeDepLxNWBO", "254K"], ["DdR8ruEz7LQ", "249K"], ["Dal4KNut1oI", "248K"], ["DadCdcRKumj", "247K"], ["DXdEc03CX63", "245K"], ["DeKGf9wJnvF", "234K"], ["DeLibSEK8lY", "231K"]] as const;
+export const HOOKS = [["DcOiTp0xxTK", "5.6M"], ["Dd--YQOqo16", "5.0M"], ["DdCqlaoP67w", "4.8M"], ["DdLjyNctVi9", "3.6M"], ["DbHo7QFIvD4", "3.3M"], ["DWp_8nwCPSF", "1.8M"], ["DajwiOOtvDL", "1.6M"], ["DaFCnEnNxTM", "1.6M"], ["Dd5IUdKphv8", "1.5M"], ["Da8y1bfqG4V", "1.4M"], ["DdCZhNzvbK2", "1.1M"], ["DZzQN_uKt5o", "1.1M"], ["Dd2QhtfoiVH", "839K"], ["DdprTHqpqo9", "828K"], ["DbyMLGeR6X3", "816K"], ["Dar4NYPNt5Z", "775K"], ["Da01AJnh_hI", "768K"], ["DaJtKjbNN1B", "765K"], ["DcxMcXbNUXx", "668K"], ["DeDoqKlNhTK", "664K"], ["Ddp57DeKBLM", "656K"], ["DTbW0LVEm8h", "651K"], ["DcTqzq1KhEQ", "651K"], ["DWuK12ejIqm", "592K"], ["DdyXeFvpr3w", "567K"], ["DeDo3iHKIKh", "1.6M"], ["DWHSAyajDEQ", "529K"], ["DSYg10ZkvXk", "491K"], ["DeEcVfBKHA6", "458K"], ["DdQZ1NNNIZs", "453K"], ["DaBzNCqtACr", "443K"], ["DcZybqpRqfh", "443K"], ["Dbn8iNux_6X", "425K"], ["DcRMD5fJIdD", "414K"], ["DahXL7It-7K", "414K"], ["Dd7Q9U6tdj-", "392K"], ["Ddhz7IvySf_", "356K"], ["Dd-2_awNGyy", "338K"], ["DSYg0-XEqI3", "338K"], ["DczbLF7JC4H", "335K"], ["DTR2ioVjvUz", "317K"], ["Dc7gmPuBLj8", "294K"], ["DZ8__oTNbiZ", "260K"], ["DeDepLxNWBO", "254K"], ["DdR8ruEz7LQ", "249K"], ["Dal4KNut1oI", "248K"], ["DadCdcRKumj", "247K"], ["DXdEc03CX63", "245K"], ["DeKGf9wJnvF", "234K"], ["DeLibSEK8lY", "231K"]] as const;
 
 export function LibraryStrip() {
   const band = useRef<HTMLElement>(null);
@@ -79,12 +80,15 @@ export function LibraryStrip() {
     el.addEventListener("touchstart", down, { passive: true });
     window.addEventListener("pointerup", up);
     el.addEventListener("touchend", up);
+    // A cancelled gesture (scroll taken over, call, alert) resumes too, so the drift can never stay stuck (Codex 2026-12-14).
+    window.addEventListener("pointercancel", up);
+    el.addEventListener("touchcancel", up);
     el.addEventListener("wheel", up, { passive: true });
     document.addEventListener("visibilitychange", run);
     return () => {
       cancelAnimationFrame(raf); io.disconnect();
       el.removeEventListener("pointerdown", down); el.removeEventListener("touchstart", down);
-      window.removeEventListener("pointerup", up); el.removeEventListener("touchend", up); el.removeEventListener("wheel", up);
+      window.removeEventListener("pointerup", up); el.removeEventListener("touchend", up); window.removeEventListener("pointercancel", up); el.removeEventListener("touchcancel", up); el.removeEventListener("wheel", up);
       document.removeEventListener("visibilitychange", run);
     };
   }, [near]);

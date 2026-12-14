@@ -10,7 +10,11 @@ const hooks = [...ls.matchAll(/\["([\w-]+)", "([\d.]+[MK])"\]/g)];
 ok(hooks.length === 50 && new Set(hooks.map((h) => h[1])).size === 50, '50 different hooks');
 ok(hooks.every((h) => fs.existsSync(`public/landing/hooks/${h[1]}.mp4`) && fs.existsSync(`public/landing/hooks/${h[1]}.webp`)), 'every hook has its preview loop and poster');
 const bytes = hooks.reduce((n, h) => n + fs.statSync(`public/landing/hooks/${h[1]}.mp4`).size + fs.statSync(`public/landing/hooks/${h[1]}.webp`).size, 0);
-ok(bytes < 3_000_000, `all 50 previews stay light (${(bytes / 1e6).toFixed(1)} MB < 3 MB)`);
+// Founder 2026-12-14: sharp 400 x 712 tiles (were 200 x 356, blurry on phones). Only the ~9 tiles on screen load a video.
+ok(bytes < 5_000_000, `all 50 previews stay light (${(bytes / 1e6).toFixed(1)} MB < 5 MB)`);
+ok(hooks.every((h) => fs.statSync(`public/landing/hooks/${h[1]}.mp4`).size < 160_000 && fs.statSync(`public/landing/hooks/${h[1]}.webp`).size < 30_000), 'each tile is at most ~160 KB video and ~30 KB still');
+{ const b = fs.readFileSync(`public/landing/hooks/${hooks[0][1]}.webp`); ok(b.readUInt16LE(26) === 400 && b.readUInt16LE(28) === 712, 'stills are 400 x 712, sharp on 2x and 3x phone screens'); }
+ok(hooks.findIndex((h) => h[1] === "DeDo3iHKIKh") > 10, 'the same girl as the sister hook is not right next to it');
 ok(/<LibraryStrip \/>\s*\n\s*\{\/\* What a hook \+ demo video is/.test(landing) && landing.indexOf('<LibraryStrip />') > landing.indexOf('<HeroTabs'), 'sits between the hero and the explainer');
 ok(/>Pick a hook that already went viral\.</.test(ls) && !/296|hand-picked reels/.test(ls), 'heading only, no library count (founder)');
 ok(/border-y border-line bg-panel/.test(ls) && !/bg-accent py|bg-\[#0c1117\]/.test(ls), 'white band with hairline edges, not blue or black (founder)');
@@ -24,5 +28,6 @@ ok(/href="\/studio"/.test(ls) && /Browse hooks/.test(ls), '"Browse hooks" opens 
 ok(!/[—–]/.test(ls), 'no em or en dashes');
 ok(/\{live\.has\(i\) && <video /.test(ls) && (ls.match(/<video /g) ?? []).length === 1 && /<img src=\{`\/landing\/hooks\/\$\{code\}\.webp`\} alt="" loading="lazy"/.test(ls), 'speed: tiles are still images; only tiles on screen get a video (100 video players at once froze phones for about 2 s)');
 ok(/const row = near \? \[\.\.\.HOOKS, \.\.\.HOOKS\] : \[\]/.test(ls) && /rootMargin: "400px 0px"/.test(ls) && /requestIdleCallback\(\(\) => setNear\(true\)/.test(ls) && /min-h-\[240px\]/.test(ls), 'speed: the 100 tiles are drawn only when the band is near the screen and the page is idle; an empty row holds the height (about 1 s of freeze on phones)');
-assert.equal(checks, 16);
+ok(/window\.addEventListener\("pointercancel", up\)/.test(ls) && /el\.addEventListener\("touchcancel", up\)/.test(ls), 'a cancelled touch resumes the drift (Codex 2026-12-14)');
+assert.equal(checks, 20);
 console.log(`library-strip-checks: ${checks} checks pass`);

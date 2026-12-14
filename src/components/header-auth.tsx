@@ -37,10 +37,10 @@ export function HeaderAuth({ pricing = false }: { pricing?: boolean }) {
   }
   return (
     <div className="ml-auto flex items-center gap-3">
-      <Link href="?auth=login" scroll={false} className="text-[14px] font-semibold text-muted hover:text-text">
+      <Link href="?auth=login" scroll={false} className="whitespace-nowrap text-[14px] font-semibold text-muted hover:text-text">
         Log in
       </Link>
-      <Link href="?auth=signup" scroll={false} className="btn-primary px-4 py-2 text-[14px]">
+      <Link href="?auth=signup" scroll={false} className="btn-primary whitespace-nowrap px-4 py-2 text-[14px] max-[360px]:px-3">
         Sign up
       </Link>
     </div>

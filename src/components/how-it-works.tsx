@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type RefObject } from "react";
 import Link from "@/components/pending-link";
-import { ArrowRight, Film, Lock, Music, Search, Sparkles, Type, Upload } from "lucide-react";
+import { HOOKS as LIBRARY } from "@/components/library-strip";
+import { ArrowRight, Check, Film, Lock, Music, Plus, Play, Scissors, Search, Type, Upload, Pause } from "lucide-react";
 
 /*
  * How it works, in the Etsy Mavya "Research" layout (2026-10-17): the steps on the left, the active one marked
@@ -32,15 +33,16 @@ function useLiveSection(ref: RefObject<HTMLElement | null>) {
   return onScreen && shown;
 }
 /** A panel video that plays only while the section is live (and never for reduced motion). */
-function useLivePlay() {
+function useLivePlay(paused = false) {
   const live = useContext(Live);
   const ref = useRef<HTMLVideoElement>(null);
   // No deps: also runs after a keyed video remounts.
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
-    if (live && !reducedMotion()) void v.play().catch(() => undefined);
-    else v.pause();
+    // Off screen or paused by hand: pause. Reduced motion: never starts by itself, but a press on Play still plays.
+    if (!live || paused) v.pause();
+    else if (!reducedMotion()) void v.play().catch(() => undefined);
   });
   return ref;
 }
@@ -161,12 +163,12 @@ function PhoneStep({ step, n }: { step: (typeof STEPS)[number]; n: number }) {
       <p className="mt-2 text-[16px] leading-[1.65] text-muted">{step.body}</p>
       <div className="mt-6">
         <AppWindow url={step.url}>
-          <div className="flex flex-col overflow-hidden text-left">
+          <div className="flex flex-col overflow-hidden text-left sm:h-[640px]">
             {near ? (
               <Live.Provider value={live}>
                 <step.Panel />
               </Live.Provider>
-            ) : <div className="min-h-[560px]" />}
+            ) : <div className="min-h-[560px] sm:h-[640px]" />}
           </div>
         </AppWindow>
       </div>
@@ -231,7 +233,7 @@ function LibraryPanel() {
         <div key={h.code} className={`${MEDIA} ${FADE_IN}`}>
           <video ref={video} src={live ? `/landing/lib-${h.code}.mp4` : undefined} preload="none" poster={`/landing/lib-${h.code}.webp`} muted loop playsInline aria-label={h.line} className="absolute inset-0 h-full w-full object-cover" />
         </div>
-        <div className="flex min-w-0 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-col sm:self-stretch">
           <div key={h.code} className={`flex flex-col pb-6 ${FADE_IN}`}>
           <div className="flex items-center gap-2 text-[12px] font-semibold">
             <span className="rounded-full bg-raised px-2 py-0.5 text-muted">{h.format}</span>
@@ -246,24 +248,21 @@ function LibraryPanel() {
           <span className="btn-primary mt-4 h-9 w-fit px-4 text-[13px]">Use this hook</span>
           </div>
 
-      {/* the library: the hooks as cards, like the real Viral library page (founder 2026-12-14) */}
-      <div className="mt-auto flex items-center justify-between border-b border-line px-0.5 pb-2 text-[12px] font-semibold text-soft">
-        <span>Viral library</span>
-        <span>Most viewed</span>
-      </div>
-      <div className="mt-2.5 grid grid-cols-5 gap-2">
-        {HOOKS.map((x, i) => (
-          <button
-            key={x.code}
-            type="button"
-            onClick={() => pick(i)}
-            aria-label={x.line}
-            className={`relative aspect-[9/16] cursor-pointer overflow-hidden rounded-lg bg-raised bg-cover bg-center transition-[box-shadow,opacity] ${i === sel ? "ring-[3px] ring-accent" : "opacity-85 hover:opacity-100"}`}
-            style={{ backgroundImage: `url(/landing/lib-${x.code}.webp)` }}
-          >
-            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-1 pb-1 pt-3 text-left text-[10.5px] font-semibold tabular-nums text-white">{x.views}</span>
-          </button>
-        ))}
+      {/* The library as cards, like the real Viral library page: the 5 above, then more fading out, so the panel is
+          full (founder 2026-12-14: 5 looked empty). Small stills (about 8 KB), drawn only once this screen is near. */}
+      <div className="relative min-h-0 flex-1 overflow-hidden max-sm:max-h-[330px] [mask-image:linear-gradient(to_bottom,#000_45%,transparent)]">
+        <div className="grid grid-cols-5 gap-2">
+          {LIBRARY.slice(0, 15).map(([code, views], i) => {
+            const card = `relative aspect-[9/16] overflow-hidden rounded-lg bg-raised bg-cover bg-center`;
+            const label = <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-1 pb-1 pt-3 text-left text-[10.5px] font-semibold tabular-nums text-white">{views}</span>;
+            const bg = { backgroundImage: `url(/landing/hooks-sm/${code}.webp)` };
+            return i < HOOKS.length ? (
+              <button key={code} type="button" onClick={() => pick(i)} aria-label={HOOKS[i].line} aria-pressed={i === sel} style={bg} className={`${card} cursor-pointer transition-[box-shadow,opacity] ${i === sel ? "ring-[3px] ring-accent" : "opacity-90 hover:opacity-100"}`}>{label}</button>
+            ) : (
+              <span key={code} aria-hidden style={bg} className={`${card} opacity-90`}>{label}</span>
+            );
+          })}
+        </div>
       </div>
         </div>
       </div>
@@ -299,6 +298,8 @@ const TAG = "rounded-full px-2 py-0.5 text-[12px] font-semibold";
  * Founder 2026-12-14: no extra sentences, no auto swapping; click a face to pick it.
  */
 const CAST = ["olivia", "ella", "jake", "sienna", "liam", "freya", "ava", "marcus", "zuri", "isla", "noah", "harper", "mei", "emma", "owen", "chloe"];
+// The rest of the cast, fading out under the first rows (founder 2026-12-14: fill the panel). 96 px stills, about 3 KB each.
+const CAST_MORE = ["andre", "priya", "kenji", "bella", "malik", "yuna", "ryan", "grace", "arjun", "lily", "jordan", "hana", "max", "imani", "ethan", "sophie", "minho", "tiana", "kate", "ayo", "clara", "jun", "nora", "quinn", "aiko", "amara", "ananya", "diya", "eva", "hannah", "isha", "jada", "jiwoo", "josie", "kayla", "kim", "leah", "linh", "maddie", "meera", "mia", "mina", "molly", "nala", "nia", "piper", "riya", "ruby", "simone", "sora", "summer", "tala", "tess", "xiao", "zoe"];
 const CAST_TOTAL = 70;
 function CharacterPanel() {
   const [sel, pick] = useState(0);
@@ -322,7 +323,7 @@ function CharacterPanel() {
             </span>
           </span>
         </div>
-        <div className="flex min-w-0 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-col sm:self-stretch">
           <div key={id} className={`flex flex-col pb-6 ${FADE_IN}`}>
           <p className="text-[22px] font-semibold tracking-[-0.015em]">{name}</p>
           <div className="flex flex-wrap gap-2 pt-3">
@@ -331,21 +332,22 @@ function CharacterPanel() {
           </div>
           </div>
 
-      <div className="mt-auto flex items-center justify-between border-b border-line px-0.5 pb-2 text-[12px] font-semibold text-soft">
-        <span>Characters</span>
-        <span>+{CAST_TOTAL - CAST.length} more</span>
-      </div>
-      <div className="mt-2.5 grid grid-cols-8 gap-2">
-        {CAST.map((c, i) => (
-          <button
-            key={c}
-            type="button"
-            onClick={() => pick(i)}
-            aria-label={c}
-            className={`aspect-square cursor-pointer rounded-lg bg-raised bg-cover bg-center transition-[box-shadow,opacity] ${i === sel ? "ring-[3px] ring-accent" : "opacity-85 hover:opacity-100"}`}
-            style={{ backgroundImage: `url(/characters/thumbs/${c}.jpg)` }}
-          />
-        ))}
+      <div className="border-b border-line px-0.5 pb-2 text-[12px] font-semibold text-soft">Characters</div>
+      <div className="relative mt-2.5 min-h-0 flex-1 overflow-hidden max-sm:max-h-[260px] [mask-image:linear-gradient(to_bottom,#000_40%,transparent)]">
+        <div className="grid grid-cols-8 gap-2">
+          {CAST.map((c, i) => (
+            <button
+              key={c}
+              type="button"
+              onClick={() => pick(i)}
+              aria-label={c}
+              aria-pressed={i === sel}
+              className={`aspect-square cursor-pointer rounded-lg bg-raised bg-cover bg-center transition-[box-shadow,opacity] ${i === sel ? "ring-[3px] ring-accent" : "opacity-85 hover:opacity-100"}`}
+              style={{ backgroundImage: `url(/characters/mini/${c}.webp)` }}
+            />
+          ))}
+          {CAST_MORE.slice(0, 40).map((c) => <span key={c} aria-hidden className="aspect-square rounded-lg bg-raised bg-cover bg-center opacity-85" style={{ backgroundImage: `url(/characters/mini/${c}.webp)` }} />)}
+        </div>
       </div>
         </div>
       </div>
@@ -354,9 +356,10 @@ function CharacterPanel() {
 }
 
 /*
- * Step 3, like the real editor but very easy (founder 2026-12-14): the clips on the left, the video in the middle,
- * and on the right the Viral script (what to film, the camera) with Text and Adjust (Exposure, Contrast, Temp).
- * The clip on screen is highlighted (times are this video's own scenes); click a clip or a shot to jump to it.
+ * Step 3, almost the real editor but simpler (founder 2026-12-14): "Edit video" with Done, the clips on the left,
+ * the whole video in the middle, and the timeline under it like the app: play and time, Cut / Text / Sound, a text
+ * track, the clips as film strips with their cuts, and the sound. The playhead follows the video; click anywhere on
+ * the timeline (or a clip) to jump there. Times are this video's own scenes.
  */
 const DEMO = { src: "/landing/lib-DbHo7QFIvD4.mp4", poster: "/landing/lib-DbHo7QFIvD4.webp" };
 const SHOTS = [
@@ -367,80 +370,129 @@ const SHOTS = [
   { from: 12, to: 16, title: "Pick the date", text: "Open the list of date ideas, pick one, hit Next.", camera: "Close on the screen", onScreen: "the options???" },
   { from: 16, to: 20, title: "The payoff", text: "Choose a day. The date lands straight in his calendar.", camera: "Close on the screen", onScreen: "it goes straight to his calendar" },
 ];
+const TEXTS = [
+  { from: 0, to: 6, text: "pov: you’ve been flirting with the guy at your cafe…" },
+  { from: 6, to: 10, text: "the hidden “no”" },
+  { from: 10, to: 12, text: "I love cats" },
+  { from: 12, to: 16, text: "the options???" },
+  { from: 16, to: 20, text: "it goes straight to his calendar" },
+];
+const WAVE = Array.from({ length: 90 }, (_, i) => 4 + Math.round(Math.abs(Math.sin(i * 0.9) * 8 + Math.sin(i * 0.23) * 6)));
 function DemoPanel() {
-  const ref = useLivePlay();
+  const [paused, setPaused] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const ref = useLivePlay(paused);
   const live = useContext(Live);
-  const [t, setT] = useState(0);
-  // Follow the video's time (for the clip on screen) only while it can play.
+  // The video is attached the first time this screen is near and then kept, so coming back never resets it under a
+  // timeline still showing the old spot (Codex 2026-12-14).
+  const [armed, setArmed] = useState(live);
+  if (live && !armed) setArmed(true);
+  const total = SHOTS[SHOTS.length - 1].to;
+  // Speed (Codex 2026-12-14): the playhead moves by itself (a ref, no React render); React only redraws when the
+  // shown second or the clip on screen changes, about once a second. The loop runs only while the video plays.
+  const head = useRef<HTMLSpanElement>(null);
+  const [sec, setSec] = useState(0);
   useEffect(() => {
     const v = ref.current;
-    if (!v || !live) return;
+    if (!v || !armed) return;
     let raf = 0;
-    const tick = () => {
-      setT(v.currentTime);
-      raf = requestAnimationFrame(tick);
+    const draw = () => {
+      if (head.current) head.current.style.left = `${(Math.min(v.currentTime, total) / total) * 100}%`;
+      setSec(Math.floor(v.currentTime));
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [ref, live]);
-  const at = Math.max(0, SHOTS.findIndex((x) => t >= x.from && t < x.to));
-  const shot = SHOTS[at];
-  const seek = (i: number) => {
+    const tick = () => { draw(); raf = v.paused ? 0 : requestAnimationFrame(tick); };
+    const start = () => { setPlaying(true); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); };
+    const stop = () => { setPlaying(false); cancelAnimationFrame(raf); draw(); };
+    const seeked = () => { if (v.paused) draw(); };
+    v.addEventListener("play", start);
+    v.addEventListener("pause", stop);
+    v.addEventListener("seeked", seeked);
+    if (!v.paused) start();
+    return () => { cancelAnimationFrame(raf); v.removeEventListener("play", start); v.removeEventListener("pause", stop); v.removeEventListener("seeked", seeked); };
+  }, [ref, armed, total]);
+  const at = Math.max(0, SHOTS.findIndex((x) => sec >= x.from && sec < x.to));
+  const pct = (x: number) => `${(Math.min(x, total) / total) * 100}%`;
+  const jump = (to: number) => {
     const v = ref.current;
-    if (v) v.currentTime = SHOTS[i].from + 0.05;
+    if (v) v.currentTime = Math.max(0, Math.min(to, total - 0.05));
   };
-  const name = (i: number) => (i === 0 ? "Hook" : `Shot ${i}`);
+  const seek = (e: React.MouseEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    jump(((e.clientX - r.left) / r.width) * total);
+  };
+  const clock = (x: number) => `0:${String(Math.floor(x)).padStart(2, "0")}`;
+  const tool = "flex items-center gap-1 rounded-lg px-1.5 py-1 text-[12px] font-bold text-text";
   return (
-    <div className="flex min-h-0 flex-1 flex-col p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="shrink-0 text-[16px] font-semibold">Editor</h3>
-        <span className="btn-primary h-8 px-3.5 text-[12.5px]">Export</span>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex items-center gap-2 border-b border-line px-5 py-3">
+        <h3 className="text-[15px] font-extrabold tracking-tight">Edit video</h3>
+        <span className="btn-primary ml-auto h-8 gap-1 px-3 text-[12.5px]"><Check className="h-3.5 w-3.5" />Done</span>
       </div>
 
-      <div className="mt-5 grid min-h-0 flex-1 grid-cols-1 items-start gap-4 sm:grid-cols-[112px_200px_minmax(0,1fr)]">
-        {/* the clips, uploaded, on the left (a row on phones) */}
-        <div className="order-2 min-w-0 sm:order-none">
-          <p className="mb-2 text-[12px] font-semibold text-soft">Clips</p>
-          <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] sm:flex-col sm:overflow-visible">
-            {SHOTS.map((x, i) => (
-              <button key={x.title} type="button" onClick={() => seek(i)} className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-lg p-1 text-left transition-colors ${i === at ? "bg-accent-tint shadow-[inset_0_0_0_1.5px_var(--accent)]" : "hover:bg-raised"}`}>
-                <span className="h-[43px] w-[24px] shrink-0 rounded-[4px] bg-ink bg-cover bg-center" style={{ backgroundImage: `url(/landing/demo-shot-${i}.webp)` }} />
-                <span className="pr-1">
-                  <span className={`block text-[12.5px] ${i === at ? "font-semibold text-text" : "text-muted"}`}>{name(i)}</span>
-                  <span className="block text-[11.5px] tabular-nums text-soft">{Math.round(x.to - x.from)}s</span>
-                </span>
-              </button>
-            ))}
-          </div>
+      {/* the clips and the whole video */}
+      <div className="flex min-h-0 flex-1 justify-center gap-5 px-5 pt-4">
+        <div className="hidden w-[92px] shrink-0 flex-col gap-1.5 sm:flex">
+          <p className="text-[12px] font-semibold text-soft">Clips</p>
+          {SHOTS.map((x, i) => (
+            <button key={x.title} type="button" onClick={() => jump(x.from + 0.05)} aria-label={x.title} className={`flex cursor-pointer items-center gap-2 rounded-lg p-1 transition-colors ${i === at ? "bg-accent-tint shadow-[inset_0_0_0_1.5px_var(--accent)]" : "hover:bg-raised"}`}>
+              <span className="h-[34px] w-[19px] shrink-0 rounded-[3px] bg-ink bg-cover bg-center" style={{ backgroundImage: `url(/landing/demo-shot-${i}.webp)` }} />
+              <span className={`text-[12px] tabular-nums ${i === at ? "font-semibold text-text" : "text-muted"}`}>{i === 0 ? "Hook" : `Clip ${i}`}</span>
+            </button>
+          ))}
         </div>
-
-        {/* the video */}
-        <div className="order-1 relative mx-auto aspect-[9/16] w-full max-w-[210px] overflow-hidden rounded-xl bg-ink ring-1 ring-black/5 sm:order-none sm:max-w-none">
-          <video ref={ref} src={live ? DEMO.src : undefined} preload="none" poster={DEMO.poster} muted loop playsInline aria-label="A demo" className="absolute inset-0 h-full w-full object-cover" />
+        <div className="relative aspect-[9/16] w-[190px] shrink-0 overflow-hidden rounded-xl bg-ink ring-1 ring-black/5 sm:h-full sm:w-auto">
+          <video ref={ref} src={armed ? DEMO.src : undefined} preload="none" poster={DEMO.poster} muted loop playsInline aria-label="A demo" className="absolute inset-0 h-full w-full object-cover" />
         </div>
+        {/* keeps the video centred between the clips and this */}
+        <div aria-hidden className="hidden w-[92px] shrink-0 sm:block" />
+      </div>
 
-        {/* the viral script for the clip on screen, then Text and Adjust */}
-        <div className="order-3 flex min-w-0 flex-col gap-3 sm:order-none">
-          <div key={at} className={`rounded-xl border border-line bg-raised/50 p-3 ${FADE_IN}`}>
-            <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-accent"><Sparkles className="h-3.5 w-3.5" />Viral script</p>
-            <p className="mt-2 text-[12px] font-semibold text-soft">{at === 0 ? "Hook, Mavya makes it" : `Shot ${at} of 5, film your demo`}</p>
-            <p className="mt-0.5 text-[15px] font-semibold">{shot.title}</p>
-            <p className="mt-1 text-[13px] leading-snug text-muted">{shot.text}</p>
-            <p className="mt-2 text-[12.5px] text-muted"><span className="font-semibold text-soft">Camera: </span>{shot.camera}</p>
+      {/* the timeline */}
+      <div className="px-5 pb-5 pt-4">
+        <div className="rounded-2xl border border-line bg-panel p-3">
+          <div className="mb-2 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const v = ref.current;
+                if (!v) return;
+                if (v.paused) { setPaused(false); void v.play().catch(() => undefined); } else { setPaused(true); v.pause(); }
+              }}
+              aria-label={playing ? "Pause" : "Play"}
+              className="btn-primary h-7 w-7 cursor-pointer p-0"
+            >
+              {playing ? <Pause className="h-3.5 w-3.5" fill="currentColor" /> : <Play className="ml-0.5 h-3.5 w-3.5" fill="currentColor" />}
+            </button>
+            <span className="whitespace-nowrap text-[12.5px] tabular-nums text-muted">{clock(sec)} / {clock(total)}</span>
+            <span className="ml-auto flex items-center">
+              <span className={tool}><Scissors className="h-3.5 w-3.5" />Cut</span>
+              <span className={tool}><Type className="h-3.5 w-3.5" />Text</span>
+              <span className={`${tool} max-sm:hidden`}><Plus className="h-3.5 w-3.5" />Sound</span>
+            </span>
           </div>
-          <div className="rounded-xl border border-line p-3">
-            <p className="text-[12px] font-semibold text-soft">Text</p>
-            <p className="mt-1.5 flex items-center gap-2 rounded-lg bg-raised px-2.5 py-1.5 text-[13px] font-semibold"><Type className="h-3.5 w-3.5 shrink-0 text-soft" /><span className="truncate">{shot.onScreen}</span></p>
-            <p className="mt-3 text-[12px] font-semibold text-soft">Adjust</p>
-            {[["Exposure", 62], ["Contrast", 55], ["Temp", 45]].map(([label, v]) => (
-              <div key={label} className="mt-1.5 grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 text-[12.5px] text-muted">
-                <span>{label}</span>
-                <span aria-hidden className="relative h-1 rounded-full bg-line">
-                  <span className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${v}%` }} />
-                  <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-panel" style={{ left: `${v}%` }} />
+          {/* keyboard: the arrow keys move through the video (the tracks below are for the mouse) */}
+          <input type="range" min={0} max={total - 1} step={1} value={Math.min(sec, total - 1)} onChange={(e) => jump(Number(e.target.value))} aria-label="Video time" className="peer sr-only" />
+          <div aria-hidden className="relative cursor-pointer space-y-1 rounded-md peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-accent" onClick={seek}>
+            {/* text */}
+            <div className="relative h-6 overflow-hidden rounded-md text-[10px] font-semibold">
+              {TEXTS.map((x) => (
+                <span key={x.text} className="absolute inset-y-0 flex items-center overflow-hidden rounded-md bg-texttrack-tint px-1.5 text-texttrack" style={{ left: `calc(${pct(x.from)} + 1px)`, width: `calc(${pct(x.to - x.from)} - 2px)` }}>
+                  <span className="truncate">{x.text}</span>
                 </span>
-              </div>
-            ))}
+              ))}
+            </div>
+            {/* the clips as film strips; the gaps are the cuts */}
+            <div className="relative h-12">
+              {SHOTS.map((x, i) => (
+                <span key={x.title} className={`absolute inset-y-0 overflow-hidden rounded-md bg-ink bg-repeat-x [background-size:auto_100%] ${i === at ? "ring-2 ring-inset ring-accent" : ""}`} style={{ left: `calc(${pct(x.from)} + 1px)`, width: `calc(${pct(x.to - x.from)} - 2px)`, backgroundImage: `url(/landing/demo-shot-${i}.webp)` }} />
+              ))}
+            </div>
+            {/* the sound */}
+            <div className="relative flex h-8 items-center gap-[2px] overflow-hidden rounded-md bg-accent-tint px-2">
+              <Music className="mr-1 h-3 w-3 shrink-0 text-accent" />
+              {WAVE.map((h, i) => <span key={i} className="w-[2px] shrink-0 rounded-full bg-accent/60" style={{ height: h }} />)}
+            </div>
+            <span ref={head} className="pointer-events-none absolute -bottom-1 -top-1 left-0 w-[2px] -translate-x-1/2 rounded-full bg-ink" />
           </div>
         </div>
       </div>
