@@ -526,24 +526,15 @@ function SoundPanel() {
       </div>
 
       <div className={BODY}>
-        {/* the player (founder 2026-12-14: the old blue box looked broken): your video with the sound playing under it */}
-        <div className={MEDIA}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={DEMO.poster} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
-          <div key={x.title} className={`absolute inset-x-2 bottom-2 flex items-center gap-2.5 rounded-xl bg-black/60 p-2 backdrop-blur ${FADE_IN}`}>
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg" style={{ background: x.art }}>
-              {x.type === "Upload" ? <Upload className="h-4 w-4 text-white" /> : x.type === "Hook sound" ? <Film className="h-4 w-4 text-white" /> : <Music className="h-4 w-4 text-white" />}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[12.5px] font-semibold text-white">{x.title}</span>
-              <span className="block truncate text-[11px] text-white/70">{x.by}</span>
-            </span>
-            <span aria-hidden className="flex h-5 shrink-0 items-end gap-[3px] pr-1">
-              {[10, 18, 8, 16, 12].map((h, i) => (
-                <span key={i} className="w-[2.5px] origin-bottom rounded-full bg-white/85 animate-[hiw-eq_1s_ease-in-out_infinite] motion-reduce:animate-none" style={{ height: h, animationDelay: `${i * 0.13}s` }} />
-              ))}
-            </span>
-          </div>
+        {/* The sound's cover, empty like before (founder 2026-12-14: a still picture looked weird). Same frame as the
+            other steps' pictures, so it never stretches into a tall blue block on phones. */}
+        <div key={x.title} className={`${MEDIA} flex flex-col items-center justify-center gap-4 ring-0 ${FADE_IN}`} style={{ background: x.art }}>
+          {x.type === "Upload" ? <Upload className="h-12 w-12 text-white" /> : x.type === "Hook sound" ? <Film className="h-12 w-12 text-white" /> : <Music className="h-12 w-12 text-white" />}
+          <span aria-hidden className="flex h-10 items-end gap-[4px]">
+            {[18, 30, 14, 36, 22, 28, 16, 32, 20].map((h, i) => (
+              <span key={i} className="w-[3px] origin-bottom rounded-full bg-white/85 animate-[hiw-eq_1s_ease-in-out_infinite] motion-reduce:animate-none" style={{ height: h, animationDelay: `${i * 0.13}s` }} />
+            ))}
+          </span>
         </div>
         <div className="flex min-h-0 min-w-0 flex-col sm:self-stretch">
           <div key={x.title} className={`flex flex-col pb-6 ${FADE_IN}`}>
