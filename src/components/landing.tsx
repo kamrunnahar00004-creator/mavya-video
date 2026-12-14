@@ -28,13 +28,14 @@ const PAIRS = [
 
 /** The explainer plays this one whole; its hook ends at the first cut. */
 const EXPLAIN = { code: "Dd--YQOqo16", hookEnd: 5.93, length: 20 };
+// Every answer opens on a yes (founder 2026-12-14: the old ones read a little negative).
 const FAQ = [
-  { q: "Do I need to be on camera?", a: "No. Pick one of 70 AI characters, or use your own photo." },
-  { q: "Where do the hooks come from?", a: "A library of short-form videos that already went viral. You copy the format, your character performs it, and the words are yours." },
-  { q: "Can I use the songs?", a: "Songs are 30 second previews. For the full track, upload your own or pick the song in Instagram or TikTok when you post." },
-  { q: "Which platforms?", a: "Anything vertical: Instagram Reels, TikTok and YouTube Shorts." },
-  { q: "Who owns the videos?", a: "You do. Download them and post them anywhere." },
-  { q: "Can I cancel anytime?", a: "Yes, from Billing. Your plan runs until the end of the month you paid for." },
+  { q: "Do I need to be on camera?", a: "Never. Pick from 70 AI characters, or use your own photo." },
+  { q: "Where do the hooks come from?", a: "Reels that already went viral. Pick one, and Mavya makes it about your app." },
+  { q: "Can I use the songs?", a: "Yes. You get a 30 second preview of the song, enough for most reels. Want the full track? Add it in Instagram or TikTok when you post, or upload your own." },
+  { q: "Which platforms?", a: "All the big ones: Instagram Reels, TikTok and YouTube Shorts." },
+  { q: "Who owns the videos?", a: "You do, 100%. Download them and post them anywhere." },
+  { q: "Can I cancel anytime?", a: "Yes, anytime from Billing. Cancel during your 3 free days and you pay $0. After that, your plan runs to the end of the month you paid for." },
 ];
 
 export function Landing() {
