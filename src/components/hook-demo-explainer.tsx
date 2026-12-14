@@ -64,7 +64,7 @@ export function HookDemoExplainer({ src, poster, strip, hookEnd, length }: { src
           </div>
         </div>
 
-        <div className="max-w-[600px]">
+        <div className="max-w-[600px] max-lg:mx-auto max-lg:text-center">
           {/* Founder 2026-11-26: the heading says why the format wins; one word rotates (fastest, cheapest, easiest); the
               line under it names the format. */}
           <h2 className="text-[34px] font-semibold leading-[1.12] tracking-[-0.03em] text-white! sm:text-[40px]">
@@ -191,17 +191,18 @@ function VolumeMatrix() {
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  const op = "pb-7 text-[30px] font-light text-white/35";
+  const op = "pb-7 text-[30px] font-light text-white/35 max-sm:pb-0 max-sm:leading-none";
   return (
+    // Phones (founder 2026-12-14: centered and lined up): one column, each operator centered above its stack.
     // "= 100" wraps as one piece: on a phone it is "hooks × demos" then "= 100" under it, never a lone operator.
-    <div ref={ref} className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-6 max-sm:justify-center sm:gap-x-8">
+    <div ref={ref} className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-6 max-sm:flex-col max-sm:gap-y-3 sm:gap-x-8 max-lg:justify-center">
       <Hand cards={MX_HOOKS} label="10 hooks" on={on} />
       {/* "×" travels with the demos, so it never ends a row alone (Codex 2026-11-26). */}
-      <span className="flex items-center gap-x-4 sm:gap-x-8">
+      <span className="flex items-center gap-x-4 max-sm:flex-col max-sm:gap-y-3 sm:gap-x-8">
         <span className={op}>×</span>
         <Hand cards={MX_DEMOS} label="10 demos" on={on} />
       </span>
-      <span className="flex items-center gap-x-4 sm:gap-x-8">
+      <span className="flex items-center gap-x-4 max-sm:flex-col max-sm:gap-y-3 sm:gap-x-8">
         <span className={op}>=</span>
         <figure className="flex flex-col items-center pb-1">
           <div className="text-[72px] font-semibold leading-none tracking-[-0.045em] sm:text-[84px]" style={{ color: LIGHT_VIOLET }}>100</div>

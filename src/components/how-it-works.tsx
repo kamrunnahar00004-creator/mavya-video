@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type RefObject } from "react";
 import Link from "@/components/pending-link";
-import { ArrowRight, Film, Lock, Music, Search, Sparkles, Upload } from "lucide-react";
+import { ArrowRight, Film, Lock, Music, Search, Sparkles, Type, Upload } from "lucide-react";
 
 /*
  * How it works, in the Etsy Mavya "Research" layout (2026-10-17): the steps on the left, the active one marked
@@ -48,7 +48,7 @@ function useLivePlay() {
 const STEPS = [
   { key: "hook", title: "Find your hook", body: "Hooks with millions of views. Pick your favorite.", url: "mavya.app/library", Panel: LibraryPanel },
   { key: "remix", title: "Make it yours", body: "Your face, one from our library, or one you describe. Mavya recreates the hook with it.", url: "mavya.app/studio/new/character", Panel: CharacterPanel },
-  { key: "demo", title: "Film your demo", body: "Get a viral script for your app, shot by shot. Film it on your phone in a minute.", url: "mavya.app/studio/new/demo", Panel: DemoPanel },
+  { key: "demo", title: "Viral script + easy editor", body: "Get a viral script for your app, shot by shot. Film it on your phone in a minute.", url: "mavya.app/studio/new/demo", Panel: DemoPanel },
   { key: "sound", title: "Add sound and export", body: "The hook's original audio or a trending track. Ready to post.", url: "mavya.app/studio/new/sound", Panel: SoundPanel },
 ];
 
@@ -246,26 +246,22 @@ function LibraryPanel() {
           <span className="btn-primary mt-4 h-9 w-fit px-4 text-[13px]">Use this hook</span>
           </div>
 
-      {/* the table */}
-      <div className="mt-auto grid grid-cols-[1fr_64px_56px] gap-3 border-b border-line px-2 pb-2 text-[12px] font-semibold text-soft">
-        <span>Hook</span>
-        <span className="text-right">Views</span>
-        <span className="text-right">Likes</span>
+      {/* the library: the hooks as cards, like the real Viral library page (founder 2026-12-14) */}
+      <div className="mt-auto flex items-center justify-between border-b border-line px-0.5 pb-2 text-[12px] font-semibold text-soft">
+        <span>Viral library</span>
+        <span>Most viewed</span>
       </div>
-      <div className="mt-1">
+      <div className="mt-2.5 grid grid-cols-5 gap-2">
         {HOOKS.map((x, i) => (
           <button
             key={x.code}
             type="button"
             onClick={() => pick(i)}
-            className={`grid w-full cursor-pointer grid-cols-[1fr_64px_56px] items-center gap-3 rounded-lg px-2.5 py-1.5 text-left transition-colors ${i === sel ? "bg-accent-tint shadow-[inset_2px_0_0_var(--accent)]" : "hover:bg-raised"}`}
+            aria-label={x.line}
+            className={`relative aspect-[9/16] cursor-pointer overflow-hidden rounded-lg bg-raised bg-cover bg-center transition-[box-shadow,opacity] ${i === sel ? "ring-[3px] ring-accent" : "opacity-85 hover:opacity-100"}`}
+            style={{ backgroundImage: `url(/landing/lib-${x.code}.webp)` }}
           >
-            <span className="flex min-w-0 items-center gap-2.5">
-              <span className="h-[30px] w-[17px] shrink-0 rounded-[4px] bg-cover bg-center" style={{ backgroundImage: `url(/landing/lib-${x.code}.webp)` }} />
-              <span className={`truncate text-[13px] ${i === sel ? "font-semibold text-text" : "text-muted"}`}>{x.line}</span>
-            </span>
-            <span className="text-right text-[13px] font-semibold tabular-nums">{x.views}</span>
-            <span className="text-right text-[13px] tabular-nums text-muted">{x.likes}</span>
+            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-1 pb-1 pt-3 text-left text-[10.5px] font-semibold tabular-nums text-white">{x.views}</span>
           </button>
         ))}
       </div>
@@ -358,9 +354,9 @@ function CharacterPanel() {
 }
 
 /*
- * Step 3 (founder 2026-12-14: "the editor with a hint of viral script on the right", visually simple): the demo
- * playing in an editor, a timeline under it with the playhead, and the Viral script panel on the right with the
- * shot on screen highlighted (times are this video's own scenes). Click a shot or a clip to jump to it.
+ * Step 3, like the real editor but very easy (founder 2026-12-14): the clips on the left, the video in the middle,
+ * and on the right the Viral script (what to film, the camera) with Text and Adjust (Exposure, Contrast, Temp).
+ * The clip on screen is highlighted (times are this video's own scenes); click a clip or a shot to jump to it.
  */
 const DEMO = { src: "/landing/lib-DbHo7QFIvD4.mp4", poster: "/landing/lib-DbHo7QFIvD4.webp" };
 const SHOTS = [
@@ -375,7 +371,7 @@ function DemoPanel() {
   const ref = useLivePlay();
   const live = useContext(Live);
   const [t, setT] = useState(0);
-  // Follow the video's time (for the current shot and the playhead) only while it can play.
+  // Follow the video's time (for the clip on screen) only while it can play.
   useEffect(() => {
     const v = ref.current;
     if (!v || !live) return;
@@ -388,11 +384,12 @@ function DemoPanel() {
     return () => cancelAnimationFrame(raf);
   }, [ref, live]);
   const at = Math.max(0, SHOTS.findIndex((x) => t >= x.from && t < x.to));
-  const total = SHOTS[SHOTS.length - 1].to;
+  const shot = SHOTS[at];
   const seek = (i: number) => {
     const v = ref.current;
     if (v) v.currentTime = SHOTS[i].from + 0.05;
   };
+  const name = (i: number) => (i === 0 ? "Hook" : `Shot ${i}`);
   return (
     <div className="flex min-h-0 flex-1 flex-col p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3">
@@ -400,41 +397,51 @@ function DemoPanel() {
         <span className="btn-primary h-8 px-3.5 text-[12.5px]">Export</span>
       </div>
 
-      <div className="mt-5 grid min-h-0 flex-1 grid-cols-1 items-start gap-5 sm:grid-cols-[minmax(0,1fr)_260px] sm:gap-6">
-        {/* the video and its timeline */}
-        <div className="flex min-w-0 flex-col items-center">
-          <div className="relative aspect-[9/16] w-full max-w-[210px] overflow-hidden rounded-xl sm:max-w-[260px] bg-ink ring-1 ring-black/5">
-            <video ref={ref} src={live ? DEMO.src : undefined} preload="none" poster={DEMO.poster} muted loop playsInline aria-label="A demo" className="absolute inset-0 h-full w-full object-cover" />
-          </div>
-          <div className="relative mt-4 flex h-9 w-full gap-[3px]">
+      <div className="mt-5 grid min-h-0 flex-1 grid-cols-1 items-start gap-4 sm:grid-cols-[112px_200px_minmax(0,1fr)]">
+        {/* the clips, uploaded, on the left (a row on phones) */}
+        <div className="order-2 min-w-0 sm:order-none">
+          <p className="mb-2 text-[12px] font-semibold text-soft">Clips</p>
+          <div className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] sm:flex-col sm:overflow-visible">
             {SHOTS.map((x, i) => (
-              <button
-                key={x.title}
-                type="button"
-                onClick={() => seek(i)}
-                aria-label={x.title}
-                style={{ flexGrow: x.to - x.from, flexBasis: 0 }}
-                className={`cursor-pointer rounded-md text-[11px] font-semibold transition-colors ${i === 0 ? "bg-accent text-white" : i === at ? "bg-accent-tint text-accent ring-1 ring-inset ring-accent" : "bg-raised text-soft hover:bg-line"}`}
-              >
-                {i === 0 ? "Hook" : i}
+              <button key={x.title} type="button" onClick={() => seek(i)} className={`flex shrink-0 cursor-pointer items-center gap-2 rounded-lg p-1 text-left transition-colors ${i === at ? "bg-accent-tint shadow-[inset_0_0_0_1.5px_var(--accent)]" : "hover:bg-raised"}`}>
+                <span className="h-[43px] w-[24px] shrink-0 rounded-[4px] bg-ink bg-cover bg-center" style={{ backgroundImage: `url(/landing/demo-shot-${i}.webp)` }} />
+                <span className="pr-1">
+                  <span className={`block text-[12.5px] ${i === at ? "font-semibold text-text" : "text-muted"}`}>{name(i)}</span>
+                  <span className="block text-[11.5px] tabular-nums text-soft">{Math.round(x.to - x.from)}s</span>
+                </span>
               </button>
             ))}
-            <span aria-hidden className="pointer-events-none absolute -inset-y-1 w-[2px] rounded-full bg-ink" style={{ left: `${Math.min(100, (t / total) * 100)}%` }} />
           </div>
         </div>
 
-        {/* the viral script */}
-        <div className="flex min-w-0 flex-col rounded-xl border border-line bg-raised/50 p-3">
-          <p className="flex items-center gap-1.5 px-1.5 pb-2 text-[13px] font-semibold text-accent"><Sparkles className="h-3.5 w-3.5" />Viral script</p>
-          {SHOTS.map((x, i) => (
-            <button key={x.title} type="button" onClick={() => seek(i)} className={`flex w-full cursor-pointer gap-2.5 rounded-lg px-2 py-2 text-left transition-colors ${i === at ? "bg-panel shadow-[0_0_0_1px_var(--line)]" : "hover:bg-panel/60"}`}>
-              <span className={`w-4 shrink-0 text-[13px] font-semibold tabular-nums ${i === at ? "text-accent" : "text-soft"}`}>{i === 0 ? "H" : i}</span>
-              <span className="min-w-0">
-                <span className={`block truncate text-[13.5px] ${i === at ? "font-semibold text-text" : "text-muted"}`}>{x.title}</span>
-                {i === at && <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">{x.text}</span>}
-              </span>
-            </button>
-          ))}
+        {/* the video */}
+        <div className="order-1 relative mx-auto aspect-[9/16] w-full max-w-[210px] overflow-hidden rounded-xl bg-ink ring-1 ring-black/5 sm:order-none sm:max-w-none">
+          <video ref={ref} src={live ? DEMO.src : undefined} preload="none" poster={DEMO.poster} muted loop playsInline aria-label="A demo" className="absolute inset-0 h-full w-full object-cover" />
+        </div>
+
+        {/* the viral script for the clip on screen, then Text and Adjust */}
+        <div className="order-3 flex min-w-0 flex-col gap-3 sm:order-none">
+          <div key={at} className={`rounded-xl border border-line bg-raised/50 p-3 ${FADE_IN}`}>
+            <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-accent"><Sparkles className="h-3.5 w-3.5" />Viral script</p>
+            <p className="mt-2 text-[12px] font-semibold text-soft">{at === 0 ? "Hook, Mavya makes it" : `Shot ${at} of 5, film your demo`}</p>
+            <p className="mt-0.5 text-[15px] font-semibold">{shot.title}</p>
+            <p className="mt-1 text-[13px] leading-snug text-muted">{shot.text}</p>
+            <p className="mt-2 text-[12.5px] text-muted"><span className="font-semibold text-soft">Camera: </span>{shot.camera}</p>
+          </div>
+          <div className="rounded-xl border border-line p-3">
+            <p className="text-[12px] font-semibold text-soft">Text</p>
+            <p className="mt-1.5 flex items-center gap-2 rounded-lg bg-raised px-2.5 py-1.5 text-[13px] font-semibold"><Type className="h-3.5 w-3.5 shrink-0 text-soft" /><span className="truncate">{shot.onScreen}</span></p>
+            <p className="mt-3 text-[12px] font-semibold text-soft">Adjust</p>
+            {[["Exposure", 62], ["Contrast", 55], ["Temp", 45]].map(([label, v]) => (
+              <div key={label} className="mt-1.5 grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 text-[12.5px] text-muted">
+                <span>{label}</span>
+                <span aria-hidden className="relative h-1 rounded-full bg-line">
+                  <span className="absolute inset-y-0 left-0 rounded-full bg-accent" style={{ width: `${v}%` }} />
+                  <span className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-accent bg-panel" style={{ left: `${v}%` }} />
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </div>

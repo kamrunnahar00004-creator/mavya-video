@@ -23,10 +23,11 @@ ok(/<span className="sr-only">The fastest way to go viral<\/span>/.test(x) && /<
 ok(/mq\.addEventListener\("change", follow\)/.test(x) && /if \(still\) return;\s*const id = setInterval\(\(\) => setI\(\(n\) => \(n \+ 1\) % words\.length\), 2500\)/.test(x) && /const shown = still \? 0 : i;/.test(x), 'changes every 2.5 s; still under reduced motion, followed live');
 ok(/style=\{\{ width: widths\[shown\] \|\| undefined \}\}/.test(x) && /inline-grid overflow-hidden/.test(x) && !/delay-/.test(x.slice(x.indexOf('function RotatingWord'), x.indexOf('const MX_HOOKS'))), 'one move: words and width on the same curve, no staged delays; the slot clips, so no overlap');
 ok(/>Hook \+ demo videos:<\/span> a scroll-stopping face/.test(x) && !/videos are the/.test(x), 'the line under the heading names the format');
-ok(/<span className="flex items-center gap-x-4 sm:gap-x-8">\s*<span className=\{op\}>=<\/span>/.test(x), '"= 100" wraps as one piece on a phone');
+ok(/<span className="flex items-center gap-x-4 max-sm:flex-col max-sm:gap-y-3 sm:gap-x-8">\s*<span className=\{op\}>=<\/span>/.test(x), '"= 100" wraps as one piece on a phone');
+ok(/<div className="max-w-\[600px\] max-lg:mx-auto max-lg:text-center">/.test(x) && /max-sm:flex-col max-sm:gap-y-3 sm:gap-x-8 max-lg:justify-center/.test(x), "fastest way to go viral: centered and lined up on phones (founder 2026-12-14)");
 ok(/<span className=\{op\}>×<\/span>\s*<Hand cards=\{MX_DEMOS\}/.test(x), '× travels with the demos');
 ok(/q: "Where do the hooks come from\?", a: "Reels that already went viral\. Pick one, and Mavya makes it about your app\." \}/.test(s) && !/words are yours/.test(s), 'FAQ: Mavya makes the hook about your app; never "the words are yours" (sounds like work, founder 2026-12-14)');
 ok(/a: "Yes\. You get a 30 second preview of the song/.test(s) && /Cancel during your 3 free days and you pay \$0\./.test(s) && /a: "Never\. Pick from 70 AI characters/.test(s) && /a: "You do, 100%\./.test(s), 'FAQ answers open on a yes, the trial cancel says $0 (founder 2026-12-14)');
-const EXPECTED = 16;
+const EXPECTED = 17;
 assert.equal(checks, EXPECTED, `landing-cta-checks: ${checks} of ${EXPECTED}`);
 console.log(`landing-cta-checks: ${checks} checks pass`);
