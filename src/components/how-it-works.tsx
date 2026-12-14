@@ -58,7 +58,18 @@ export function HowItWorks() {
   const [hovering, setHovering] = useState(false);
   const section = useRef<HTMLElement>(null);
   const live = useLiveSection(section);
-  const running = auto && !hovering && live;
+  // Phones get the standard stacked layout (founder 2026-12-14): each step with its own screen right under it, no
+  // tabs, no rotation. Wide screens keep the steps-left, screen-right layout. The section is far below the first
+  // screen, so picking the layout after load moves nothing anyone is looking at.
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const follow = () => setWide(mq.matches);
+    follow();
+    mq.addEventListener("change", follow);
+    return () => mq.removeEventListener("change", follow);
+  }, []);
+  const running = wide && auto && !hovering && live;
   useEffect(() => {
     if (!running) return;
     if (reducedMotion()) return;
@@ -76,6 +87,11 @@ export function HowItWorks() {
         <p className="text-[14px] font-semibold text-accent">How it works</p>
         <h2 className="mt-2 max-w-[760px] text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[44px]">From viral hook to finished video in minutes.</h2>
 
+        {!wide ? (
+          <ol className="mt-12 flex flex-col gap-16">
+            {STEPS.map((s, i) => <PhoneStep key={s.key} step={s} n={i + 1} />)}
+          </ol>
+        ) : (
         <div className="mt-12 grid gap-10 lg:grid-cols-[minmax(0,0.74fr)_minmax(0,1.26fr)] lg:gap-16" onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)}>
           <div role="tablist" aria-orientation="vertical" aria-label="How it works" className="flex flex-col">
             {STEPS.map((s, i) => {
@@ -119,8 +135,47 @@ export function HowItWorks() {
             </div>
           </div>
         </div>
+        )}
       </div>
     </section>
+  );
+}
+
+/** One step on a phone: its words, then its screen. The screen is drawn only once you scroll near it (step 2 alone
+ *  is 16 cast pictures, about 390 KB), and its videos and timers run only while it is on screen. */
+function PhoneStep({ step, n }: { step: (typeof STEPS)[number]; n: number }) {
+  const ref = useRef<HTMLLIElement>(null);
+  const live = useLiveSection(ref);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); io.disconnect(); } }, { rootMargin: "800px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return (
+    <li ref={ref} className="flex flex-col">
+      <span className="text-[13px] font-semibold tabular-nums text-accent">Step {n}</span>
+      <h3 className="mt-1 text-[22px] font-semibold tracking-[-0.015em]">{step.title}</h3>
+      <p className="mt-2 text-[16px] leading-[1.65] text-muted">{step.body}</p>
+      <div className="mt-6">
+        <AppWindow url={step.url}>
+          <div className="flex flex-col overflow-hidden text-left">
+            {near ? (
+              <Live.Provider value={live}>
+                <step.Panel />
+              </Live.Provider>
+            ) : <div className="min-h-[560px]" />}
+          </div>
+        </AppWindow>
+      </div>
+      {n === 1 && (
+        <Link href="/studio" className="mt-5 inline-flex items-center gap-1.5 text-[16px] font-semibold text-accent hover:underline">
+          Get started <ArrowRight className="h-4 w-4" />
+        </Link>
+      )}
+    </li>
   );
 }
 
@@ -276,7 +331,7 @@ function CharacterPanel() {
       <div className={BODY}>
         <div key={id} className={`${MEDIA} ${FADE_IN}`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`/characters/view/${id}.webp`} alt={name} className="absolute inset-0 h-full w-full object-cover" />
+          <img src={`/characters/view/${id}.webp`} alt={name} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
           <span className="absolute inset-x-2 bottom-2 rounded-md bg-black/55 px-2 py-1.5 backdrop-blur">
             <span className="block text-[10.5px] font-semibold text-white">Generating hook</span>
             <span className="mt-1 block h-1 overflow-hidden rounded-full bg-white/25">

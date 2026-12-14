@@ -54,6 +54,10 @@ ok(/data-hook-pair className="[^"]*border-2 border-ink[^"]*shadow-\[6px_6px_0_va
 // How it works, "Film your demo" step copy (founder, 2026-11-24).
 ok(fs.readFileSync("src/components/how-it-works.tsx", "utf8").includes('body: "Get a viral script for your app, shot by shot. Film it on your phone in a minute."'), "film your demo copy");
 ok(fs.readFileSync("src/components/how-it-works.tsx", "utf8").includes('body: "Hooks with millions of views. Pick your favorite."'), "find your hook copy");
+const hiw = fs.readFileSync("src/components/how-it-works.tsx", "utf8");
+ok(/window\.matchMedia\("\(min-width: 1024px\)"\)/.test(hiw) && /\{!wide \? \(\s*<ol className="mt-12 flex flex-col gap-16">\s*\{STEPS\.map\(\(s, i\) => <PhoneStep key=\{s\.key\} step=\{s\} n=\{i \+ 1\} \/>\)\}/.test(hiw), "How it works on phones: the standard stack, each step with its own screen under it (founder 2026-12-14)");
+ok(/const running = wide && auto && !hovering && live;/.test(hiw), "phones never auto-rotate steps (no content jumping while reading)");
+ok(/rootMargin: "800px 0px"/.test(hiw) && /\{near \? \(/.test(hiw) && /loading="lazy"/.test(hiw), "phone screens are drawn only when scrolled near (step 2 is about 390 KB of cast pictures)");
 ok(/const finish = \(\) => \{ if \(finished\) return; finished = true; done\.current\(\); \};/.test(pair) && /if \(plays >= PLAYS_PER_PAIR\) \{ finish\(\); return; \}/.test(pair) && !/setTimeout\(\(\) => done\.current\(\)/.test(pair), "one finish per pair: ended and the watchdog can never both advance (Codex 2026-12-14)");
 ok(/if \(!live\(\)\) \{ stuck = 0; return; \}/.test(pair) && /if \(stuck >= \(errored \? 4 : loaded \? 8 : 30\)\) finish\(\);/.test(pair) && /clearInterval\(watchdog\)/.test(pair), "never stuck on a still: a failed, refused or hung clip moves on; offscreen or hidden time never counts (founder 2026-12-14)");
 console.log(`landing-hero-checks: ${n} passed`);
