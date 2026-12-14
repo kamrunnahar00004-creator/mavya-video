@@ -6,7 +6,8 @@ import { Caveat } from "next/font/google";
 import { HookSlides, type HookPairData } from "@/components/hook-pair";
 
 // The same hand font /start uses, so it is one shared file, not a new download.
-const hand = Caveat({ subsets: ["latin"], weight: "700", display: "swap" });
+// No preload (Codex 2026-12-14): the note is not the page's main content, so its font must not compete with it.
+const hand = Caveat({ subsets: ["latin"], weight: "700", display: "swap", preload: false });
 
 /**
  * Landing hero (founder 2026-12-02): three tabs over one card the size of the Hook pair. Hook: viral hook next to the
@@ -29,13 +30,15 @@ export function HeroTabs({ pairs }: { pairs: HookPairData[] }) {
   // Hook open first (founder 2026-12-14): only 4 of 109 Meta visitors ever tapped a tab, so the AI hook, the core
   // feature, was almost never seen. Result stays one tap away.
   const [tab, setTab] = useState<Tab>("hook");
+  // The note disappears when it opens Result, so keyboard focus moves to the Result tab instead of being lost.
+  const resultTab = useRef<HTMLButtonElement>(null);
   return (
     // Up to 560 px wide (founder 2026-12-02: the 460 px pair looked small); the pair and the other cards fill it.
     <div className="relative flex w-full max-w-[560px] flex-col items-center gap-4">
       {/* Hand-drawn note in the empty space above the tabs, pointing at Result. Absolute, so the layout never moves
           (founder 2026-12-14 sketch). Gone once Result is open. */}
       {tab !== "result" && (
-        <button type="button" onClick={() => setTab("result")} className="absolute bottom-[calc(100%+2px)] right-[15%] flex items-end gap-1 text-soft transition-colors hover:text-accent">
+        <button type="button" onClick={() => { setTab("result"); requestAnimationFrame(() => resultTab.current?.focus()); }} className="absolute bottom-[calc(100%+2px)] right-[15%] flex min-h-[44px] items-end gap-1 text-soft transition-colors hover:text-accent">
           <span className={`${hand.className} mb-3 -rotate-3 text-[19px] leading-none`}>see the result</span>
           <svg aria-hidden viewBox="0 0 40 40" className="h-[34px] w-[34px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
             <path d="M3 8c16-4 28 4 26 26" /><path d="M23 29l6 6 4-8" />
@@ -44,7 +47,7 @@ export function HeroTabs({ pairs }: { pairs: HookPairData[] }) {
       )}
       <div role="group" aria-label="What Mavya makes" className={`grid w-full ${SHOWN.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-[3px] border border-line bg-panel p-1`}>
         {SHOWN.map((t) => (
-          <button key={t.id} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}
+          <button key={t.id} ref={t.id === "result" ? resultTab : undefined} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}
             className={`py-2.5 text-[14.5px] font-bold transition-colors ${tab === t.id ? "bg-accent text-white" : "text-muted hover:text-text"}`}>
             {t.label}
           </button>

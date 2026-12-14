@@ -65,7 +65,7 @@ function HookPair({ before, after, onDone }: HookPairData & { onDone: () => void
     const restart = () => both((v) => { v.currentTime = 0; });
     const onEnd = () => {
       plays += 1;
-      if (plays >= PLAYS_PER_PAIR) { done.current(); return; }
+      if (plays >= PLAYS_PER_PAIR) { finish(); return; }
       restart();
       if (live()) start();
     };
@@ -77,9 +77,26 @@ function HookPair({ before, after, onDone }: HookPairData & { onDone: () => void
       else if (!visible) both((v) => v.pause());
     }, { threshold: 0.33 });
     const hide = () => { if (document.hidden) both((v) => v.pause()); else if (visible) start(); };
-    // A clip that fails to load must not strand the slideshow on a still picture: move on after a few seconds.
-    let failed: ReturnType<typeof setTimeout> | undefined;
-    const onError = () => { if (!failed) failed = setTimeout(() => done.current(), 4000); };
+    // Never stuck on a still picture (founder 2026-12-14: the slideshow must never stop; Codex 2026-12-14). Once a
+    // second while it is on screen and the tab is visible: if the original's clock has not moved, count it. A clip
+    // that failed to load moves on after 4 such seconds; one that has loaded but does not play (the phone refused
+    // autoplay, e.g. Low Power Mode) after 8; one still downloading after 30, so a slow phone is not skipped past.
+    // Offscreen or hidden time never counts, so the picked example is still there on return.
+    // finish() runs once per pair, so "ended" and the watchdog can never both advance it.
+    let finished = false;
+    const finish = () => { if (finished) return; finished = true; done.current(); };
+    let errored = false;
+    let stuck = 0;
+    let last = -1;
+    const onError = () => { errored = true; };
+    const watchdog = setInterval(() => {
+      if (!live()) { stuck = 0; return; }
+      const t = va.currentTime;
+      stuck = t !== last ? 0 : stuck + 1;
+      last = t;
+      const loaded = va.readyState >= 3 && vb.readyState >= 3;
+      if (stuck >= (errored ? 4 : loaded ? 8 : 30)) finish();
+    }, 1000);
     va.addEventListener("ended", onEnd);
     both((v) => v.addEventListener("error", onError));
     va.addEventListener("timeupdate", follow);
@@ -89,7 +106,7 @@ function HookPair({ before, after, onDone }: HookPairData & { onDone: () => void
     return () => {
       va.removeEventListener("ended", onEnd);
       both((v) => v.removeEventListener("error", onError));
-      clearTimeout(failed);
+      clearInterval(watchdog);
       va.removeEventListener("timeupdate", follow);
       both((v) => v.removeEventListener("canplay", onReady));
       io.disconnect();

@@ -36,12 +36,12 @@ ok(!/addEventListener\("waiting"/.test(pair), "no cross-pause on waiting");
 ok(/visible && !was/.test(pair), "rewind only on re-entering view");
 ok(/v\.preload = "auto"/.test(pair) && /v\.load\(\)/.test(pair), "files actually load before play");
 // Slideshow: square dots pick a pair; each pair plays PLAYS_PER_PAIR times then the next shows.
-ok(/export const PLAYS_PER_PAIR = 2;/.test(pair) && /plays >= PLAYS_PER_PAIR\) \{ done\.current\(\)/.test(pair), "advances after two plays");
+ok(/export const PLAYS_PER_PAIR = 2;/.test(pair) && /plays >= PLAYS_PER_PAIR\) \{ finish\(\)/.test(pair), "advances after two plays");
 ok(/<HookPair key=\{index\}/.test(pair), "each pair remounts so its sync state starts fresh");
 ok(/aria-current=\{i === index\}/.test(pair) && /h-3 w-3 border-2 border-ink/.test(pair) && !/rounded/.test(pair), "square dots, current one marked");
 // Codex 2026-11-24: a chosen example stays put; a failed clip does not strand the slideshow.
 ok(/onClick=\{\(\) => setIndex\(i\)\}/.test(pair) && /onDone=\{\(\) => setIndex\(\(i\) => \(i \+ 1\) % pairs\.length\)\}/.test(pair) && !/setAuto|if \(auto\)/.test(pair), "the slideshow never stops: a picked dot jumps there and rotation carries on (founder 2026-12-14)");
-ok(/addEventListener\("error", onError\)/.test(pair) && /clearTimeout\(failed\)/.test(pair), "failed clip moves on");
+ok(/addEventListener\("error", onError\)/.test(pair) && /const onError = \(\) => \{ errored = true; \};/.test(pair), "failed clip moves on");
 // Each pair's clips must be the same length (within 0.1 s) or the lockstep restart cuts one short.
 const dur = (f) => { const b = fs.readFileSync("public/landing/" + f); const i = b.indexOf("mvhd"); const v = b[i + 4]; const scale = v === 1 ? b.readUInt32BE(i + 24) : b.readUInt32BE(i + 16); const len = v === 1 ? Number(b.readBigUInt64BE(i + 28)) : b.readUInt32BE(i + 20); return len / scale; };
 // Founder 2026-11-24: the posted pair 1 hook starts 2.13 s into the Kling clip, so the original is cut from there too.
@@ -54,4 +54,6 @@ ok(/data-hook-pair className="[^"]*border-2 border-ink[^"]*shadow-\[6px_6px_0_va
 // How it works, "Film your demo" step copy (founder, 2026-11-24).
 ok(fs.readFileSync("src/components/how-it-works.tsx", "utf8").includes('body: "Get a viral script for your app, shot by shot. Film it on your phone in a minute."'), "film your demo copy");
 ok(fs.readFileSync("src/components/how-it-works.tsx", "utf8").includes('body: "Hooks with millions of views. Pick your favorite."'), "find your hook copy");
+ok(/const finish = \(\) => \{ if \(finished\) return; finished = true; done\.current\(\); \};/.test(pair) && /if \(plays >= PLAYS_PER_PAIR\) \{ finish\(\); return; \}/.test(pair) && !/setTimeout\(\(\) => done\.current\(\)/.test(pair), "one finish per pair: ended and the watchdog can never both advance (Codex 2026-12-14)");
+ok(/if \(!live\(\)\) \{ stuck = 0; return; \}/.test(pair) && /if \(stuck >= \(errored \? 4 : loaded \? 8 : 30\)\) finish\(\);/.test(pair) && /clearInterval\(watchdog\)/.test(pair), "never stuck on a still: a failed, refused or hung clip moves on; offscreen or hidden time never counts (founder 2026-12-14)");
 console.log(`landing-hero-checks: ${n} passed`);
