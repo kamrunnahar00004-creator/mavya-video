@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type RefObject } from "react";
 import Link from "@/components/pending-link";
-import { ArrowRight, Film, Lock, Music, PenLine, Search, Upload } from "lucide-react";
+import { ArrowRight, Film, Lock, Music, Search, Sparkles, Upload } from "lucide-react";
 
 /*
  * How it works, in the Etsy Mavya "Research" layout (2026-10-17): the steps on the left, the active one marked
@@ -188,8 +188,9 @@ function AppWindow({ url, children }: { url: string; children: React.ReactNode }
           <span className="keep-round h-3 w-3 rounded-full bg-[#febc2e] ring-1 ring-inset ring-black/10" />
           <span className="keep-round h-3 w-3 rounded-full bg-[#28c840] ring-1 ring-inset ring-black/10" />
         </span>
-        <span className="mx-auto flex w-[min(360px,60%)] items-center justify-center gap-1.5 truncate rounded-lg bg-panel px-3 py-1.5 text-[12.5px] text-muted shadow-[0_0_0_1px_rgba(21,18,31,0.06)]"><Lock className="h-3 w-3 shrink-0 text-soft" />{url}</span>
-        <span className="w-[42px]" aria-hidden />
+        {/* Bar fills the free width on phones; the text itself truncates so the lock never gets pushed out. */}
+        <span className="flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg bg-panel px-3 py-1.5 text-[12.5px] text-muted shadow-[0_0_0_1px_rgba(21,18,31,0.06)] sm:mx-auto sm:w-[min(360px,60%)] sm:flex-none"><Lock className="h-3 w-3 shrink-0 text-soft" /><span className="min-w-0 truncate">{url}</span></span>
+        <span className="hidden w-[42px] shrink-0 sm:block" aria-hidden />
       </div>
       {children}
     </div>
@@ -199,7 +200,7 @@ function AppWindow({ url, children }: { url: string; children: React.ReactNode }
 /*
  * Step 1: the library like a research tool (same pattern as the Etsy Mavya keyword panel): the selected hook
  * plays on top with its numbers, a table of hooks below. Real hooks from the library with their real numbers;
- * click a row to play it, the rows also advance on their own.
+ * click a row to play it. No auto-advance: the main hook stays selected (founder 2026-12-14: too much swapping).
  */
 const HOOKS = [
   { code: "DcOiTp0xxTK", line: "Been living paycheck to paycheck for 3 yrs and NOW I find this??!", app: "Maxle", format: "Text + music", views: "5.6M", likes: "34.7K", comments: "126" },
@@ -208,10 +209,9 @@ const HOOKS = [
   { code: "DdLjyNctVi9", line: "im so dead look what my sister just sent out to the WHOLE family", app: "Figma", format: "Voiceover", views: "3.6M", likes: "198K", comments: "523" },
   { code: "DbHo7QFIvD4", line: "pov: he airdrops you THIS", app: "Figma", format: "Text + music", views: "3.3M", likes: "29.8K", comments: "202" },
 ];
-const HOOK_MS = 3500;
 function LibraryPanel() {
   const live = useContext(Live);
-  const [sel, pick] = useCycle(HOOKS.length, HOOK_MS);
+  const [sel, pick] = useState(0);
   const video = useLivePlay();
   const h = HOOKS[sel];
   const stat = (label: string, value: string) => (
@@ -223,8 +223,8 @@ function LibraryPanel() {
   return (
     <div className="flex min-h-0 flex-1 flex-col p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-[16px] font-semibold">Viral library</h3>
-        <span className="flex h-9 w-[200px] items-center gap-2 rounded-lg bg-raised px-3 text-[13px] text-soft"><Search className="h-4 w-4" />Search hooks</span>
+        <h3 className="shrink-0 text-[16px] font-semibold">Viral library</h3>
+        <span className="flex h-9 min-w-0 max-w-[200px] flex-1 items-center gap-2 rounded-lg bg-raised px-3 text-[13px] text-soft"><Search className="h-4 w-4 shrink-0" /><span className="truncate">Search hooks</span></span>
       </div>
 
       <div className={BODY}>
@@ -292,19 +292,6 @@ function useCycle(count: number, ms: number) {
   return [sel, pick] as const;
 }
 
-/** The facts strip under a featured item: small label, big value (same as the library's Views / Likes / Comments). */
-function Facts({ items }: { items: [string, string][] }) {
-  return (
-    <div className={`mt-5 grid gap-4 border-t border-line pt-4 ${items.length === 3 ? "grid-cols-[1fr_1.5fr_1fr]" : "grid-cols-2"}`}>
-      {items.map(([label, value], i) => (
-        <div key={label} className={`min-w-0 ${items.length === 3 && i === 1 ? "text-center" : items.length === 3 && i === 2 ? "text-right" : ""}`}>
-          <p className="text-[12px] text-soft">{label}</p>
-          <p className="mt-0.5 truncate text-[16px] font-semibold tracking-[-0.01em]">{value}</p>
-        </div>
-      ))}
-    </div>
-  );
-}
 /** Every step screen: a big 9:16 media column on the left, the facts and the list on the right. */
 const BODY = "mt-6 grid min-h-0 flex-1 grid-cols-1 items-start gap-6 sm:grid-cols-[280px_minmax(0,1fr)] sm:grid-rows-[minmax(0,1fr)] sm:gap-9";
 const FADE_IN = "animate-[hiw-fade_380ms_cubic-bezier(0.22,1,0.36,1)_both] motion-reduce:animate-none";
@@ -312,13 +299,13 @@ const MEDIA = "relative mx-auto aspect-[9/16] w-full max-w-[240px] overflow-hidd
 const TAG = "rounded-full px-2 py-0.5 text-[12px] font-semibold";
 
 /*
- * Step 2: the selected character large, with the hook it will perform and the three ways to get a character;
- * a grid of the cast below that cycles (70 in the library).
+ * Step 2: the selected character large, two choices (use them, or your own photo) and the cast grid below.
+ * Founder 2026-12-14: no extra sentences, no auto swapping; click a face to pick it.
  */
 const CAST = ["olivia", "ella", "jake", "sienna", "liam", "freya", "ava", "marcus", "zuri", "isla", "noah", "harper", "mei", "emma", "owen", "chloe"];
 const CAST_TOTAL = 70;
 function CharacterPanel() {
-  const [sel, pick] = useCycle(CAST.length, 2600);
+  const [sel, pick] = useState(0);
   const id = CAST[sel];
   const name = id[0].toUpperCase() + id.slice(1);
   return (
@@ -335,23 +322,16 @@ function CharacterPanel() {
           <span className="absolute inset-x-2 bottom-2 rounded-md bg-black/55 px-2 py-1.5 backdrop-blur">
             <span className="block text-[10.5px] font-semibold text-white">Generating hook</span>
             <span className="mt-1 block h-1 overflow-hidden rounded-full bg-white/25">
-              <span className="block h-full w-full origin-left animate-[hiw-grow_2600ms_linear_both] rounded-full bg-accent motion-reduce:animate-none" />
+              <span className="block h-full w-full origin-left animate-[hiw-grow_2600ms_linear_infinite] rounded-full bg-accent motion-reduce:animate-none" />
             </span>
           </span>
         </div>
         <div className="flex min-w-0 flex-col">
           <div key={id} className={`flex flex-col pb-6 ${FADE_IN}`}>
-          <div className="flex items-center gap-2">
-            <span className={`${TAG} bg-raised text-muted`}>AI character</span>
-            <span className={`${TAG} bg-accent-tint text-accent`}>Hook: bro rate my startup idea</span>
-          </div>
-          <p className="mt-3 text-[22px] font-semibold tracking-[-0.015em]">{name}</p>
-          <p className="mt-1.5 text-[15px] leading-relaxed text-muted">Performs the hook in place of the original creator. Same moves, same timing.</p>
-          <Facts items={[["Type", "AI character"], ["Hook", "rate my startup"], ["Format", "9:16 video"]]} />
+          <p className="text-[22px] font-semibold tracking-[-0.015em]">{name}</p>
           <div className="flex flex-wrap gap-2 pt-3">
             <span className="btn-primary h-9 px-4 text-[13px]">Use {name}</span>
             <span className="flex h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-[13px] font-semibold"><Upload className="h-3.5 w-3.5" />Your photo</span>
-            <span className="flex h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-[13px] font-semibold"><PenLine className="h-3.5 w-3.5" />Describe one</span>
           </div>
           </div>
 
@@ -378,8 +358,9 @@ function CharacterPanel() {
 }
 
 /*
- * Step 3: the demo playing with the current shot's brief (what to film, camera, length); the shot list below,
- * the shot on screen highlighted (times are this video's own scenes).
+ * Step 3 (founder 2026-12-14: "the editor with a hint of viral script on the right", visually simple): the demo
+ * playing in an editor, a timeline under it with the playhead, and the Viral script panel on the right with the
+ * shot on screen highlighted (times are this video's own scenes). Click a shot or a clip to jump to it.
  */
 const DEMO = { src: "/landing/lib-DbHo7QFIvD4.mp4", poster: "/landing/lib-DbHo7QFIvD4.webp" };
 const SHOTS = [
@@ -394,7 +375,7 @@ function DemoPanel() {
   const ref = useLivePlay();
   const live = useContext(Live);
   const [t, setT] = useState(0);
-  // Follow the video's time (for the current shot) only while it can play.
+  // Follow the video's time (for the current shot and the playhead) only while it can play.
   useEffect(() => {
     const v = ref.current;
     if (!v || !live) return;
@@ -407,7 +388,7 @@ function DemoPanel() {
     return () => cancelAnimationFrame(raf);
   }, [ref, live]);
   const at = Math.max(0, SHOTS.findIndex((x) => t >= x.from && t < x.to));
-  const shot = SHOTS[at];
+  const total = SHOTS[SHOTS.length - 1].to;
   const seek = (i: number) => {
     const v = ref.current;
     if (v) v.currentTime = SHOTS[i].from + 0.05;
@@ -415,40 +396,45 @@ function DemoPanel() {
   return (
     <div className="flex min-h-0 flex-1 flex-col p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-[16px] font-semibold">Film your demo</h3>
-        <span className="text-[13px] text-soft">5 shots after the hook, 17 seconds</span>
+        <h3 className="shrink-0 text-[16px] font-semibold">Editor</h3>
+        <span className="btn-primary h-8 px-3.5 text-[12.5px]">Export</span>
       </div>
 
-      <div className={BODY}>
-        <div className={MEDIA}>
-          <video ref={ref} src={live ? DEMO.src : undefined} preload="none" poster={DEMO.poster} muted loop playsInline aria-label="A demo" className="absolute inset-0 h-full w-full object-cover" />
-        </div>
-        <div className="flex min-w-0 flex-col">
-        <div key={at} className={`flex flex-col pb-6 ${FADE_IN}`}>
-          <div className="flex items-center gap-2">
-            <span className={`${TAG} bg-accent-tint text-accent`}>{at === 0 ? "Hook" : `Shot ${at} of 5`}</span>
+      <div className="mt-5 grid min-h-0 flex-1 grid-cols-1 items-start gap-5 sm:grid-cols-[minmax(0,1fr)_260px] sm:gap-6">
+        {/* the video and its timeline */}
+        <div className="flex min-w-0 flex-col items-center">
+          <div className="relative aspect-[9/16] w-full max-w-[210px] overflow-hidden rounded-xl sm:max-w-[260px] bg-ink ring-1 ring-black/5">
+            <video ref={ref} src={live ? DEMO.src : undefined} preload="none" poster={DEMO.poster} muted loop playsInline aria-label="A demo" className="absolute inset-0 h-full w-full object-cover" />
           </div>
-          <p className="mt-3 text-[22px] font-semibold tracking-[-0.015em]">{shot.title}</p>
-          <p className="mt-1.5 text-[15px] leading-relaxed text-muted">{shot.text}</p>
-          {/* the caption that goes on screen; quiet, because the video beside it already shows it */}
-          <p className="mt-3 text-[13.5px] leading-snug text-muted"><span className="font-semibold text-soft">On screen: </span>{shot.onScreen}</p>
-          <Facts items={[["Camera", shot.camera]]} />
+          <div className="relative mt-4 flex h-9 w-full gap-[3px]">
+            {SHOTS.map((x, i) => (
+              <button
+                key={x.title}
+                type="button"
+                onClick={() => seek(i)}
+                aria-label={x.title}
+                style={{ flexGrow: x.to - x.from, flexBasis: 0 }}
+                className={`cursor-pointer rounded-md text-[11px] font-semibold transition-colors ${i === 0 ? "bg-accent text-white" : i === at ? "bg-accent-tint text-accent ring-1 ring-inset ring-accent" : "bg-raised text-soft hover:bg-line"}`}
+              >
+                {i === 0 ? "Hook" : i}
+              </button>
+            ))}
+            <span aria-hidden className="pointer-events-none absolute -inset-y-1 w-[2px] rounded-full bg-ink" style={{ left: `${Math.min(100, (t / total) * 100)}%` }} />
+          </div>
         </div>
 
-      <div className="mt-auto grid grid-cols-[28px_1fr_48px] gap-3 border-b border-line px-2 pb-2 text-[12px] font-semibold text-soft">
-        <span>#</span>
-        <span>Shot</span>
-        <span className="text-right">Length</span>
-      </div>
-      <div className="mt-1">
-        {SHOTS.map((x, i) => (
-          <button key={x.title} type="button" onClick={() => seek(i)} className={`grid w-full cursor-pointer grid-cols-[28px_1fr_48px] items-center gap-3 rounded-lg px-2.5 py-2 text-left transition-colors ${i === at ? "bg-accent-tint shadow-[inset_2px_0_0_var(--accent)]" : "hover:bg-raised"}`}>
-            <span className={`text-[13px] font-semibold tabular-nums ${i === at ? "text-accent" : "text-soft"}`}>{i === 0 ? "H" : i}</span>
-            <span className={`truncate text-[13.5px] ${i === at ? "font-semibold text-text" : "text-muted"}`}>{x.title}</span>
-            <span className="text-right text-[13px] tabular-nums text-muted">{Math.round(x.to - x.from)}s</span>
-          </button>
-        ))}
-      </div>
+        {/* the viral script */}
+        <div className="flex min-w-0 flex-col rounded-xl border border-line bg-raised/50 p-3">
+          <p className="flex items-center gap-1.5 px-1.5 pb-2 text-[13px] font-semibold text-accent"><Sparkles className="h-3.5 w-3.5" />Viral script</p>
+          {SHOTS.map((x, i) => (
+            <button key={x.title} type="button" onClick={() => seek(i)} className={`flex w-full cursor-pointer gap-2.5 rounded-lg px-2 py-2 text-left transition-colors ${i === at ? "bg-panel shadow-[0_0_0_1px_var(--line)]" : "hover:bg-panel/60"}`}>
+              <span className={`w-4 shrink-0 text-[13px] font-semibold tabular-nums ${i === at ? "text-accent" : "text-soft"}`}>{i === 0 ? "H" : i}</span>
+              <span className="min-w-0">
+                <span className={`block truncate text-[13.5px] ${i === at ? "font-semibold text-text" : "text-muted"}`}>{x.title}</span>
+                {i === at && <span className="mt-0.5 block text-[12.5px] leading-snug text-muted">{x.text}</span>}
+              </span>
+            </button>
+          ))}
         </div>
       </div>
     </div>
@@ -457,7 +443,7 @@ function DemoPanel() {
 
 /*
  * Step 4: the selected sound "playing" (visual only, nothing is played) with the part that plays; the sound
- * options below that cycle: trending songs, the hook's own sound, your own file.
+ * options below that cycle: trending songs, the hook's own sound, your own file (founder 2026-12-14: keep as is).
  */
 const SOUNDS = [
   { title: "Dracula", by: "JENNIE", type: "Trending", art: "linear-gradient(135deg,#4aa8e0,#1f7abb)" },
