@@ -4,7 +4,9 @@
    edges (blue and near-black bands both looked off).
    50 hand-picked library hooks (on-screen people picked to match the US audience, founder: "close to home"; real view
    counts from the library table) drift past on a loop, each playing a 2.8 s silent preview. A tile has a video only
-   while it is on screen (a still image otherwise); the drift never stops (founder: continuous); reduced motion: no drift, no autoplay, scroll by hand. */
+   while it is on screen (a still image otherwise); the drift never stops (founder: continuous); reduced motion: no drift, no autoplay, scroll by hand.
+   The drift scrolls the row (2026-12-14, founder's iPhone SE showed the band blank): it used to slide the whole
+   14,000 px row as one animated layer, which a small iPhone will not draw. A scrolled row is drawn in small pieces. */
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -47,6 +49,45 @@ export function LibraryStrip() {
     for (const t of el.querySelectorAll("[data-i]")) io.observe(t);
     return () => io.disconnect();
   }, [near]);
+  // The drift: about 44 px a second, only while the band is on screen and the tab is visible. A swipe pauses it and
+  // it carries on 2 s after the finger lifts, from wherever it was left. Past the first copy it jumps back by exactly
+  // one copy, which looks the same, so the loop has no seam. `pos` keeps fractions (iPhones round scrollLeft).
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!near || !el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let pos = el.scrollLeft, prev = 0, raf = 0, onScreen = false, heldUntil = 0, touching = false;
+    const tick = (t: number) => {
+      raf = requestAnimationFrame(tick);
+      const dt = prev ? Math.min(t - prev, 100) : 0;
+      prev = t;
+      if (touching || t < heldUntil) { pos = el.scrollLeft; return; }
+      // One copy, exactly: from the first tile to its repeat (the row's side paddings differ, so not scrollWidth / 2).
+      const a = el.querySelector<HTMLElement>('[data-i="0"]'), b = el.querySelector<HTMLElement>(`[data-i="${HOOKS.length}"]`);
+      const half = a && b ? b.offsetLeft - a.offsetLeft : 0;
+      if (half <= el.clientWidth) return;
+      pos += (half / 160_000) * dt;
+      if (pos >= half) pos -= half;
+      el.scrollLeft = pos;
+    };
+    const run = () => { cancelAnimationFrame(raf); prev = 0; if (onScreen && !document.hidden) raf = requestAnimationFrame(tick); };
+    const io = new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; run(); });
+    io.observe(el);
+    const down = () => { touching = true; };
+    const up = () => { touching = false; heldUntil = performance.now() + 2000; };
+    el.addEventListener("pointerdown", down);
+    el.addEventListener("touchstart", down, { passive: true });
+    window.addEventListener("pointerup", up);
+    el.addEventListener("touchend", up);
+    el.addEventListener("wheel", up, { passive: true });
+    document.addEventListener("visibilitychange", run);
+    return () => {
+      cancelAnimationFrame(raf); io.disconnect();
+      el.removeEventListener("pointerdown", down); el.removeEventListener("touchstart", down);
+      window.removeEventListener("pointerup", up); el.removeEventListener("touchend", up); el.removeEventListener("wheel", up);
+      document.removeEventListener("visibilitychange", run);
+    };
+  }, [near]);
   const row = near ? [...HOOKS, ...HOOKS] : []; // twice, so the loop has no seam
   return (
     <section ref={band} className="group/band overflow-hidden border-y border-line bg-panel py-16 sm:py-24">
@@ -57,8 +98,8 @@ export function LibraryStrip() {
           <svg viewBox="0 0 24 24" className="h-4 w-4 transition-transform group-hover/link:translate-x-0.5" aria-hidden><path d="M5 12h14m-5-5 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </Link>
       </div>
-      <div className="mt-10 overflow-x-auto [scrollbar-width:none] motion-safe:overflow-hidden motion-safe:[mask-image:linear-gradient(90deg,transparent,#000_6%,#000_94%,transparent)]">
-        <div className="flex min-h-[240px] w-max gap-3 px-5 pb-2.5 pr-2 sm:min-h-[312px] motion-safe:animate-[hooks-drift_160s_linear_infinite] sm:gap-4">
+      <div ref={scroller} className="mt-10 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden motion-safe:[mask-image:linear-gradient(90deg,transparent,#000_6%,#000_94%,transparent)]">
+        <div className="flex min-h-[240px] w-max gap-3 px-5 pb-2.5 pr-2 sm:min-h-[312px] sm:gap-4">
           {row.map(([code, views], i) => (
             <div key={i} data-i={i} aria-hidden={i >= HOOKS.length || undefined} className="relative aspect-[9/16] w-[128px] shrink-0 overflow-hidden border-2 border-ink bg-ink shadow-[4px_4px_0_var(--ink)] sm:w-[168px]">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -73,7 +114,6 @@ export function LibraryStrip() {
           ))}
         </div>
       </div>
-      <style>{`@keyframes hooks-drift { to { transform: translateX(-50%); } }`}</style>
     </section>
   );
 }
