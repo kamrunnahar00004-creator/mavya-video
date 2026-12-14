@@ -28,7 +28,7 @@ ok(/<div className="max-w-\[600px\] max-lg:mx-auto max-lg:text-center">/.test(x)
 ok(/<span className=\{op\}>×<\/span>\s*<Hand cards=\{MX_DEMOS\}/.test(x), '× travels with the demos');
 ok(/q: "Where do the hooks come from\?", a: "Reels that already went viral\. Pick one, and Mavya makes it about your app\." \}/.test(s) && !/words are yours/.test(s), 'FAQ: Mavya makes the hook about your app; never "the words are yours" (sounds like work, founder 2026-12-14)');
 ok(/a: "Yes\. You get a 30 second preview of the song/.test(s) && /Cancel during your 3 free days and you pay \$0\./.test(s) && /a: "Never\. Pick from 70 AI characters/.test(s) && /a: "You do, 100%\./.test(s), 'FAQ answers open on a yes, the trial cancel says $0 (founder 2026-12-14)');
-ok(/<div className="mx-auto w-full max-w-\[250px\]">/.test(x), "explainer phone shrinks to fit, so it stays centered on 320 px phones (founder 2026-12-14)");
+ok(/<div className="mx-auto w-\[250px\] max-w-full">/.test(x) && /grid grid-cols-\[minmax\(0,1fr\)\] items-center/.test(x), "explainer phone shrinks to fit, so it stays centered on 320 px phones (founder 2026-12-14)");
 { const h = fs.readFileSync("src/components/header-auth.tsx", "utf8"); ok(/whitespace-nowrap text-\[14px\][^"]*">\s*Log in/.test(h) && /btn-primary whitespace-nowrap[^"]*">\s*Sign up/.test(h), "Log in and Sign up never wrap to two lines on small phones"); }
 const EXPECTED = 19;
 assert.equal(checks, EXPECTED, `landing-cta-checks: ${checks} of ${EXPECTED}`);

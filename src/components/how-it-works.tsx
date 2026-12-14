@@ -490,7 +490,10 @@ function DemoPanel() {
             {/* the sound */}
             <div className="relative flex h-8 items-center gap-[2px] overflow-hidden rounded-md bg-accent-tint px-2">
               <Music className="mr-1 h-3 w-3 shrink-0 text-accent" />
-              {WAVE.map((h, i) => <span key={i} className="w-[2px] shrink-0 rounded-full bg-accent/60" style={{ height: h }} />)}
+              {/* spread over the whole track, so the sound runs to the end of the video (founder 2026-12-14) */}
+              <span className="flex min-w-0 flex-1 items-center justify-between">
+                {WAVE.map((h, i) => <span key={i} className="w-[2px] shrink-0 rounded-full bg-accent/60" style={{ height: h }} />)}
+              </span>
             </div>
             <span ref={head} className="pointer-events-none absolute -bottom-1 -top-1 left-0 w-[2px] -translate-x-1/2 rounded-full bg-ink" />
           </div>

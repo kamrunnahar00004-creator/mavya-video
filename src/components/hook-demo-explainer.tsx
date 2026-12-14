@@ -41,8 +41,8 @@ export function HookDemoExplainer({ src, poster, strip, hookEnd, length }: { src
     <div className="relative overflow-hidden rounded-[28px] bg-[#1c2633] text-white">
       <div aria-hidden className="pointer-events-none absolute -left-40 -top-40 h-[640px] w-[640px] rounded-full bg-[radial-gradient(closest-side,rgba(74,168,224,0.38),transparent)]" />
       <div aria-hidden className="pointer-events-none absolute -bottom-48 right-0 h-[560px] w-[560px] rounded-full bg-[radial-gradient(closest-side,rgba(74,168,224,0.16),transparent)]" />
-      <div className="relative grid items-center gap-14 px-6 py-14 sm:px-12 sm:py-16 lg:grid-cols-[auto_1fr] lg:gap-20 lg:px-16 lg:py-20">
-        <div className="mx-auto w-full max-w-[250px]">
+      <div className="relative grid grid-cols-[minmax(0,1fr)] items-center gap-14 px-6 py-14 sm:px-12 sm:py-16 lg:grid-cols-[auto_1fr] lg:gap-20 lg:px-16 lg:py-20">
+        <div className="mx-auto w-[250px] max-w-full">
           <div className="keep-round relative rounded-[38px] bg-[#0b0910] p-[7px] shadow-[0_40px_80px_-30px_rgba(0,0,0,0.8)] ring-1 ring-white/10">
             <div className="keep-round relative aspect-[9/19.5] overflow-hidden rounded-[31px] bg-black">
               <video ref={ref} poster={poster} muted loop playsInline preload="none" aria-label="A hook + demo video" className="absolute inset-0 h-full w-full object-cover" />
