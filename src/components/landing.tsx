@@ -64,12 +64,13 @@ export function Landing() {
 
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <Link href="/start" className="btn-primary h-[52px] px-5 text-[16px] sm:px-7">
-                Start free trial
+                Make my hook
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
-            {/* Founder 2026-12-03 (Hormozi): name the result on the button, the risk under it. "$0 today" signals the card. */}
-            <p className="mt-4 text-[13.5px] font-semibold text-soft">$0 today. Cancel anytime.</p>
+            {/* Founder 2026-12-03 (Hormozi): name the result on the button, the risk under it. "$0 today" signals the card.
+                Founder 2026-12-16: "Make my hook" (the next page picks a hook; top converters name the outcome, not the trial). */}
+            <p className="mt-4 text-[13.5px] font-semibold text-soft">$0 today. 3 days free. Cancel anytime.</p>
           </div>
           <div className="flex justify-center py-4">
             <HeroTabs pairs={PAIRS} />
@@ -108,10 +109,10 @@ export function Landing() {
           <div aria-hidden className="pointer-events-none absolute left-1/2 top-0 h-[460px] w-[760px] -translate-x-1/2 -translate-y-1/3 rounded-full bg-[radial-gradient(closest-side,rgba(74,168,224,0.38),transparent)]" />
           <h2 className="relative max-w-[640px] text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[44px] text-white!">Start with a hook that already went viral.</h2>
           <Link href="/start" className="btn-primary relative mt-8 h-12 px-7 text-[16px]">
-            Start free trial
+            Make my hook
             <ArrowRight className="h-4 w-4" />
           </Link>
-          <p className="relative mt-4 text-[13.5px] font-semibold text-white/70">$0 today. Cancel anytime.</p>
+          <p className="relative mt-4 text-balance text-[13.5px] font-semibold text-white/70">$0 today. 3 days free. Cancel anytime.</p>
         </div>
       </section>
 
