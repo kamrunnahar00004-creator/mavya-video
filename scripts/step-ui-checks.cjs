@@ -14,7 +14,7 @@ const ed = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
 
 // Founder 2026-12-07: on a computer the steps are tabs (short names, no numbers, a check when done), one step at a
 // time, any order; each step's contents stay as before. Finishing a step still opens the next unfinished one.
-ok(/max-w-\[760px\] px-8 \[zoom:var\(--step-zoom\)\]">\s*<StepTabs active=\{tabStep\}/.test(rv) && !/border-ink py-5/.test(rv), 'steps: a tab bar above them, no cards or borders');
+ok(/max-w-\[760px\] px-8 \[zoom:var\(--step-zoom\)\]">\s*(\{welcome && <WelcomeNote \/>\}\s*)?<StepTabs active=\{tabStep\}/.test(rv) && !/border-ink py-5/.test(rv), 'steps: a tab bar above them, no cards or borders');
 ok(/const STEP_TABS = \["Your app", "Hook", "Character", "Generate", "Demo", "Sound"\]/.test(rv), 'tabs: short names, no numbers');
 ok((rv.match(/open=\{tabStep === \d\} summary=\{stepSummary\[\d\]\} tab>/g) || []).length === 6, 'all 6 steps are tab pages');
 ok(/const tabStep = openSteps\[openSteps\.length - 1\] \?\? current;/.test(rv), 'open tab: the last asked for, else the first unfinished step');

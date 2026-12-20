@@ -3,11 +3,11 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, Check, Clapperboard, Copy, Download, Laptop, Loader2, Mail, Music, Pause, Play, Scissors, Sparkles, Type } from "lucide-react";
 import Link from "@/components/pending-link";
-import dynamic from "next/dynamic";
 import { useHandoff } from "@/components/phone-next";
-
-// The big editor file loads only when the making screen shows (it is not needed for the other screens).
-const GenerateProgress = dynamic(() => import("@/components/editor-tools").then((m) => m.GenerateProgress));
+// Small on purpose (founder 2026-12-21): the making screen shows at once, without waiting for the big editor file.
+import { GenerateProgress } from "@/components/generate-progress";
+import { WelcomeNote } from "@/components/welcome-note";
+import { WELCOME_COPY } from "@/lib/welcome";
 
 /**
  * Phones (founder 2026-12-01): a video is made one full screen at a time, like an app. 1 Your app (optional),
@@ -50,6 +50,8 @@ type Props = {
   /** Redo can make it again (a hook, a character, and not deleted from the timeline). */
   canRedo: boolean;
   onRedo: () => void;
+  /** Straight from a fresh trial checkout: the making screen says "You're in!" (src/lib/welcome.ts). */
+  welcome?: boolean;
 };
 
 const SCREENS = 4;
@@ -186,10 +188,17 @@ function Making(p: Props) {
         <span className="flex-1 text-[15px] font-bold">{p.title || "New hook"}</span>
         <span className="pr-3 text-[13px] font-bold text-white/70">4 of {SCREENS}</span>
       </div>
-      <div className="relative z-10 mt-auto px-5 pb-32">
-        <h2 className="text-[28px] font-black tracking-[-0.03em]">Making your hook</h2>
-        <p className="mt-1.5 text-[15px] leading-snug text-white/80">You can close the app. Your hook keeps going and waits in Videos.</p>
-      </div>
+      {p.welcome ? (
+        // Above the progress card, on a shade so the words read over any face photo.
+        <div className="relative z-10 mb-28 mt-auto bg-[linear-gradient(transparent,rgba(13,17,23,0.88)_35%)] px-5 pb-4 pt-16">
+          <WelcomeNote phone />
+        </div>
+      ) : (
+        <div className="relative z-10 mt-auto px-5 pb-32">
+          <h2 className="text-[28px] font-black tracking-[-0.03em]">Making your hook</h2>
+          <p className="mt-1.5 text-[15px] leading-snug text-white/80">You can close the app. Your hook keeps going and waits in Videos.</p>
+        </div>
+      )}
     </div>
   );
 }
@@ -224,12 +233,14 @@ function Ready(p: Props & { src: string; onComputer: () => void }) {
         <div className="flex items-center gap-2.5">
           <button type="button" onClick={toggle} aria-label={playing ? "Pause" : "Play"} className="pointer-events-auto flex h-11 w-11 items-center justify-center bg-white/15">{playing ? <Pause className="h-[18px] w-[18px]" fill="currentColor" /> : <Play className="ml-0.5 h-[18px] w-[18px]" fill="currentColor" />}</button>
           <div>
+            {/* The hook was done before the page opened: the welcome shows here instead (Codex 2026-12-21). */}
+            {p.welcome && <p role="status" className="text-[13.5px] font-bold text-[#9fe3c9]">{WELCOME_COPY.title} {WELCOME_COPY.line}</p>}
             <p className="text-[20px] font-black tracking-[-0.02em]">Your hook is ready</p>
             <p className="text-[13.5px] text-white/75">{playing ? (muted ? "Playing without sound" : "Tap to pause") : "Tap to play"}</p>
           </div>
         </div>
         <button type="button" onClick={h.save} className="btn-primary pointer-events-auto w-full py-3 text-[15px] [border-color:#fff] [box-shadow:3px_3px_0_#fff]">
-          {h.saved ? <Check className="h-[18px] w-[18px]" /> : <Download className="h-[18px] w-[18px]" />}{h.saved ? "Saved" : h.share ? "Save to phone" : "Download hook"}
+          {h.saved || h.downloaded ? <Check className="h-[18px] w-[18px]" /> : <Download className="h-[18px] w-[18px]" />}{h.label}
         </button>
         <button type="button" onClick={p.onComputer} className="pointer-events-auto flex w-full items-start gap-3 border border-white/25 bg-white/10 p-3 text-left">
           <Laptop className="mt-0.5 h-5 w-5 shrink-0 text-[#8cc2ea]" />

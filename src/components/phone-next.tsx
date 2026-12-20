@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy, Download, Laptop, Loader2, Mail } from "lucide-react";
-import { canSaveToPhone, prepare, saveToPhone } from "@/lib/save-to-phone";
+import { canSaveToPhone, prepare, saveButtonLabel, saveToPhone } from "@/lib/save-to-phone";
 import { downloadHref, fileDownload } from "@/lib/export-name";
 import { PHONE_QUERY, usePhoneWidth } from "@/lib/use-phone";
 
@@ -53,6 +53,8 @@ export function useHandoff(runId: string, src: string, title: string) {
   const save = fileDownload(src, named) ?? { href: downloadHref(src, named), file: `${named}.mp4` };
   const [mail, setMail] = useState<Mail>(() => (sentFor.has(runId) ? { state: "sent", to: sentFor.get(runId) ?? null } : sending.has(runId) ? { state: "sending", to: null } : { state: "idle", to: null }));
   const [saved, setSaved] = useState(false);
+  // A plain download started (no share sheet): the button says so, instead of looking like nothing happened.
+  const [downloaded, setDownloaded] = useState(false);
   // Read on the device only, so the server and the first paint agree ("Download hook" until known).
   const [share, setShare] = useState(false);
   // Mounted for the panel's whole life: a rename mid-send must not drop the answer (Codex 2026-12-01).
@@ -84,14 +86,15 @@ export function useHandoff(runId: string, src: string, title: string) {
   }, [runId, phoneWidth]);
   const link = typeof window === "undefined" ? "" : `${window.location.origin}/studio/${runId}`;
   return {
-    mail, share, saved, link,
-    save: () => void saveToPhone(save.href, save.file).then((r) => { if (r === "shared") setSaved(true); }),
+    mail, share, saved, downloaded, link,
+    label: saveButtonLabel({ saved, downloaded, share }),
+    save: () => void saveToPhone(save.href, save.file).then((r) => { if (r === "shared") setSaved(true); else if (r === "downloaded") setDownloaded(true); }),
     resend: () => { setMail({ state: "sending", to: null }); void sendLink(runId).then((m) => { if (alive.current) setMail(m); }); },
   };
 }
 
 export function PhoneHookReady({ runId, src, title }: { runId: string; src: string; title: string }) {
-  const { mail, share, saved, link, save, resend } = useHandoff(runId, src, title);
+  const { mail, saved, downloaded, label, link, save, resend } = useHandoff(runId, src, title);
   const [copied, setCopied] = useState(false);
   return (
     <div className="space-y-3">
@@ -100,8 +103,8 @@ export function PhoneHookReady({ runId, src, title }: { runId: string; src: stri
         onClick={save}
         className="btn-primary w-full px-4 py-3 text-[15px]"
       >
-        {saved ? <Check className="h-[18px] w-[18px]" strokeWidth={2.6} /> : <Download className="h-[18px] w-[18px]" />}
-        {saved ? "Saved" : share ? "Save to phone" : "Download hook"}
+        {saved || downloaded ? <Check className="h-[18px] w-[18px]" strokeWidth={2.6} /> : <Download className="h-[18px] w-[18px]" />}
+        {label}
       </button>
       <div className="card flex items-start gap-3 p-3">
         <Laptop className="mt-0.5 h-5 w-5 shrink-0 text-accent" />

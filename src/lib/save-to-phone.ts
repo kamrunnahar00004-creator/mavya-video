@@ -77,3 +77,11 @@ export async function saveToPhone(href: string, file: string): Promise<"shared" 
     return "downloaded";
   }
 }
+
+/**
+ * The Save button's words (founder 2026-12-21: the first trial tapped "Download hook" twice because nothing changed
+ * after a plain download). Shared to Photos: "Saved"; a plain download started: "Downloaded"; else what it will do.
+ */
+export function saveButtonLabel(s: { saved: boolean; downloaded: boolean; share: boolean }): string {
+  return s.saved ? "Saved" : s.downloaded ? "Downloaded" : s.share ? "Save to phone" : "Download hook";
+}

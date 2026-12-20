@@ -113,7 +113,7 @@ ok(/\}, \[save\.href\]\);/.test(next) && /\}, \[runId, phoneWidth\]\);/.test(nex
   ok(/prepare\(save\.href\);/.test(next) && /saveToPhone\(save\.href, save\.file\)/.test(next) && /fileDownload\(src, named\) \?\? \{ href: downloadHref\(src, named\)/.test(next), 'the hook loads ahead; a fallback download asks for an attachment (never opens the player) (Codex)');
 ok(/if \(r === "shared"\) setSaved\(true\)/.test(next), '"Saved" only after the share sheet saved it');
 ok(/if \(sentFor\.has\(runId\) \|\| tried\.has\(runId\)\) return;/.test(next) && /finally \{\s*sending\.delete\(runId\);/.test(next) && !/sentFor\.set\(runId, null\)/.test(next), '"sent" only after a real send; a failed try shows the button again (Codex)');
-  ok(/setShare\(canSaveToPhone\(\)\)/.test(next) && /share \? "Save to phone" : "Download hook"/.test(next), 'the button reads Save to phone only where it works (decided on the device)');
+  ok(/setShare\(canSaveToPhone\(\)\)/.test(next) && /saveButtonLabel\(\{ saved, downloaded, share \}\)/.test(next) && /s\.share \? "Save to phone" : "Download hook"/.test(read('src/lib/save-to-phone.ts')), 'the button reads Save to phone only where it works (decided on the device)');
   ok(/We sent the link to \$\{mail\.to \?\? "your email"\}/.test(next) && /Email me the link/.test(next) && /Copy link/.test(next), 'link sent, or email it, or copy it');
 
   // Content calendar on a phone.
@@ -153,10 +153,11 @@ ok(/if \(sentFor\.has\(runId\) \|\| tried\.has\(runId\)\) return;/.test(next) &&
   ok(/disabled=\{!p\.done\[1\]\}/.test(wiz) && /disabled=\{!p\.ready\}/.test(wiz) && /ready=\{stepDone\[1\] && Boolean\(hook\.face\)\}/.test(rv), 'Next needs a hook; Make my hook needs a hook and a character');
   ok(/onClick=\{\(\) => \{ go\(null\); p\.onGenerate\(\); \}\}/.test(wiz) && /onGenerate=\{\(\) => startGenerate\(\)\}/.test(rv), 'Make my hook runs the same generate as the computer (hooks left, out-of-hooks popup)');
   ok(/\{gen\.outOfHooks && \(\s*<OutOfHooksDialog/.test(rv.slice(rv.indexOf('</>\n      )}'))), 'the out-of-hooks popup shows on phones too (outside the computer-only steps)');
-  ok(/v\.muted = false;\s*void v\.play\(\)/.test(wiz) && /h\.share \? "Save to phone" : "Download hook"/.test(wiz), 'ready screen: the tap plays with sound; Save to phone');
+  ok(/v\.muted = false;\s*void v\.play\(\)/.test(wiz) && /\{h\.label\}/.test(wiz), 'ready screen: the tap plays with sound; Save to phone (label from saveButtonLabel)');
   ok(/The rest is on your computer/.test(wiz) && /Add your app demo/.test(wiz) && /Text on screen/.test(wiz) && /Sound and music/.test(wiz) && /Trim, layout, export/.test(wiz), 'computer screen: a picture and four tiles, no paragraphs');
   ok(/export function useHandoff\(runId: string, src: string, title: string\)/.test(next) && /const h = useHandoff\(p\.runId, p\.src, p\.title\);/.test(wiz), 'the email link and Save to phone are the same code under the hook and on the steps');
-  ok(/const GenerateProgress = dynamic\(/.test(wiz), 'the big editor file loads only for the making screen');
+  // Founder 2026-12-21 (first trial waited ~11 s on the making screen): it no longer waits for the editor file at all.
+  ok(/import \{ GenerateProgress \} from "@\/components\/generate-progress";/.test(wiz) && !/next\/dynamic/.test(wiz), 'the making screen loads its small file, never the big editor file');
   ok(/if \(\/\^\\\/studio\\\/\[\^\/\]\+\/\.test\(pathname \?\? ""\)\) return null;/.test(read('src/components/mobile-tabs.tsx')) && /\/\^\\\/studio\\\/\[\^\/\]\+\/\.test\(pathname \?\? ""\) \? "hidden" : ""/.test(read('src/components/sidebar-body.tsx')), 'inside a video the steps take the whole phone screen (no top bar or tabs)');
   ok(!/[\u2014\u2013]/.test(wiz), 'no em or en dashes');
   ok(/productPassed=\{productOk === run\.id \|\| appStepPassed\(run\.id\)\}/.test(rv) && /passAppStep\(run\.id\); setProductOk/.test(rv) && /localStorage\.getItem\(`mavya-app-step:\$\{id\}`\)/.test(rv), 'app step: passed only by Next or Skip, remembered when the video reopens (Codex)');

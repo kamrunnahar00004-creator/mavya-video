@@ -8,6 +8,7 @@ import { CONVERSION_COOKIE, conversionCookie, conversionEventId } from "@/lib/me
 import { SOURCE_COOKIE, readSource } from "@/lib/first-touch";
 import { PIXEL_OK_COOKIE, clientIp, fbcFrom, sendCapi } from "@/lib/server/meta-capi";
 import { continueOnboarding, decodePicks, startOnboardingHook } from "@/lib/server/onboarding";
+import { WELCOME_PARAM } from "@/lib/welcome";
 
 /**
  * Stripe Checkout's success page (founder 2026-10-26: someone who pays goes straight into the app and can start at
@@ -85,13 +86,16 @@ export async function GET(request: NextRequest) {
     const picks = decodePicks(session.metadata?.onboarding);
     const started = picks && sub0 && ["trialing", "active"].includes(sub0.status) ? await startOnboardingHook(user.id, picks).catch((error) => { console.error("onboarding start", error); return null; }) : null;
     if (started) after(() => continueOnboarding(user.id, started));
-    // A full page load into the app; the proxy gate now sees the plan.
-    const response = to(started ? `/studio/${started.runId}` : "/studio");
     // Meta Pixel (src/components/meta-pixel.tsx): StartTrial for a card trial, Subscribe for a direct purchase, once.
     const sub = confirmed as Stripe.Subscription | null;
     // Only on the first return from a fresh checkout (an old link opened again later sends nothing), and the event follows
     // the checkout itself: a trial checkout is StartTrial even after the trial has converted (Codex 2026-11-26).
     const fresh = Date.now() / 1000 - session.created < 3600;
+    // A full page load into the app; the proxy gate now sees the plan. Straight from a fresh trial checkout into its first
+    // hook, the video says "You're in!" once (founder 2026-12-21: confirm the trial started and nothing is charged).
+    // Not on a repeat visit of the same return link (the billing RPC already saw it: "duplicate"; Codex 2026-12-21).
+    const welcome = Boolean(started && sub && fresh && result !== "duplicate" && sub.status === "trialing" && sub.trial_end);
+    const response = to(started ? `/studio/${started.runId}${welcome ? `?${WELCOME_PARAM}=1` : ""}` : "/studio");
     if (sub && fresh && ["trialing", "active"].includes(sub.status)) {
       const price = sub.items?.data?.[0]?.price;
       const currency = price?.currency ?? "usd";

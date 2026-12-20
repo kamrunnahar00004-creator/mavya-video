@@ -44,13 +44,15 @@ import { LowHooksBar, OutOfHooksDialog } from "@/components/out-of-hooks";
 import type { HookAccount } from "@/lib/out-of-hooks";
 import { PhoneHookReady, PhoneLaterSteps } from "@/components/phone-next";
 import { PhoneWizard } from "@/components/phone-wizard";
+import { WelcomeNote } from "@/components/welcome-note";
+import { hasWelcome, withoutWelcome } from "@/lib/welcome";
 import { usePhoneWidth } from "@/lib/use-phone";
 
 const ClipEditor = dynamic(() => import("@/components/editor-tools").then(m => m.ClipEditor));
 const SoundStep = dynamic(() => import("@/components/editor-tools").then(m => m.SoundStep));
 const VideoEditor = dynamic(() => import("@/components/editor-tools").then(m => m.VideoEditor), { loading: () => <div role="dialog" aria-label="Opening editor" className="fixed inset-0 z-50 bg-panel p-6"><RouteSkeleton path="/studio/loading/edit" /></div> });
 const DemoStep = dynamic(() => import("@/components/editor-tools").then(m => m.DemoStep));
-const GenerateProgress = dynamic(() => import("@/components/editor-tools").then(m => m.GenerateProgress));
+import { GenerateProgress } from "@/components/generate-progress";
 const PRODUCT_KEY = "mavya-product-v1";
 type ProductInfo = { name: string; audience: string };
 type Hook = Run["hook"];
@@ -92,6 +94,16 @@ export function RunView() {
   /** A finished step: phones move on to the next screen; a computer stays on the step (founder 2026-12-07). */
   const stayOnComputer = (p: number[] | undefined) => (phoneWidth ? undefined : p);
   const [run, setRun] = useState<Run | null>(null);
+  // "You're in!" once, straight from a fresh trial checkout (src/lib/welcome.ts): read from the address, then taken off
+  // it, so a refresh or a copied link never shows it again.
+  const [welcome, setWelcome] = useState(false);
+  const [welcomeAt, setWelcomeAt] = useState(0);
+  useEffect(() => {
+    if (!hasWelcome(window.location.search)) return;
+    window.history.replaceState(window.history.state, "", withoutWelcome(window.location.href));
+    const at = Date.now();
+    queueMicrotask(() => { setWelcome(true); setWelcomeAt(at); });
+  }, []);
   const [refCursor, setRefCursor] = useState<string | null>(null);
   const [refs, setRefs] = useState<Reference[] | null>(null);
   /** Phone uploads already placed in this video (Upload from phone), so a note is never placed twice. */
@@ -733,8 +745,15 @@ export function RunView() {
   if (productReading) stepDone[0] = true;
   // A failed link read undoes step 1, unless the seller described the app themselves (Codex 2026-12-07).
   if (job?.error && !run.productNotes?.trim()) stepDone[0] = false;
-  if (gen.busy) stepDone[3] = true;
-  const stepPending = [productReading, false, false, gen.busy, false, false];
+  // Straight from checkout the server has already started the first hook (src/app/checkout/return/route.ts): the making
+  // screen shows at once, not only after the first generation check answers (founder 2026-12-21: ~11 s of a dark or
+  // wrong screen right after paying). The check takes over as soon as it answers.
+  const arriving = welcome && !gen.checked && !gen.busy && !hook.generated;
+  const making = gen.busy || arriving;
+  // One clock for the whole welcome hook (Codex 2026-12-21): the bar never jumps back when the first check answers.
+  const makingSince = welcome && welcomeAt ? welcomeAt : gen.startedAt;
+  if (making) stepDone[3] = true;
+  const stepPending = [productReading, false, false, making, false, false];
   // Step 1 stays open (for the optional context) until the seller opens step 2, unless a hook is already in.
   // After an Analyze click it stays open even when a hook is already in: the seller may still type context.
   // A description typed without a link (founder 2026-12-07) also holds step 1 open until Send or another tab: it is
@@ -744,6 +763,8 @@ export function RunView() {
   const current = holdProduct ? 1 : stepDone.findIndex((d) => !d) + 1 || stepDone.length; // 1-based; all done = last step
   /** Generate: the hook clip and the demo plan start together; step 5 opens while both run. */
   const startGenerate = (note?: string) => {
+    // The welcome is for the first hook only: a hook they make again (Redo, Generate) never repeats it (Codex 2026-12-21).
+    setWelcome(false);
     if (gen.busy) return;
     setPicked([5]);
     void gen.generate(note);
@@ -1331,7 +1352,7 @@ export function RunView() {
           onClearHook={() => save({ sourceRefId: null, hook: { ...hook, source: undefined, describeReady: false } })}
           character={<CharacterStep inline face={hook.face ?? null} mode={hook.faceMode} onMode={(faceMode) => save({ hook: { ...hook, faceMode } })} onFace={(face) => save({ hook: { ...hook, face } })} />}
           ready={stepDone[1] && Boolean(hook.face)}
-          gen={{ busy: gen.busy, error: gen.error, startedAt: gen.startedAt }}
+          gen={{ busy: making, error: gen.error, startedAt: makingSince }}
           onGenerate={() => startGenerate()}
           facePhoto={facePhoto}
           who={ch ? ch.name : "your character"}
@@ -1341,6 +1362,7 @@ export function RunView() {
           // Not for a hook deleted from the timeline: making it again would put it back (Codex 2026-12-01).
           canRedo={stepDone[1] && Boolean(hook.face) && !hook.removed}
           onRedo={() => startGenerate()}
+          welcome={welcome}
         />
       ) : (
       <>
@@ -1409,6 +1431,7 @@ export function RunView() {
           {/* Founder 2026-12-07: with one step on screen there is room, so the whole step column is 15% bigger (text,
               buttons, pictures alike). CSS zoom keeps clicks and drags on target (checked in Chrome). */}
           <div className="mx-auto max-w-[760px] px-8 [zoom:var(--step-zoom)]">
+            {welcome && <WelcomeNote />}
             <StepTabs active={tabStep} done={stepDone} pending={stepPending} onPick={pickTab} />
             <Block n={1} title="Your product" done={stepDone[0]} pending={stepPending[0]} open={tabStep === 1} summary={stepSummary[0]} tab>
               {productStep}
@@ -1493,7 +1516,7 @@ export function RunView() {
                 source={source}
                 seg={hookSeg}
                 texts={texts}
-                gen={gen}
+                gen={{ ...gen, busy: making, startedAt: makingSince }}
                 onGenerate={startGenerate}
                 onUploadHook={async (f) => {
                   const c = await clipFromFile(f);
@@ -1634,7 +1657,7 @@ export function RunView() {
 
         {/* Phones: no full-video preview or Edit video (founder 2026-12-01: editing happens on a computer); the hook shows in step 4. */}
         <aside className="flex shrink-0 flex-col items-center justify-center border-l border-line bg-raised p-6 max-md:hidden xl:min-h-0 xl:overflow-y-auto">
-          <RunPreview run={run} source={source} texts={texts} hookCover={gen.busy && !hook.generated ? <Suspense fallback={<span className="absolute inset-0 bg-ink" />}><GenerateProgress photo={facePhoto} who={ch ? ch.name : "your character"} startedAt={gen.startedAt} estimate={HOOK_ESTIMATE} /></Suspense> : undefined} />
+          <RunPreview run={run} source={source} texts={texts} hookCover={making && !hook.generated ? <Suspense fallback={<span className="absolute inset-0 bg-ink" />}><GenerateProgress photo={facePhoto} who={ch ? ch.name : "your character"} startedAt={makingSince} estimate={HOOK_ESTIMATE} /></Suspense> : undefined} />
           <button
             type="button"
             onClick={() => {
@@ -2203,6 +2226,8 @@ function useHookGeneration(runId: string, onGenerated: (updated: Run) => void, o
   const [genError, setGenError] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState(0);
   const [jobId, setJobId] = useState<string | null>(null);
+  // The first look at this video's generation has answered (busy or not): until then the page cannot know.
+  const [checked, setChecked] = useState(false);
   // Out of hooks (founder 2026-12-01): the upgrade popup opens; the note is kept so it can start the same generation.
   const [outOfHooks, setOutOfHooks] = useState<{ note?: string } | null>(null);
   const submitting = useRef(false);
@@ -2212,6 +2237,8 @@ function useHookGeneration(runId: string, onGenerated: (updated: Run) => void, o
   // Resume only a previously reserved explicit request. Provider task IDs never enter browser state.
   useEffect(() => {
     const abort = new AbortController();
+    // A stuck first look must not hold the making screen forever (Codex 2026-12-21): after 15 s treat it as answered.
+    const giveUp = setTimeout(() => setChecked(true), 15_000);
     void fetch(`/api/runs/${runId}/generate`, { signal: abort.signal, cache: "no-store" })
       .then((r) => r.json())
       .then((reply) => {
@@ -2219,8 +2246,8 @@ function useHookGeneration(runId: string, onGenerated: (updated: Run) => void, o
         setStartedAt(Date.now());
         setBusy(true);
         setJobId(reply.job);
-      }).catch(() => undefined);
-    return () => abort.abort();
+      }).catch(() => undefined).finally(() => { clearTimeout(giveUp); if (!abort.signal.aborted) setChecked(true); });
+    return () => { clearTimeout(giveUp); abort.abort(); };
   }, [runId]);
 
   useEffect(() => {
@@ -2301,7 +2328,7 @@ function useHookGeneration(runId: string, onGenerated: (updated: Run) => void, o
   }
 
   const closeOutOfHooks = useCallback(() => setOutOfHooks(null), []);
-  return { busy, error: genError, startedAt, generate, outOfHooks, closeOutOfHooks };
+  return { busy, checked, error: genError, startedAt, generate, outOfHooks, closeOutOfHooks };
 }
 
 /** Step 4: the hook clip, in the shared clip editor. Before generating, the video box shows the inputs and a Generate button.
