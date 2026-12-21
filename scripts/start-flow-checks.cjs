@@ -84,7 +84,9 @@ finish('start-flow-checks', 131, () => checks, async () => {
   }
   const flow = read('src/components/start-flow.tsx');
   const faces = [...flow.match(/const FACES = \[([^\]]+)\]/)[1].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
-  ok(faces.length === characters.CHARACTERS.length && faces.every((f) => characters.CHARACTERS.some((c) => c.id === f) && fs.existsSync(`public/start/faces/${f}.webp`)), 'every face on /start is a real character with its small picture');
+  // Wren (founder test character, 2026-12-22) is in the app library only: /start stays frozen during the funnel hold.
+  const LIBRARY_ONLY = ['wren'];
+  ok(faces.length === characters.CHARACTERS.length - LIBRARY_ONLY.length && !faces.some((f) => LIBRARY_ONLY.includes(f)) && faces.every((f) => characters.CHARACTERS.some((c) => c.id === f) && fs.existsSync(`public/start/faces/${f}.webp`)), 'every face on /start is a real character with its small picture');
 
   // Ids: fixed per account, valid v4 UUIDs (POST /api/runs accepts only those), different per account.
   const { mod } = world();

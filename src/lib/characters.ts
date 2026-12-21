@@ -11,7 +11,7 @@ export const CHARACTERS = [
   "kenji", "bella", "nala", "isha", "maddie", "aiko", "andre", "eva", "jordan", "clara",
   "tala", "chloe", "owen", "quinn", "nia", "leah", "jiwoo", "arjun", "sophie", "ananya",
   "grace", "lily", "malik", "hannah", "linh", "zoe", "ethan", "kate", "kayla", "jun",
-  "josie", "xiao", "tess", "ayo", "max", "molly", "meera", "kim", "ryan", "piper",
+  "josie", "xiao", "tess", "ayo", "max", "molly", "meera", "kim", "ryan", "piper", "wren",
 ].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), src: `/characters/${id}.jpg`, view: `/characters/view/${id}.webp`, thumb: `/characters/thumbs/${id}.jpg` }));
 
 export const characterById = (id: string | undefined) => CHARACTERS.find((c) => c.id === id) ?? null;
