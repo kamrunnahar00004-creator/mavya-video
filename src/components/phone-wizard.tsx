@@ -1,13 +1,15 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { ArrowLeft, Check, Clapperboard, Copy, Download, Laptop, Loader2, Mail, Music, Pause, Play, Scissors, Sparkles, Type } from "lucide-react";
+import { cloneElement, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, Clapperboard, Copy, Download, Laptop, Loader2, Lock, Mail, Music, Pause, Play, Scissors, Sparkles, Type } from "lucide-react";
 import Link from "@/components/pending-link";
 import { useHandoff } from "@/components/phone-next";
 // Small on purpose (founder 2026-12-21): the making screen shows at once, without waiting for the big editor file.
 import { GenerateProgress } from "@/components/generate-progress";
 import { WelcomeNote } from "@/components/welcome-note";
 import { WELCOME_COPY } from "@/lib/welcome";
+import { PRODUCT_FORM } from "@/components/product-step";
+import { MavyaMark } from "@/components/marketing-chrome";
 
 /**
  * Phones (founder 2026-12-01): a video is made one full screen at a time, like an app. 1 Your app (optional),
@@ -17,6 +19,11 @@ import { WELCOME_COPY } from "@/lib/welcome";
  */
 
 export type HookTab = "library" | "upload" | "describe";
+
+// The step screens look like /start (founder 2026-12-21): same title, words and big button.
+const TITLE = "pt-1 text-[28px] leading-[1.15] font-semibold tracking-[-0.02em]";
+const SUB = "mt-2 text-[16px] leading-[1.5] text-muted";
+const BIG_BUTTON = "flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-accent text-[17px] font-semibold text-white transition-colors hover:bg-accent-hover disabled:bg-line disabled:text-muted";
 
 type Props = {
   runId: string;
@@ -29,9 +36,16 @@ type Props = {
   /** Goes up on each Send in step 1. */
   sent?: number;
   onProductDone: () => void;
-  productStep: React.ReactNode;
+  productStep: React.ReactElement<{ big?: boolean; onContinue?: () => void; onFilled?: (filled: boolean) => void }>;
   hookTab: HookTab;
   onHookTab: (tab: HookTab) => void;
+  // Upload and Describe: what the big bottom button does there (null on Viral hooks, where tapping a hook picks it).
+  hookAction?: { ready: boolean; busy: boolean; run: () => void } | null;
+  /** Face Describe: typed words not used yet; the bottom button uses them before Make my hook shows. */
+  facePending?: boolean;
+  /** Face Upload: a photo still uploading; Make my hook waits for it (never the old face; Codex 2026-12-21). */
+  faceBusy?: boolean;
+  onUseFace?: () => void;
   hookLibrary: React.ReactNode;
   uploadPanel: React.ReactNode;
   describePanel: React.ReactNode;
@@ -55,10 +69,14 @@ type Props = {
 };
 
 const SCREENS = 4;
+// The step buttons' names, like each screen's title (StepBar).
+const STEP_NAMES = ["Your app", "Viral hook", "AI face", "Your video"];
 
 export function PhoneWizard(p: Props) {
   // The screen the seller moved to; otherwise the first one that still needs something.
   const [moved, setMoved] = useState<number | null>(null);
+  // Upload/Describe used: move on to the face screen once the hook is in (no second "Use this hook" tap; Codex 2026-12-21).
+  const [toFace, setToFace] = useState(false);
   // Send in step 1 moves on, also after the seller went Back to it (Codex 2026-12-07).
   const [sentSeen, setSentSeen] = useState(p.sent ?? 0);
   if ((p.sent ?? 0) !== sentSeen) {
@@ -68,45 +86,65 @@ export function PhoneWizard(p: Props) {
   const auto = p.gen.busy ? 4 : p.generated ? 5 : !p.done[1] ? (p.productPassed ? 2 : 1) : 3;
   // Making the hook always shows its screen; a finished hook never shows the "making" screen.
   const screen = p.gen.busy ? 4 : moved === 4 || (moved !== null && moved >= 5 && !p.generated) ? auto : moved ?? auto;
-  const go = (n: number | null) => setMoved(n);
+  // Moving anywhere cancels a pending "move on to the face screen" (Codex 2026-12-21).
+  const go = (n: number | null) => { setMoved(n); setToFace(false); };
+  // Step 1 Continue: the form reads a typed link and keeps typed words, then moves on; with the form gone (the app
+  // already read and shown as a card) it moves on straight away.
+  const [appFilled, setAppFilled] = useState(false);
+  const nextFromApp = () => { p.onProductDone(); go(2); };
+  // Each step opens at its top (Codex 2026-12-21: it kept the last screen's scroll, hiding the title and tabs).
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => { scroller.current?.scrollTo(0, 0); }, [screen]);
+  if (toFace && p.done[1]) {
+    setToFace(false);
+    if (screen === 2) setMoved(3);
+  }
+  const continueApp = () => {
+    const form = document.getElementById(PRODUCT_FORM) as HTMLFormElement | null;
+    if (form) form.requestSubmit(); else nextFromApp();
+  };
 
   if (screen === 4) return <Making {...p} />;
-  if (screen === 5 && p.generated) return <Ready {...p} src={p.generated.src} onComputer={() => go(6)} />;
+  if (screen === 5 && p.generated) return <Ready {...p} src={p.generated.src} onComputer={() => go(6)} onStep={(n) => go(n === 4 ? 5 : n)} />;
   if (screen === 6 && p.generated) return <Computer {...p} src={p.generated.src} onBack={() => go(5)} />;
 
   const step = screen;
-  const back = step === 1 ? null : () => go(step - 1);
+  const jump = (n: number) => {
+    const to = n === 4 ? 5 : n;
+    // Leaving step 1 by the step bar still reads a typed link and keeps typed words (Codex 2026-12-21): the form's submit
+    // runs at once (requestSubmit), then the tapped step wins over its "go to the hook screen".
+    if (step === 1 && n !== 1 && appFilled) continueApp();
+    go(to);
+  };
   return (
     <div className="flex h-full flex-col bg-bg">
       <div className="flex shrink-0 items-center gap-1.5 px-1.5 pt-1">
-        {back ? (
-          <button type="button" onClick={back} aria-label="Back" className="flex h-10 w-10 items-center justify-center text-text"><ArrowLeft className="h-5 w-5" /></button>
-        ) : (
-          <Link href="/studio" aria-label="Back to videos" className="flex h-10 w-10 items-center justify-center text-text"><ArrowLeft className="h-5 w-5" /></Link>
-        )}
-        <span className="flex-1 truncate text-[15px] font-bold">{p.title || "New hook"}</span>
+        {/* The Mavya logo goes back to the videos list (founder 2026-12-21: no "New hook" title, no step-back arrow); the
+            step buttons below move between steps. */}
+        <HomeLogo />
+        <span className="flex-1" />
         <span className="pr-3 text-[13px] font-bold text-soft">{step} of {SCREENS}</span>
       </div>
-      <div className="grid shrink-0 grid-cols-4 gap-1 px-4 pt-2" aria-hidden>
-        {Array.from({ length: SCREENS }, (_, i) => <i key={i} className={`h-1 ${i < step ? "bg-accent" : "bg-line"}`} />)}
-      </div>
+      <StepBar step={step} done={p.done} made={Boolean(p.generated)} onJump={jump} />
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-5">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pb-4 pt-5">
         {step === 1 && (
           <>
-            <h2 className="text-[26px] font-black leading-[1.1] tracking-[-0.03em]">What&apos;s your app?</h2>
-            <p className="mt-2 text-[15px] leading-snug text-muted">Paste your website. We read it and write the hook for your app.</p>
-            <div className="mt-5">{p.productStep}</div>
+            {/* Same look and words as the first screen of /start (founder 2026-12-21). */}
+            <h2 className={TITLE}>What&apos;s your app?</h2>
+            <p className={SUB}>We&apos;ll write a viral hook and demo script for your app.</p>
+            <div className="mt-6">{cloneElement(p.productStep, { big: true, onContinue: nextFromApp, onFilled: setAppFilled })}</div>
           </>
         )}
         {step === 2 && (
           <>
-            <h2 className="text-[26px] font-black leading-[1.1] tracking-[-0.03em]">Pick a hook that went viral</h2>
+            <h2 className={TITLE}>Pick a viral hook</h2>
+            {!p.picked && p.hookTab === "library" && <p className={SUB}>These already went viral. Pick one and we&apos;ll remake it for your app.</p>}
             {p.picked && (
-              <div className="mt-4 flex items-center gap-3 border border-accent bg-panel p-2.5">
+              <div className="mt-5 flex items-center gap-3 rounded-xl border-2 border-accent bg-panel p-2.5">
                 {p.picked.thumb ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={p.picked.thumb} alt="" className="h-16 w-11 shrink-0 bg-raised object-cover" />
+                  <img src={p.picked.thumb} alt="" className="h-16 w-11 shrink-0 rounded-lg bg-raised object-cover" />
                 ) : <span className="flex h-16 w-11 shrink-0 items-center justify-center bg-accent-tint text-[22px] font-black text-accent">&ldquo;</span>}
                 <div className="min-w-0 flex-1">
                   <p className="text-[12px] font-bold text-accent">Your hook</p>
@@ -117,13 +155,13 @@ export function PhoneWizard(p: Props) {
             )}
             {!p.picked && (
               <>
-                <div role="group" aria-label="Where the hook comes from" className="mt-4 grid grid-cols-3 gap-0.5 border border-line bg-panel p-[3px]">
+                <div role="group" aria-label="Where the hook comes from" className="mt-5 grid grid-cols-3 gap-1 rounded-xl bg-raised p-1">
                   {([["library", "Viral hooks"], ["upload", "Upload"], ["describe", "Describe"]] as const).map(([id, label]) => (
-                    <button key={id} type="button" aria-pressed={p.hookTab === id} onClick={() => p.onHookTab(id)}
-                      className={`py-2 text-[13.5px] font-bold ${p.hookTab === id ? "bg-ink text-white" : "text-muted"}`}>{label}</button>
+                    <button key={id} type="button" aria-pressed={p.hookTab === id} onClick={() => { if (p.hookTab !== id) p.onHookTab(id); }}
+                      className={`h-10 rounded-lg text-[15px] font-semibold transition-colors ${p.hookTab === id ? "bg-panel text-text shadow-[0_1px_3px_rgba(28,38,51,0.14)]" : "text-muted"}`}>{label}</button>
                   ))}
                 </div>
-                <div className="mt-3">
+                <div className="mt-4">
                   {p.hookTab === "library" ? p.hookLibrary : p.hookTab === "upload" ? p.uploadPanel : p.describePanel}
                 </div>
               </>
@@ -132,8 +170,9 @@ export function PhoneWizard(p: Props) {
         )}
         {step === 3 && (
           <>
-            <h2 className="text-[26px] font-black leading-[1.1] tracking-[-0.03em]">Who&apos;s in your video?</h2>
-            <div className="mt-4">{p.character}</div>
+            <h2 className={TITLE}>Pick your AI face</h2>
+            <p className={SUB}>No filming. Pick who does your hook.</p>
+            <div className="mt-5">{p.character}</div>
           </>
         )}
       </div>
@@ -141,40 +180,85 @@ export function PhoneWizard(p: Props) {
       <div className="shrink-0 space-y-1.5 border-t border-line bg-bg px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
         {step === 1 && (
           <>
-            {/* Next once the app is read (or being read); before that only Skip, so a typed link is never dropped by a
-                Next that looks like it used it (Codex 2026-12-01). */}
-            {p.done[0] ? (
-              <button type="button" onClick={() => { p.onProductDone(); go(2); }} className="btn-primary w-full py-3 text-[15px]">Next</button>
-            ) : (
-              <button type="button" onClick={() => { p.onProductDone(); go(2); }} className="w-full border border-line-strong bg-panel py-3 text-[15px] font-bold text-muted">Skip for now</button>
-            )}
+            {/* Like /start: one big Continue (live once something is typed, or the app is read) and a quiet Skip under it.
+                Continue reads a typed link itself, so a typed link is never dropped (Codex 2026-12-01 rule kept). */}
+            <button type="button" disabled={!p.done[0] && !appFilled} onClick={continueApp} className={BIG_BUTTON}>
+              Continue<ArrowRight className="h-5 w-5" />
+            </button>
+            {/* Always there, like /start (founder 2026-12-21: this step is never a must). */}
+            <button type="button" onClick={() => { p.onProductDone(); go(2); }} className="h-11 w-full text-[16px] font-semibold text-muted">Skip for now</button>
           </>
         )}
-        {step === 2 && (
-          <button type="button" disabled={!p.done[1]} onClick={() => go(3)} className="btn-primary w-full py-3 text-[15px]">
-            {p.done[1] ? "Next" : "Pick a hook first"}
+        {step === 2 && (p.picked || !p.hookAction ? (
+          <button type="button" disabled={!p.done[1]} onClick={() => go(3)} className={BIG_BUTTON}>
+            {p.done[1] ? <>Use this hook<ArrowRight className="h-5 w-5" /></> : "Pick a hook first"}
           </button>
-        )}
+        ) : (
+          <button type="button" disabled={!p.hookAction.ready} onClick={() => { setToFace(true); p.hookAction?.run(); }} className={BIG_BUTTON}>
+            {p.hookAction.busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <>Use this hook<ArrowRight className="h-5 w-5" /></>}
+          </button>
+        ))}
         {step === 3 && (
           <>
             {p.picked && (
               <div className="flex items-center gap-2.5 pb-1">
                 {p.picked.thumb && (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={p.picked.thumb} alt="" className="h-11 w-[30px] shrink-0 bg-raised object-cover" />
+                  <img src={p.picked.thumb} alt="" className="h-11 w-[30px] shrink-0 rounded-md bg-raised object-cover" />
                 )}
                 <p className="min-w-0 flex-1 truncate text-[13px] text-muted"><b className="text-text">Hook:</b> {p.picked.text}</p>
               </div>
             )}
             {p.gen.error && <p role="alert" className="text-[13px] font-semibold text-red-600">{p.gen.error}</p>}
-            <button type="button" disabled={!p.ready} onClick={() => { go(null); p.onGenerate(); }} className="btn-primary w-full py-3 text-[15px]">
-              <Sparkles className="h-[18px] w-[18px]" />{p.ready ? "Make my hook" : "Pick a character first"}
-            </button>
-            <p className="text-center text-[12.5px] text-soft">Uses 1 hook from your plan</p>
+            {p.facePending ? (
+              <button type="button" onClick={p.onUseFace} className={BIG_BUTTON}>Use this character<ArrowRight className="h-5 w-5" /></button>
+            ) : (
+              <button type="button" disabled={!p.ready || p.faceBusy} onClick={() => { go(null); p.onGenerate(); }} className={BIG_BUTTON}>
+                {p.faceBusy ? <><Loader2 className="h-5 w-5 animate-spin" />Uploading your photo</> : <><Sparkles className="h-5 w-5" />{p.ready ? "Make my hook" : !p.done[1] ? "Pick a hook first" : "Pick a character first"}</>}
+              </button>
+            )}
           </>
         )}
       </div>
     </div>
+  );
+}
+
+/** The step buttons (founder 2026-12-21): real buttons that jump to a step, named like each screen's title. A tick means
+ *  the step is really done (not just passed), the open one is blue, and the video is locked until the hook is made.
+ *  dark: on the finished hook's video. */
+function StepBar({ step, done, made, onJump, dark = false }: { step: number; done: boolean[]; made: boolean; onJump: (n: number) => void; dark?: boolean }) {
+  return (
+    <nav aria-label="Steps" className="grid shrink-0 grid-cols-4 gap-1.5 px-4 pt-2 max-[359px]:gap-1 max-[359px]:px-3">
+      {STEP_NAMES.map((name, i) => {
+        const n = i + 1;
+        const open = n < 4 || made;
+        const here = n === step;
+        const ok = done[i];
+        const look = here ? "border-accent bg-accent text-white"
+          : dark ? (open ? "border-white/30 bg-black/45 text-white backdrop-blur-sm active:bg-black/60" : "border-transparent bg-black/30 text-white/50")
+          : open ? "border-line-strong bg-panel text-text active:bg-raised" : "border-transparent bg-raised text-soft";
+        return (
+          <button key={name} type="button" disabled={!open} onClick={() => onJump(n)} aria-current={here ? "step" : undefined}
+            aria-label={`${name}${ok ? ", done" : ""}${open ? "" : ", made after your hook"}`}
+            className={`flex h-10 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-0.5 text-[12px] tracking-[-0.01em] font-semibold transition-colors ${look}`}>
+            {/* Below 360px wide the tick and lock go, so the names fit (the button's name still says it; Codex 2026-12-21). */}
+            {ok && !here ? <Check aria-hidden className={`h-3.5 w-3.5 shrink-0 max-[359px]:hidden ${dark ? "text-white" : "text-accent"}`} strokeWidth={3} /> : !open ? <Lock aria-hidden className="h-3 w-3 shrink-0 max-[359px]:hidden" /> : null}
+            {name}
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** The Mavya logo: back to the videos list (founder 2026-12-21: no "New hook" title, no step-back arrow). */
+function HomeLogo({ dark = false }: { dark?: boolean }) {
+  return (
+    <Link href="/studio" aria-label="Mavya: back to videos" className={`flex h-11 items-center gap-2 px-2.5 ${dark ? "text-white" : ""}`}>
+      <MavyaMark className="h-7 w-7" />
+      <span className="text-[17px] font-bold tracking-tight">Mavya</span>
+    </Link>
   );
 }
 
@@ -184,8 +268,9 @@ function Making(p: Props) {
     <div className="relative flex h-full flex-col bg-ink text-white">
       <GenerateProgress photo={p.facePhoto} who={p.who} startedAt={p.gen.startedAt} estimate={p.estimate} />
       <div className="relative z-10 flex items-center px-1.5 pt-1">
-        <Link href="/studio" aria-label="Back to videos" className="flex h-10 w-10 items-center justify-center text-white"><ArrowLeft className="h-5 w-5" /></Link>
-        <span className="flex-1 text-[15px] font-bold">{p.title || "New hook"}</span>
+        {/* Same as the step screens: the Mavya logo goes back to the videos list (founder 2026-12-21). */}
+        <HomeLogo dark />
+        <span className="flex-1" />
         <span className="pr-3 text-[13px] font-bold text-white/70">4 of {SCREENS}</span>
       </div>
       {p.welcome ? (
@@ -204,7 +289,7 @@ function Making(p: Props) {
 }
 
 /** 5: the hook, full screen like a reel, with Save to phone and the way to the computer. */
-function Ready(p: Props & { src: string; onComputer: () => void }) {
+function Ready(p: Props & { src: string; onComputer: () => void; onStep: (n: number) => void }) {
   const h = useHandoff(p.runId, p.src, p.title);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -223,11 +308,13 @@ function Ready(p: Props & { src: string; onComputer: () => void }) {
       {/* The tap itself plays with sound (iPhone refuses sound started later). */}
       <video ref={video} src={p.src} playsInline loop preload="metadata" className="absolute inset-0 h-full w-full object-cover" onClick={toggle} />
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(0,0,0,0.5)_0%,transparent_22%,transparent_42%,rgba(13,17,23,0.95)_68%)]" />
+      {/* Same top as the step screens (founder 2026-12-21): the logo goes to the videos list, the step buttons go back to
+          change the hook or the face. */}
       <div className="relative z-10 flex items-center justify-between px-1.5 pt-1">
-        <Link href="/studio" aria-label="Back to videos" className="flex h-10 w-10 items-center justify-center text-white"><ArrowLeft className="h-5 w-5" /></Link>
-        <span className="bg-accent px-2.5 py-1 text-[13px] font-bold">Your hook</span>
-        {p.canRedo ? <button type="button" onClick={p.onRedo} className="px-3 py-2 text-[13.5px] font-bold">Redo</button> : <span className="w-10" />}
+        <HomeLogo dark />
+        {p.canRedo && <button type="button" onClick={p.onRedo} className="px-3 py-2 text-[13.5px] font-bold">Redo</button>}
       </div>
+      <div className="relative z-10"><StepBar dark step={4} done={p.done} made onJump={p.onStep} /></div>
       <div className="pointer-events-none relative z-10 mt-auto space-y-3 px-4 pb-[max(20px,env(safe-area-inset-bottom))]">
         {p.gen.error && <p role="alert" className="pointer-events-auto bg-red-600/90 px-3 py-2 text-[13px] font-semibold">{p.gen.error}</p>}
         <div className="flex items-center gap-2.5">

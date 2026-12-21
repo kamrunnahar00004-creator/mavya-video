@@ -52,6 +52,14 @@ const FILTERS: Record<Tab, { id: string; label: string }[]> = {
  * uploaded), characters and photos, generated hooks (every version), demos as they were cut, music, exports.
  * Use replaces that part of the open video (an old generated hook also brings its hook and character).
  */
+// The My files tab row fades at a side that has more tabs off it (start, end): "11" none, "01" left, "10" right, "00" both.
+const TAB_FADE: Record<string, string> = {
+  "11": "",
+  "01": "[mask-image:linear-gradient(to_right,transparent,black_40px)]",
+  "10": "[mask-image:linear-gradient(to_right,black_calc(100%-40px),transparent)]",
+  "00": "[mask-image:linear-gradient(to_right,transparent,black_40px,black_calc(100%-40px),transparent)]",
+};
+
 export function HistoryPanel({ run: openRun, refs, refreshKey, initialTab, onClose, onUseHook, onUseFace, onUseGenerated, onUseDemo, onUseUpload, onUseSound, reuse = false, page = false, phoneTabs = false }: {
   /** A phone inside a video: only Generated hooks, Characters and Hooks (steps 2 to 4); Use there never touches the demo or sound. */
   phoneTabs?: boolean;
@@ -85,6 +93,30 @@ export function HistoryPanel({ run: openRun, refs, refreshKey, initialTab, onClo
   const opened = useRef(false);
   const [pickedTab, setTab] = useState<Tab>(reuse ? "uploads" : initialTab ?? "generated");
   const tab: Tab = phoneTabs && !PHONE_TABS.includes(pickedTab) ? "generated" : pickedTab;
+  // The tab row: is it scrolled to its end (no fade), and the open tab kept in view.
+  const tabRow = useRef<HTMLDivElement>(null);
+  const [tabEdges, setTabEdges] = useState({ start: true, end: true });
+  // Same edges, same object: scrolling re-renders the panel only when a fade turns on or off (Codex 2026-12-21).
+  const measureTabs = (row: HTMLElement) => {
+    const start = row.scrollLeft <= 4, end = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4;
+    setTabEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
+  };
+  useEffect(() => {
+    const row = tabRow.current;
+    if (!row) return;
+    // Centred, so the first and last tabs scroll the row all the way to its end (no half-cut tab at the edge).
+    row.querySelector<HTMLElement>("[data-open]")?.scrollIntoView({ block: "nearest", inline: "center" });
+    measureTabs(row);
+  }, [tab]);
+  // Counts arriving or the screen turning change what fits.
+  useEffect(() => {
+    const row = tabRow.current;
+    if (!row || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => measureTabs(row));
+    watch.observe(row);
+    for (const t of row.children) watch.observe(t);
+    return () => watch.disconnect();
+  }, []);
   // Nothing plays in the grid: a click opens it in a popup (a library hook opens its detail popup).
   const [playing, setPlaying] = useState<Playing | null>(null);
   const [hookView, setHookView] = useState<{ r: Reference; onUse?: () => void } | null>(null);
@@ -313,8 +345,12 @@ export function HistoryPanel({ run: openRun, refs, refreshKey, initialTab, onClo
         </button>
       </div>
       )}
-      {/* The page wraps its tabs onto two lines on a phone, so none hides off the side (Codex 2026-12-01). */}
-      <div className={`flex gap-3.5 border-b border-line px-4 text-[13px] font-semibold ${page ? "flex-wrap gap-y-0 md:px-6" : "overflow-x-auto [scrollbar-width:thin]"}`}>
+      {/* One line of tabs (founder 2026-12-21: two lines looked broken). Too many for a phone: it scrolls sideways, a fade
+          shows more is there until the end, and the open tab scrolls into view, so none is lost off the side (Codex 2026-12-01). */}
+      <div
+        ref={tabRow}
+        onScroll={(e) => measureTabs(e.currentTarget)}
+        className={`flex gap-3.5 overflow-x-auto border-b border-line px-4 text-[13px] font-semibold ${page ? "[scrollbar-width:none] md:px-6 [&::-webkit-scrollbar]:hidden" : "[scrollbar-width:thin]"} ${TAB_FADE[`${tabEdges.start ? 1 : 0}${tabEdges.end ? 1 : 0}`]}`}>
         {TABS.filter((t) => (!reuse || t.id === "uploads") && (!phoneTabs || PHONE_TABS.includes(t.id))).map((t) => (
           <button
             key={t.id}
@@ -324,7 +360,8 @@ export function HistoryPanel({ run: openRun, refs, refreshKey, initialTab, onClo
               setFilter("all");
               stopSelecting();
             }}
-            className={`-mb-px flex shrink-0 items-center gap-1 border-b-2 py-2.5 ${tab === t.id ? "border-accent text-text" : "border-transparent text-soft hover:text-text"}`}
+            data-open={tab === t.id || undefined}
+            className={`-mb-px flex shrink-0 items-center gap-1 whitespace-nowrap border-b-2 py-2.5 ${tab === t.id ? "border-accent text-text" : "border-transparent text-soft hover:text-text"}`}
           >
             {t.label}
             {runs && counts[t.id] > 0 && <span className={`min-w-[18px] px-1 text-center text-[11px] font-bold tabular-nums ${tab === t.id ? "bg-accent text-white" : "bg-raised text-muted"}`}>{counts[t.id]}</span>}

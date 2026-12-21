@@ -409,8 +409,11 @@ export function HookPreview({ r, onClose, onUse }: { r: Reference; onClose: () =
 }
 
 /** Upload any video to steal its hook (downloaded or screen-recorded). Platform-independent. */
-export function UploadDrop({ onAdded }: { onAdded: (r: Reference) => void }) {
+export function UploadDrop({ onAdded, big }: { onAdded: (r: Reference) => void; big?: boolean }) {
   const [busy, setBusy] = useState(false);
+  // Only the newest upload on a box still on screen lands (Codex 2026-12-21: an old one could replace a newer video).
+  const seqRef = useRef(0);
+  useEffect(() => () => { seqRef.current++; }, []);
   const [drag, setDrag] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -418,6 +421,7 @@ export function UploadDrop({ onAdded }: { onAdded: (r: Reference) => void }) {
     if (!file) return;
     if (!file.type.startsWith("video/")) return setError("That isn't a video file");
     setBusy(true);
+    const seq = ++seqRef.current;
     setError(null);
     try {
       const { mediaId } = await uploadFile(file, false);
@@ -428,8 +432,10 @@ export function UploadDrop({ onAdded }: { onAdded: (r: Reference) => void }) {
       });
       const data = (await res.json()) as Reference & { error?: string };
       if (!res.ok) throw new Error(data.error ?? "Could not use this video");
+      if (seq !== seqRef.current) return;
       onAdded(data);
     } catch (e) {
+      if (seq !== seqRef.current) return;
       setError(e instanceof Error ? e.message : "Could not use this video");
       setBusy(false);
     }
@@ -448,13 +454,14 @@ export function UploadDrop({ onAdded }: { onAdded: (r: Reference) => void }) {
           setDrag(false);
           void upload(e.dataTransfer.files[0]);
         }}
-        className={`flex h-48 cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed transition-colors ${drag ? "border-accent bg-accent-tint" : "border-line-strong bg-panel hover:border-accent hover:bg-accent-tint/40"} ${busy ? "pointer-events-none" : ""}`}
+        className={`flex ${big ? "h-52 rounded-xl" : "h-48 rounded-2xl"} cursor-pointer flex-col items-center justify-center gap-3 border-2 border-dashed transition-colors ${drag ? "border-accent bg-accent-tint" : "border-line-strong bg-panel hover:border-accent hover:bg-accent-tint/40"} ${busy ? "pointer-events-none" : ""}`}
       >
-        <span className="flex h-12 w-12 items-center justify-center rounded-none bg-accent-tint text-accent">
+        <span className={`flex h-12 w-12 items-center justify-center bg-accent-tint text-accent ${big ? "rounded-full" : "rounded-none"}`}>
           {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}
         </span>
-        <span className="text-[15px] font-bold">{busy ? "Uploading" : "Drop a video or click to upload"}</span>
-        {!busy && <span className="text-[12.5px] text-soft">MP4, MOV or WebM</span>}
+        {/* Phones: no dragging, so "Tap" (founder 2026-12-21). */}
+        <span className={big ? "text-[17px] font-semibold" : "text-[15px] font-bold"}>{busy ? "Uploading" : big ? "Tap to upload a video" : "Drop a video or click to upload"}</span>
+        {!busy && <span className={big ? "text-[14px] text-soft" : "text-[12.5px] text-soft"}>{big ? "The viral hook you want to remake" : "MP4, MOV or WebM"}</span>}
         <input type="file" accept="video/mp4,video/quicktime,video/webm" className="hidden" onChange={(e) => void upload(e.target.files?.[0])} />
       </label>
       {error && <p className="mt-2 text-[13px] text-red-500">{error}</p>}

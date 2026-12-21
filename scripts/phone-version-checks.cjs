@@ -81,7 +81,7 @@ const read = (f) => fs.readFileSync(f, 'utf8');
   ok(/APP_PAGES = \[[^\]]*"\/files"/.test(read('src/lib/supabase/session.ts')) && /"\/files\/:path\*"/.test(read('src/proxy.ts')), '/files is signed-in and paid only, like the rest of the app');
   const panel = read('src/components/history-panel.tsx');
   ok(/page \? "w-full" : "w-\[600px\]/.test(panel) && /page \? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-5" : "grid-cols-3"/.test(panel), 'the page fills the width; two files per row on a phone');
-  ok(/page \? "flex-wrap gap-y-0 md:px-6" : "overflow-x-auto/.test(panel), 'its tabs wrap on a phone, none hidden off the side');
+  ok(!/flex-wrap gap-y-0/.test(panel) && /flex gap-3\.5 overflow-x-auto border-b/.test(panel) && /TAB_FADE\[`\$\{tabEdges\.start \? 1 : 0\}\$\{tabEdges\.end \? 1 : 0\}`\]/.test(panel) && /"00": "\[mask-image:/.test(panel) && /querySelector<HTMLElement>\("\[data-open\]"\)\?\.scrollIntoView\(\{ block: "nearest", inline: "center" \}\)/.test(panel), 'its tabs stay on one line (founder 2026-12-21); a fade on each side with more tabs, the open tab scrolls to the middle');
   ok(/onUse=\{onUseHook && \(\(\) => onUseHook\(r\)\)\}/.test(panel) && /\{onUseUpload && \(/.test(panel), 'no Use on the page (no video open)');
   ok(/const phone = open && Boolean\(download\) && canSaveToPhone\(\);/.test(panel) && /useEffect\(\(\) => \{ if \(phone && download\) prepare\(download\); \}, \[phone, download\]\);/.test(panel), 'the menu loads the video when it opens on a phone, then Save to phone');
   const list = read('src/components/runs-list.tsx');
@@ -140,17 +140,92 @@ ok(/if \(sentFor\.has\(runId\) \|\| tried\.has\(runId\)\) return;/.test(next) &&
   ok(/sticky bottom-0 z-10 flex items-center gap-3 border-t border-line bg-panel px-4 py-3 md:hidden/.test(cal) && /btn-primary w-full px-4 py-2\.5 text-\[14px\] max-md:hidden/.test(cal), 'Add videos on a phone: Next always on screen at the bottom');
   // The phone's steps (founder 2026-12-01): one full screen per step, like an app, built from the computer's own pieces.
   const wiz = read('src/components/phone-wizard.tsx');
-  ok(/\{phoneWidth \? \(\s*<PhoneWizard/.test(rv) && /productStep=\{productStep\}/.test(rv) && /uploadPanel=\{uploadPanel\}/.test(rv) && /describePanel=\{describePanel\}/.test(rv), 'phones: the steps screens, with the same product, upload and describe pieces as the computer');
+  ok(/\{phoneWidth \? \(\s*<PhoneWizard/.test(rv) && /productStep=\{productStep\}/.test(rv) && /onClick=\{\(\) => void sendUpload\(\)\}/.test(rv) && /onSubmit=\{sendDescribe\}/.test(rv), 'phones: the steps screens; upload and describe send the same way as the computer (big look on phones)');
   ok(/\{productStep\}/.test(rv) && /\{hook\.source === "upload" && uploadPanel\}/.test(rv) && /\{hook\.source === "describe" && describePanel\}/.test(rv), 'the computer uses the very same pieces (one copy of the logic)');
   ok(/const auto = p\.gen\.busy \? 4 : p\.generated \? 5 : !p\.done\[1\] \? \(p\.productPassed \? 2 : 1\) : 3;/.test(wiz), 'opens on the screen that still needs something; reading the app does not jump ahead (Codex)');
-  ok(/\{p\.done\[0\] \? \(\s*<button[^\n]*>Next<\/button>\s*\) : \(\s*<button[^\n]*>Skip for now<\/button>/.test(wiz), 'step 1: Skip before the app is read, Next after (a typed link is never silently dropped) (Codex)');
-  ok(/\{p\.canRedo \? <button type="button" onClick=\{p\.onRedo\}/.test(wiz) && /canRedo=\{stepDone\[1\] && Boolean\(hook\.face\) && !hook\.removed\}/.test(rv) && /\{p\.gen\.error && <p role="alert"/.test(wiz), 'ready screen: Redo only when it can be made again; a failed Redo shows its error (Codex)');
+  const ps = read('src/components/product-step.tsx');
+  ok(/disabled=\{!p\.done\[0\] && !appFilled\} onClick=\{continueApp\}/.test(wiz) && /if \(form\) form\.requestSubmit\(\); else nextFromApp\(\);/.test(wiz)
+    && /const newLink = Boolean\(link && !reading && !\(product\?\.brief && sameSite\(product\.url, link\) && !error\)\);\s*if \(newLink\) analyze\(link\);/.test(ps) && /else onSave\(text\);/.test(ps)
+    && /<form id=\{PRODUCT_FORM\} onSubmit=\{\(e\) => \{ e\.preventDefault\(\); continueOn\(\); \}\}>/.test(ps), 'step 1 Continue (founder 2026-12-21, one tap like /start): reads a typed link and keeps typed words, so nothing typed is dropped');
+  ok(/>Skip for now<\/button>/.test(wiz) && !/\{!p\.done\[0\] && <button type="button" onClick=\{\(\) => \{ p\.onProductDone\(\); go\(2\); \}\}/.test(wiz), 'step 1: a quiet Skip under Continue, always (founder 2026-12-21: never a must)');
+  ok(/\{p\.canRedo && <button type="button" onClick=\{p\.onRedo\}/.test(wiz) && /canRedo=\{stepDone\[1\] && Boolean\(hook\.face\) && !hook\.removed\}/.test(rv) && /\{p\.gen\.error && <p role="alert"/.test(wiz), 'ready screen: Redo only when it can be made again; a failed Redo shows its error (Codex)');
+  // Founder 2026-12-21: Upload and Describe look like /start, one bottom button uses the hook, and steps can be tapped.
+  {
+    const sp = read('src/components/source-picker.tsx');
+    ok(/uploadPanel=\{phoneUploadPanel\}/.test(rv) && /describePanel=\{phoneDescribePanel\}/.test(rv) && /<UploadDrop big onAdded=\{setStaged\} \/>/.test(rv) && /"Tap to upload a video"/.test(sp), 'phone Upload: big tap box (no drag words), the /start look');
+    ok(/\{onSubmit && !big && \(/.test(rv) && /hookAction=\{hook\.source === "upload"/.test(rv) && /ready: Boolean\(staged\) && !reading/.test(rv) && /ready: describeHas, busy: false, run: \(\) => \{ if \(describeText\.current\.trim\(\)\) sendDescribe\(describeText\.current\.trim\(\)\); \}/.test(rv), 'phone Upload/Describe: no small button inside; the big bottom button uses the video or the typed words');
+    ok(/onClick=\{\(\) => \{ setToFace\(true\); p\.hookAction\?\.run\(\); \}\}/.test(wiz) && /disabled=\{!p\.hookAction\.ready\}/.test(wiz) && /if \(toFace && p\.done\[1\]\) \{\s*setToFace\(false\);\s*if \(screen === 2\) setMoved\(3\);/.test(wiz), 'hook screen bottom button runs Upload/Describe, then moves on to the face screen once the hook is in (Codex)');
+    ok(/const STEP_NAMES = \["Your app", "Viral hook", "AI face", "Your video"\]/.test(wiz) && /const open = n < 4 \|\| made;/.test(wiz) && /made=\{Boolean\(p\.generated\)\} onJump=\{jump\}/.test(wiz) && /onClick=\{\(\) => onJump\(n\)\}/.test(wiz) && /const ok = done\[i\]/.test(wiz) && /<Lock /.test(wiz), 'step bar: real buttons named like the screens; tick = really done; Your video locked until the hook is made');
+    ok(/if \(step === 1 && n !== 1 && appFilled\) continueApp\(\);\s*go\(to\);/.test(wiz), 'leaving step 1 by the step bar still reads a typed link (Codex)');
+    ok(/if \(inline\) onFace\(\{ kind: "photo", mediaId \}\)/.test(rv) && /"Tap to upload your photo"/.test(rv) && !/Use this photo<\/button>/.test(rv.slice(rv.indexOf('if (inline) {'), rv.indexOf('// Chosen: compact row'))), 'face Upload on phone: the uploaded photo is the pick, no extra button');
+    ok(/onPending=\{\(t\) => \{ faceText\.current = t \?\? \"\"; setFacePending\(Boolean\(t\)\); \}\}/.test(rv) && /p\.facePending \? \(/.test(wiz) && />Use this character<ArrowRight/.test(wiz), 'face Describe on phone: typed words must be used before Make my hook (never the old character) (Codex)');
+    ok(/\{!reading && <button type="button" onClick=\{\(\) => setStaged\(null\)\}/.test(rv), 'phone Upload: no Replace while the video is read (Codex race)');
+    ok(/!p\.done\[1\] \? "Pick a hook first" : "Pick a character first"/.test(wiz), 'face screen reached by tapping, no hook yet: button says Pick a hook first');
+  }
+  ok(!/Uses 1 hook from your plan/.test(wiz), 'face screen: no "Uses 1 hook" line under Make my hook (founder 2026-12-21: says nothing new)');
+  ok(!/const back = step/.test(wiz) && /<Link href="\/studio" aria-label="Mavya: back to videos"[^>]*>\s*<MavyaMark /.test(wiz) && (wiz.match(/<HomeLogo( dark)? \/>/g) || []).length === 3 && !/\{p\.title \|\| "New hook"\}<\/span>\s*<span className="pr-3/.test(wiz), 'step screens: the Mavya logo goes to the videos list; no "New hook" title, no step-back arrow (founder 2026-12-21)');
+  ok(/<StepBar dark step=\{4\} done=\{p\.done\} made onJump=\{p\.onStep\} \/>/.test(wiz) && /onStep=\{\(n\) => go\(n === 4 \? 5 : n\)\}/.test(wiz), 'ready screen: the step buttons go back to change the hook or the face (founder 2026-12-21)');
+  ok(/if \(\(brief \|\| reading\) && !editing && !error && big\) \{/.test(read('src/components/product-step.tsx')) && /reading \? "Reading your app" : "Your app"/.test(read('src/components/product-step.tsx')), 'step 1 on phone, app read: a picked card like Your hook, and the Describe your app label stays (founder 2026-12-21)');
+  ok(/if \(text !== notes \|\| dirty\) \{[\s\S]{0,300}if \(\(text\.trim\(\) \|\| files\.length \|\| product\?\.brief\) && !newLink\) onSend\(text\);/.test(read('src/components/product-step.tsx')) && /\{!big && <button type="button" onClick=\{\(\) => \{ onSend\(text\)/.test(read('src/components/product-step.tsx')), 'step 1 on phone: no Send arrow in the box; Continue sends changed words (one button) (founder 2026-12-21)');
+  {
+    const ps2 = read('src/components/product-step.tsx');
+    ok((ps2.match(/<SiteIcon url=\{product\?\.url\} \/>/g) || []).length === 1 && /setTried\(\{ origin, n: n \+ 1 \}\)/.test(ps2) && /n >= ICON_PATHS\.length\) return <Globe/.test(ps2) && /"\/icon\.svg"/.test(ps2) && /"\/favicon\.ico"\]/.test(ps2), "the phone app card shows the app's own logo from its site (usual places, sharpest first), else the globe (founder 2026-12-21)");
+  }
+  {
+    const ps3 = read('src/components/product-step.tsx');
+    ok(/<label htmlFor="product-url"[^>]*>Your website<\/label>/.test(ps3) && /: <span className="text-\[13\.5px\] text-soft">Optional<\/span>/.test(ps3) && /placeholder="e\.g\. yourapp\.com"/.test(ps3), 'step 1 on phone: "Your website" label like "Describe your app", italic e.g. hint inside (founder 2026-12-21)');
+    ok(/<button type="button" onClick=\{\(\) => analyze\(\)\} disabled=\{reading\}/.test(ps3), 'step 1 on phone: Analyze only reads the link and stays (it used to submit the form and move on)');
+  }
+  // Codex round 1 (2026-12-21): the fixes stay.
+  {
+    const ps4 = read('src/components/product-step.tsx');
+    const hp = read('src/components/history-panel.tsx');
+    ok(/<form id=\{PRODUCT_FORM\} onSubmit=\{\(e\) => \{ e\.preventDefault\(\); continueOn\(\); \}\} className="space-y-6">/.test(ps4), 'app card on phone is inside the Continue form: changed words are sent there too');
+    ok(/disabled=\{!p\.ready \|\| p\.faceBusy\}/.test(wiz) && /faceBusy=\{hook\.faceMode === "upload" && faceUploading\}/.test(rv) && /Uploading your photo/.test(wiz), 'no hook with the old face while a photo uploads');
+    ok(/const seq = \+\+photoSeq\.current;[\s\S]{0,120}if \(seq !== photoSeq\.current\) return;/.test(rv) && /onFace=\{\(face\) => save\(\{ hook: \{ \.\.\.\(runRef\.current\?\.hook \?\? hook\), face \} \}\)\}/.test(rv), 'a late photo upload never overwrites a newer face, and keeps other hook changes');
+    ok(/onClick=\{\(\) => \{ if \(tab !== id\) \{/.test(rv), 'tapping the open face tab does nothing (it used to clear typed words)');
+    ok(/if \(seq !== undefined && seq !== hookUploadSeq\.current\) return;/.test(rv) && /await takeUpload\(mine, \+\+hookUploadSeq\.current\)/.test(rv) && /const go = \(n: number \| null\) => \{ setMoved\(n\); setToFace\(false\); \};/.test(wiz) && /if \(screen === 2\) setMoved\(3\);/.test(wiz), 'a hook upload still being read never replaces a newer hook or drags the seller to the face screen');
+    ok(/value=\{draft \?\? \(face\?\.kind === "described" \? face\.text : ""\)\}/.test(rv) && /onSave=\{\(t\) => onDraft\?\.\(t\)\}/.test(rv), 'typed character words come back after leaving the face screen');
+    ok(/describeText\.current = t; setDescribeHas\(Boolean\(t\.trim\(\)\)\)/.test(rv) && /faceText\.current = t \?\? ""; setFacePending\(Boolean\(t\)\)/.test(rv), 'typing in phone Describe boxes does not re-render the whole page per key');
+    ok(/if \(\(text\.trim\(\) \|\| files\.length \|\| product\?\.brief\) && !newLink\) onSend\(text\);/.test(ps4), 'a new link plus words: one script, not two');
+    ok(/reading \? <Loader2 className="h-5 w-5 animate-spin" \/> : <Globe className="h-5 w-5" \/>/.test(ps4) && /iconTried\.set\(origin, n \+ 1\)/.test(ps4), 'the computer card keeps the globe (no logo requests); the phone remembers which logo place worked');
+    ok(/setTabEdges\(\(e\) => \(e\.start === start && e\.end === end \? e : \{ start, end \}\)\)/.test(hp) && /: "\[scrollbar-width:thin\]"\}/.test(hp) && /new ResizeObserver/.test(hp), 'My files tabs: scrolling re-renders only when a fade changes; the drawer keeps its thin scrollbar');
+    ok(/max-\[359px\]:hidden/.test(wiz), 'step buttons fit below 360px wide (tick and lock hidden)');
+    ok(/const fieldId = useId\(\);/.test(rv) && /<label htmlFor=\{fieldId\}/.test(rv), 'Describe boxes: the idea buttons are outside the label');
+  }
+  // Codex round 2 (2026-12-21): slow uploads and loads never undo a newer choice.
+  {
+    const ps5 = read('src/components/product-step.tsx');
+    const sp5 = read('src/components/source-picker.tsx');
+    const hp5 = read('src/components/history-panel.tsx');
+    ok(/if \(seq === photoSeq\.current\) setBusy\(false\);/.test(rv) && /if \(seq === photoSeq\.current\) setError/.test(rv), 'an older photo upload finishing never unlocks Make my hook');
+    ok(/useEffect\(\(\) => \(\) => \{ photoSeq\.current\+\+; \}, \[\]\);/.test(rv), 'leaving the face screen drops a photo upload still running');
+    ok(/const seq = \+\+hookUploadSeq\.current;\s*let hook = latest \?\? hookNow;[\s\S]{0,600}if \(seq !== hookUploadSeq\.current\) return;/.test(rv), 'a library hook still loading never replaces a newer pick');
+    ok(/sameSite\(product\.url, link\)/.test(ps5) && /export function sameSite/.test(ps5), 'Continue never reads the same site twice (example.com = https://example.com/)');
+    ok(/onClick=\{\(\) => \{ if \(p\.hookTab !== id\) p\.onHookTab\(id\); \}\}/.test(wiz), 'tapping the open hook tab does nothing (it used to cancel an upload being read)');
+    ok(/if \(seq !== seqRef\.current\) return;\s*onAdded\(data\);/.test(sp5), 'an older video upload never replaces a newer one');
+    ok(/const j = productJobRef\.current;/.test(rv) && /useEffect\(\(\) => \{ productJobRef\.current = productJob; \}, \[productJob\]\);/.test(rv), 'a script asked for after a wait sees the site read as it is now');
+    ok(/for \(const t of row\.children\) watch\.observe\(t\);/.test(hp5), 'My files fades update when tab counts arrive');
+  }
+  // Codex round 3 (2026-12-21).
+  {
+    const ps6 = read('src/components/product-step.tsx');
+    ok(/photoSeq\.current\+\+;\s*\/\/[^\n]*\n\s*setBusy\(false\);/.test(rv), 'picking a face during a photo upload never leaves Upload stuck on "Uploading"');
+    ok(/if \(read === readSeq\.current\) setReading\(false\);\s*setStaged\(\(cur\) => \(cur\?\.id === mine\.id \? null : cur\)\);/.test(rv) && /onClick=\{\(\) => \{ hookUploadSeq\.current\+\+; save\(\{ hook: \{ \.\.\.hook, source: hook\.source === m \? undefined : m \} \}\); \}\}/.test(rv) && /onClick=\{\(\) => \{ hookUploadSeq\.current\+\+; setStaged\(null\); \}\}/.test(rv), 'computer: a hook upload being read never replaces a newer video or choice');
+    ok(/const card = Boolean\(\(product\?\.brief \|\| reading\) && !editing && !error\);\s*const link = card \? "" : url\.trim\(\);/.test(ps6), 'Continue on the app card never reads an older typed link again');
+    const top = rv.slice(rv.indexOf('export function RunView'), rv.indexOf("if (missing === id && createFailed?.id === id)"));
+    ok(/const readSeq = useRef\(0\);/.test(top) && /const hookUploadSeq = useRef\(0\);/.test(top) && /const productJobRef = useRef\(productJob\);/.test(top), 'new refs sit above the early returns (hooks order)');
+  }
+  ok(/const applyGenerated = [^\n]*\n\s*\/\/[^\n]*\n\s*hookUploadSeq\.current\+\+;/.test(rv) && /const titleNow = \(\) => \(runRef\.current\?\.id === run\.id \? runRef\.current\.title : run\.title\);/.test(rv), 'Codex round 4: a late upload never replaces a hook from My files or undoes a rename');
+  ok(/onClick=\{\(\) => \{ setUrl\(product\?\.url \?\? ""\); setEditing\(true\); \}\}/.test(read('src/components/product-step.tsx')), 'Codex round 5: Change opens with the site read last, never an older one');
+  ok(/onClick=\{\(\) => \{ setUrl\(product\?\.url \?\? ""\); setEditing\(false\); \}\} className="text-\[14px\] font-semibold text-accent">Cancel<\/button>/.test(read('src/components/product-step.tsx')), 'Codex round 6: phone Change has a Cancel that keeps the read app');
+  ok(/useEffect\(\(\) => \{ scroller\.current\?\.scrollTo\(0, 0\); \}, \[screen\]\);/.test(wiz) && /<div ref=\{scroller\} className="min-h-0 flex-1/.test(wiz), 'Codex round 7: each step opens at its top');
   ok(/generated=\{hook\.generated\}/.test(rv), 'a hook removed from the timeline is still ready on the phone (no new hook made by mistake) (Codex)');
   ok(/aria-label=\{playing \? "Pause" : "Play"\}/.test(wiz) && /Playing without sound/.test(wiz), 'a real play button (keyboard too); says when it plays without sound (Codex)');
   ok(/const screen = p\.gen\.busy \? 4 :/.test(wiz), 'while the hook is made, the making screen always shows');
-  ok(/\(\[\["library", "Viral hooks"\], \["upload", "Upload"\], \["describe", "Describe"\]\] as const\)/.test(wiz) && /onHookTab=\{\(t\) => save\(\{ hook: \{ \.\.\.hook, source: t === "library" \? undefined : t \} \}\)\}/.test(rv), 'hook screen: Viral hooks, Upload, Describe tabs (saved like the computer buttons)');
-  ok(/aria-pressed=\{tab === id\}/.test(rv) && /className="sr-only" onChange=\{\(e\) => void upload/.test(rv) && /\(\[\["characters", "Characters"\], \["upload", "Upload a photo"\], \["describe", "Describe"\]\] as const\)/.test(rv) && /<CharacterBrowser inline current=\{face\}/.test(rv) && /onClick=\{\(\) => \(inline \? onPick\(c\.id\) : setViewing\(i\)\)\}/.test(rv), 'character screen: Characters, Upload a photo, Describe; all characters right on the screen, a tap picks');
-  ok(/disabled=\{!p\.done\[1\]\}/.test(wiz) && /disabled=\{!p\.ready\}/.test(wiz) && /ready=\{stepDone\[1\] && Boolean\(hook\.face\)\}/.test(rv), 'Next needs a hook; Make my hook needs a hook and a character');
+  ok(/\(\[\["library", "Viral hooks"\], \["upload", "Upload"\], \["describe", "Describe"\]\] as const\)/.test(wiz) && /onHookTab=\{\(t\) => \{ hookUploadSeq\.current\+\+; save\(\{ hook: \{ \.\.\.hook, source: t === "library" \? undefined : t \} \}\); \}\}/.test(rv), 'hook screen: Viral hooks, Upload, Describe tabs (saved like the computer buttons)');
+  ok(/aria-pressed=\{tab === id\}/.test(rv) && /className="sr-only" onChange=\{\(e\) => void upload/.test(rv) && /\(\[\["characters", "Characters"\], \["upload", "Upload"\], \["describe", "Describe"\]\] as const\)/.test(rv) && /<CharacterBrowser inline current=\{face\}/.test(rv) && /onClick=\{\(\) => \(inline \? onPick\(c\.id\) : setViewing\(i\)\)\}/.test(rv), 'character screen: Characters, Upload, Describe; all characters right on the screen, a tap picks');
+  ok(/disabled=\{!p\.done\[1\]\}/.test(wiz) && /disabled=\{!p\.ready \|\| p\.faceBusy\}/.test(wiz) && /ready=\{stepDone\[1\] && Boolean\(hook\.face\)\}/.test(rv), 'Next needs a hook; Make my hook needs a hook and a character');
   ok(/onClick=\{\(\) => \{ go\(null\); p\.onGenerate\(\); \}\}/.test(wiz) && /onGenerate=\{\(\) => startGenerate\(\)\}/.test(rv), 'Make my hook runs the same generate as the computer (hooks left, out-of-hooks popup)');
   ok(/\{gen\.outOfHooks && \(\s*<OutOfHooksDialog/.test(rv.slice(rv.indexOf('</>\n      )}'))), 'the out-of-hooks popup shows on phones too (outside the computer-only steps)');
   ok(/v\.muted = false;\s*void v\.play\(\)/.test(wiz) && /\{h\.label\}/.test(wiz), 'ready screen: the tap plays with sound; Save to phone (label from saveButtonLabel)');
@@ -161,9 +236,9 @@ ok(/if \(sentFor\.has\(runId\) \|\| tried\.has\(runId\)\) return;/.test(next) &&
   ok(/if \(\/\^\\\/studio\\\/\[\^\/\]\+\/\.test\(pathname \?\? ""\)\) return null;/.test(read('src/components/mobile-tabs.tsx')) && /\/\^\\\/studio\\\/\[\^\/\]\+\/\.test\(pathname \?\? ""\) \? "hidden" : ""/.test(read('src/components/sidebar-body.tsx')), 'inside a video the steps take the whole phone screen (no top bar or tabs)');
   ok(!/[\u2014\u2013]/.test(wiz), 'no em or en dashes');
   ok(/productPassed=\{productOk === run\.id \|\| appStepPassed\(run\.id\)\}/.test(rv) && /passAppStep\(run\.id\); setProductOk/.test(rv) && /localStorage\.getItem\(`mavya-app-step:\$\{id\}`\)/.test(rv), 'app step: passed only by Next or Skip, remembered when the video reopens (Codex)');
-  ok(/onClearHook=\{\(\) => save\(\{ sourceRefId: null, hook: \{ \.\.\.hook, source: undefined, describeReady: false \} \}\)\}/.test(rv), 'Change clears the hook and any old description (Codex)');
+  ok(/onClearHook=\{\(\) => \{ hookUploadSeq\.current\+\+; save\(\{ sourceRefId: null, hook: \{ \.\.\.hook, source: undefined, describeReady: false \} \}\); \}\}/.test(rv), 'Change clears the hook and any old description (Codex)');
   ok(/passAppStep\(run\.id\);\s*setProductOk\(run\.id\);\s*setPicked\(stayOnComputer\);\s*\}\}\s*onSave/.test(rv), 'sending app notes also remembers the app step (Codex)');
   ok(/No viral hooks to show right now\. Use Upload or Describe\./.test(rv) && !/Loading hooks\.\.\./.test(rv), 'an empty library says so (never stuck on Loading)');
-  assert.equal(checks, 108);
+  assert.equal(checks, 154);
   console.log(`phone-version-checks: ${checks} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });

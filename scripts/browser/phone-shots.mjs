@@ -26,15 +26,34 @@ const PAGES = [
   ["hook-preview", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Steal a hook that already works", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse hooks')`, `[...document.querySelectorAll('[role=dialog] button')].find(b=>b.querySelector('img'))`]],
   ["wiz-1", "/studio/aaaaaaaa-2222-4222-8222-222222222222"],
   ["wiz-2", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Skip for now"],
+  ["wiz-2-details", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Skip for now", [`[...document.querySelectorAll('button')].find(b=>b.querySelector('img')&&b.closest('.grid'))`]],
+  ["wiz-2-upload", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Skip for now", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Upload')`]],
+  ["wiz-2-describe", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Skip for now", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Describe')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Jaw drop'))`]],
   ["wiz-3", "/studio/aaaaaaaa-3333-4333-8333-333333333333"],
   ["wiz-3-pick", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('[role=tablist] ~ div button img, div button img')].find(i=>i.alt==='Emma')?.closest('button')`]],
+  // Step 1 with the app already read (tap Your app in the step bar).
+  ["wiz-1-read", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('nav[aria-label=Steps] button')][0]`]],
+  // No website: only words typed in Describe your app; then Continue and back to Your app.
+  ["wiz-1-typed", "/studio/aaaaaaaa-2222-4222-8222-222222222222", null, [`(()=>{const t=document.querySelector('textarea');const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;set.call(t,'A budgeting app for college students. You snap a receipt and it sorts your spending. Show the receipt turning into a chart.');t.dispatchEvent(new Event('input',{bubbles:true}));return document.body})()`]],
+  ["wiz-1-typed-back", "/studio/aaaaaaaa-2222-4222-8222-222222222222", null, [`(()=>{const t=document.querySelector('textarea');const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;set.call(t,'A budgeting app for college students. You snap a receipt and it sorts your spending. Show the receipt turning into a chart.');t.dispatchEvent(new Event('input',{bubbles:true}));return document.body})()`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Continue'))`, `[...document.querySelectorAll('nav[aria-label=Steps] button')][0]`]],
+  ["wiz-3-upload", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Upload'&&b.closest('[aria-label="Who is in the video"]'))`]],
+  ["wiz-3-describe", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Describe')`]],
   ["wiz-5", "/studio/aaaaaaaa-1111-4111-8111-111111111111"],
   ["wiz-6", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Next: add your demo on your computer"],
   ["d-1", "/studio/aaaaaaaa-2222-4222-8222-222222222222"],
   ["d-2", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Steal a hook that already works", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse hooks')`]],
   ["d-3", "/studio/aaaaaaaa-3333-4333-8333-333333333333", "Choose your character", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse characters')`]],
   ["d-4", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Generate your hook"],
+  // Straight from trial checkout (?welcome=1): the hook is being made (faked busy below), then already made.
+  ["making-welcome", "/studio/aaaaaaaa-3333-4333-8333-333333333333?welcome=1"],
+  ["ready-welcome", "/studio/aaaaaaaa-1111-4111-8111-111111111111?welcome=1"],
+  ["start", "/start"],
+  ["start-2", "/start", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Skip for now')`]],
+  ["start-3", "/start", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Skip for now')`, `document.querySelector('button[aria-pressed]')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Use this hook'))`]],
+  ["start-4", "/start", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Skip for now')`, `document.querySelector('button[aria-pressed]')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Use this hook'))`, `document.querySelector('section button img.rounded-full, section button img')?.closest('button')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Continue')&&!b.disabled)`]],
   ["files", "/files"],
+  // The tab row scrolls sideways: tap the last tab, it scrolls into view and the fade goes.
+  ["files-scrolled", "/files", null, [`[...document.querySelectorAll('button[data-open]')][0]?.parentElement.lastElementChild`]],
   ["calendar", "/posts"],
   ["calendar-add", "/posts", "Add videos"],
 ].filter(([name]) => !process.env.PAGES || process.env.PAGES.split(",").includes(name));
@@ -62,12 +81,15 @@ const FAKE = {
 ws.addEventListener("message", (e) => {
   const m = JSON.parse(e.data);
   if (m.method !== "Fetch.requestPaused") return;
-  const path = new URL(m.params.request.url).pathname;
-  const body = FAKE[path];
+  const url = new URL(m.params.request.url);
+  const path = url.pathname;
+  // making-* pages: the first hook is still being made (the local copy cannot run a real generation).
+  const body = path.endsWith("/generate") ? (fakeBusy ? (url.searchParams.get("job") ? { state: "running" } : { job: "demo" }) : undefined) : FAKE[path];
   if (body) send("Fetch.fulfillRequest", { requestId: m.params.requestId, responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: Buffer.from(JSON.stringify(body)).toString("base64") });
   else send("Fetch.continueRequest", { requestId: m.params.requestId });
 });
-await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/posts*" }] });
+let fakeBusy = false;
+await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/posts*" }, { urlPattern: "*/generate*" }] });
 // DESKTOP=1: the same pages at laptop size (1440 x 900, mouse), e.g. for pictures of the computer version.
 const DESKTOP = Boolean(process.env.DESKTOP);
 // WIDTH: phone screen width (default 390, iPhone 15), e.g. 375 (iPhone SE) or 360 (small Android).
@@ -81,19 +103,30 @@ else {
 
 try {
   for (const [name, path, open, then] of PAGES) {
+    fakeBusy = name.startsWith("making");
     await send("Page.navigate", { url: B + path });
     // Settled: the document loaded and nothing is still showing a spinner or skeleton.
     for (let i = 0; i < 120; i++) { if (await ev(`document.readyState==="complete" && !document.querySelector('.shimmer,.animate-spin')`)) break; await sleep(250); }
     // A step to open first (its heading button).
+    if (open && !(await ev(`[...document.querySelectorAll('button')].some(b=>b.textContent.includes(${JSON.stringify(open)}))`))) console.log(`phone: ${name} MISSING button: ${open}`);
     if (open) { await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(open)}))?.click()`); await sleep(1500); await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes(${JSON.stringify(open)}))?.scrollIntoView({block:"start"})`); }
     // Then one more tap, by selector (a card inside the opened dialog).
-    for (const sel of [then ?? []].flat()) { for (let i = 0; i < 40 && !(await ev(`Boolean(${sel})`)); i++) await sleep(250); await ev(`(${sel})?.click()`); await sleep(2500); }
+    for (const sel of [then ?? []].flat()) {
+      let found = false;
+      for (let i = 0; i < 40 && !(found = await ev(`Boolean(${sel})`)); i++) await sleep(250);
+      // Never a silent wrong picture: say when the thing to tap is not there (Codex 2026-12-21).
+      if (!found) console.log(`phone: ${name} MISSING tap target: ${sel.slice(0, 80)}`);
+      await ev(`(${sel})?.click()`); await sleep(2500);
+    }
     await sleep(1500);
     const wide = await ev(`document.documentElement.scrollWidth - innerWidth`);
     if (wide > 0) console.log(`phone: ${name} scrolls sideways by ${wide}px`);
     // Anything poking past either side of the screen (a cause of "not lining up"), outside sideways scrollers.
     const out = await ev(`[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();if(!r.width||!r.height)return false;let p=e.parentElement;while(p){const s=getComputedStyle(p);if(/(auto|scroll|hidden|clip)/.test(s.overflowX))return false;p=p.parentElement;}return r.right>innerWidth+1||r.left<-1}).slice(0,8).map(e=>e.tagName+'.'+String(e.className).slice(0,60)+' '+Math.round(e.getBoundingClientRect().left)+'..'+Math.round(e.getBoundingClientRect().right))`);
     if (out?.length) console.log(`phone: ${name} past the edge: ${out.join(' | ')}`);
+    // Words cut inside their own box (a button too narrow), not counting boxes meant to cut with "..." or scroll.
+    const cut = await ev(`[...document.querySelectorAll('button,a,label,h1,h2,p,span')].filter(e=>{const r=e.getBoundingClientRect();if(!r.width||!r.height)return false;const s=getComputedStyle(e);if(s.textOverflow==='ellipsis'||/(auto|scroll)/.test(s.overflowX))return false;return e.scrollWidth>e.clientWidth+1}).slice(0,8).map(e=>e.tagName+' "'+e.textContent.trim().slice(0,24)+'" '+e.scrollWidth+'>'+e.clientWidth)`);
+    if (cut?.length) console.log(`phone: ${name} words cut: ${cut.join(' | ')}`);
     const screen = await send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(`phone-${name}.png`, Buffer.from(screen.result.data, "base64"));
     // SCREENS=1: the page one phone screen at a time, as someone scrolls it (phone-<name>-1.png, -2.png, ...).

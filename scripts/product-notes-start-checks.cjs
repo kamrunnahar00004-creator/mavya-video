@@ -55,7 +55,7 @@ const ps = fs.readFileSync("src/components/product-step.tsx", "utf8");
 ok(/const canSend = dirty && !writing && !reading && Boolean\(product\?\.brief \|\| text\.trim\(\)\);/.test(ps), "Send needs words when there is no website (a screenshot alone cannot write a script)");
 ok(/e\.ctrlKey\) && canSend\)/.test(ps) && /disabled=\{!canSend\} aria-label="Send"/.test(ps), "Ctrl/Cmd+Enter and the Send button follow the same rule");
 ok(/if \(job\?\.error && !run\.productNotes\?\.trim\(\)\) stepDone\[0\] = false;/.test(rv), "a failed link read keeps step 1 done when the app is described");
-ok(/requestScript\(notes\);/.test(rv) && /\(notes \?\? run\.productNotes\)\?\.trim\(\)/.test(rv), "Send rewrites the script with the description just sent");
+ok(/requestScript\(notes\);/.test(rv) && /\(notes \?\? cur\.productNotes\)\?\.trim\(\)/.test(rv), "Send rewrites the script with the description just sent");
 const pw = fs.readFileSync("src/components/phone-wizard.tsx", "utf8");
 ok(/sent=\{productSent\}/.test(rv) && /if \(moved === 1\) setMoved\(null\);/.test(pw), "phones: Send moves on, also after Back");
 console.log(`product-notes-start-checks: ${n} checks pass`);

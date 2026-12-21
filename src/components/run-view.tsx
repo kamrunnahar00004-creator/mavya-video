@@ -4,7 +4,7 @@ import { RouteSkeleton } from "@/components/route-skeleton";
 import { MediaVideo } from "@/components/media-video";
 import { ThumbImg } from "@/components/thumb-img";
 
-import { Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import Link from "@/components/pending-link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Check, ChevronDown, Film, FolderOpen, Loader2, PenLine, RefreshCw, Replace, SlidersHorizontal, Sparkles, ThumbsDown, ThumbsUp, Trash2, Upload, X , Smartphone } from "lucide-react";
@@ -153,6 +153,19 @@ export function RunView() {
   /** Upload: the video is in, waiting for "Use this hook". */
   const [staged, setStaged] = useState<Reference | null>(null);
   const [reading, setReading] = useState(false);
+  // Phone Upload/Describe drafts (Codex 2026-12-21): the words live in a ref, only "anything typed" is state, so typing
+  // never re-renders the whole video page.
+  const describeText = useRef("");
+  const [describeHas, setDescribeHas] = useState(false);
+  const faceText = useRef("");
+  const [facePending, setFacePending] = useState(false);
+  // The last typed character, kept when the face screen closes and opens again (saved on leaving the box).
+  const [faceDraft, setFaceDraft] = useState<string | null>(null);
+  const [faceUploading, setFaceUploading] = useState(false);
+  // Goes up when the seller picks another hook way: an upload still being read is then dropped (Codex 2026-12-21).
+  const hookUploadSeq = useRef(0);
+  // The newest "Use this hook" upload being read (only it ends the spinner).
+  const readSeq = useRef(0);
   const [libraryKey, setLibraryKey] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   /** The full editor (Edit under the phone) is open. */
@@ -162,6 +175,9 @@ export function RunView() {
   const [deleteBusy, setDeleteBusy] = useState(false);
   /** Step 1 reads the site in the background: the link being read, or the one that failed (with its error). */
   const [productJob, setProductJob] = useState<{ runId: string; url: string; error?: string } | null>(null);
+  // The read as it is now, for a script asked for after a wait (an upload being read; Codex 2026-12-21).
+  const productJobRef = useRef(productJob);
+  useEffect(() => { productJobRef.current = productJob; }, [productJob]);
   /** The demo plan (script) being written, started by the Generate click. */
   const [planning, setPlanning] = useState<string | null>(null);
   /** Generate was clicked: write the demo plan as soon as the product brief is in. */
@@ -674,16 +690,25 @@ export function RunView() {
 
   const source = refs.find((r) => r.id === run.sourceRefId) ?? null;
   const hook = run.hook;
+  const hookNow = hook;
   // Anything to play exports (founder 2026-12-03): the hook alone, the demo alone, or both.
   const ready = hookIn(run) || demoClips(run).some((c) => clipSrc(c));
   const texts = runTexts(run);
-  const pickHook = async (ref: Reference, from: HookSource = "library") => {
+  // `latest`: the hook as saved now, for a pick that lands after a wait (an upload being read), so changes made meanwhile
+  // (the face) are kept (Codex 2026-12-21).
+  const pickHook = async (ref: Reference, from: HookSource = "library", latest?: Hook) => {
+    // Every pick is the newest: an older one still loading (a library hook, an upload being read) is then dropped.
+    const seq = ++hookUploadSeq.current;
+    let hook = latest ?? hookNow;
+    const titleNow = () => (runRef.current?.id === run.id ? runRef.current.title : run.title);
     if (ref.partial) {
       const response = await fetch(`/api/references/${ref.id}`, { cache: "no-store" });
       if (!response.ok) throw Error("Couldn't load the hook. Try again.");
       const full = await response.json() as Reference;
       ref = { ...full, coverUrl: ref.coverUrl, partial: false };
       setRefs(old => [ref, ...(old ?? []).filter(r => r.id !== full.id)]);
+      if (seq !== hookUploadSeq.current) return;
+      hook = (runRef.current?.id === run.id ? runRef.current.hook : null) ?? hook;
     }
     const seg = ref.analysis?.segments.find((s) => s.role === "hook");
     // Prefill the hook text with the stolen hook's on-screen text, unless the user already wrote their own.
@@ -705,7 +730,8 @@ export function RunView() {
     const nextTexts = oldHook && newHook && Math.abs(oldHook.len - newHook.len) > 0.0005 ? retimeTexts(named, 0, { start: 0, end: oldHook.len, speed: 1 }, { start: 0, end: newHook.len, speed: 1 }) : named;
     save({
       sourceRefId: ref.id,
-      title: run.title === "Untitled run" || run.title === "Untitled video" ? (ref.author ? `Hook from @${ref.author}` : "Untitled video") : run.title,
+      // The title as it is now: a rename made while an upload was read stays (Codex 2026-12-21).
+      title: titleNow() === "Untitled run" || titleNow() === "Untitled video" ? (ref.author ? `Hook from @${ref.author}` : "Untitled video") : titleNow(),
       hook: nextHook,
       texts: nextTexts,
     });
@@ -716,11 +742,14 @@ export function RunView() {
   /** A clip was chosen (an explicit click): write the script now, or as soon as the site has been read. */
   // `notes`: the description just sent, not yet in this render's run (Codex 2026-12-07).
   const requestScript = (notes?: string) => {
-    if (productReading) wantPlan.current = run.id;
-    else if (run.product?.brief || (notes ?? run.productNotes)?.trim()) void writePlan();
+    // Now, not when the click happened: after an upload is read the site may have finished meanwhile (Codex 2026-12-21).
+    const cur = runRef.current?.id === run.id ? runRef.current : run;
+    const j = productJobRef.current;
+    if (j && j.runId === cur.id && !j.error) wantPlan.current = cur.id;
+    else if (cur.product?.brief || (notes ?? cur.productNotes)?.trim()) void writePlan();
   };
   /** An uploaded reference video: read its cuts in the browser, then use it as the hook source. */
-  const takeUpload = async (ref: Reference) => {
+  const takeUpload = async (ref: Reference, seq?: number) => {
     let r = ref;
     try {
       const analysis = await analyzeVideo(`/api/media/${ref.mediaId}`);
@@ -730,7 +759,9 @@ export function RunView() {
       // Still usable without cut detection (default 3s hook).
     }
     setRefs((cur) => [r, ...(cur ?? [])]);
-    await pickHook(r, "upload");
+    // Another hook was picked while this one was read: drop it (Codex 2026-12-21).
+    if (seq !== undefined && seq !== hookUploadSeq.current) return;
+    await pickHook(r, "upload", runRef.current?.hook ?? undefined);
   };
   const segs = timeline(run, source);
   // The hook as a clip, also while it is not in the video (not made yet, or deleted): step 4 still shows and edits it.
@@ -851,6 +882,8 @@ export function RunView() {
   /** A generated hook goes in (new, or picked from My files with `extra` = the hook and character it was made from).
    *  The hook's length changes: texts follow (a text over the whole hook keeps covering it). The old one is kept in versions. */
   const applyGenerated = (generated: NonNullable<Run["hook"]["generated"]>, text: string, extra: Partial<Run["hook"]> = {}, sourceRefId?: string | null, blankText = false) => {
+    // A newer hook choice: an upload still being read is dropped (Codex 2026-12-21).
+    hookUploadSeq.current++;
     const sp = speedOf(hook.adjust);
     const nextSpeed = "adjust" in extra ? speedOf(extra.adjust) : sp;
     const end = ms(generated.seconds / nextSpeed);
@@ -1233,7 +1266,7 @@ export function RunView() {
   };
   /** Puts a hook deleted in the editor back in front; everything after it moves later by its length. */
   const restoreHook = () => save({ hook: { ...hook, removed: undefined }, ...roomForHook(run, hookSeg.len, texts) });
-  const resetHook = () => save({ sourceRefId: null, hook: { ...hook, source: undefined } });
+  const resetHook = () => { hookUploadSeq.current++; save({ sourceRefId: null, hook: { ...hook, source: undefined } }); };
   /** Applies a change to the hook text item (if the user kept it). */
   const withHookText = (p: Partial<TextLayer>) => texts.map((x) => (x.id === "hook" ? { ...x, ...p } : x));
 
@@ -1271,13 +1304,30 @@ export function RunView() {
                 }}
               />
   );
+  const sendDescribe = (describe: string) => {
+    hookUploadSeq.current++;
+    save({ hook: { ...hook, source: "describe", describe, describeReady: true } });
+    // Done with the hook: phones move on; a computer stays on Hook (founder 2026-12-07).
+    setPicked(stayOnComputer);
+    requestScript();
+  };
+  const sendUpload = async () => {
+    if (!staged) return;
+    const mine = staged;
+    const read = ++readSeq.current;
+    setReading(true);
+    await takeUpload(mine, ++hookUploadSeq.current);
+    // Only the newest read ends "reading", and only this video is cleared (a newer one stays; Codex 2026-12-21).
+    if (read === readSeq.current) setReading(false);
+    setStaged((cur) => (cur?.id === mine.id ? null : cur));
+  };
   const uploadPanel = (
                     <div className="space-y-3 border-t border-line p-4">
                       {staged ? (
                         <div className="flex items-center gap-3 rounded-xl border border-line p-2.5">
                           <MediaVideo src={`/api/media/${staged.mediaId}#t=0.5`} muted preload="metadata" className="h-[72px] w-[42px] rounded-md bg-ink object-cover" />
                           <span className="min-w-0 flex-1 truncate text-[14px] font-semibold">{staged.title}</span>
-                          <button type="button" onClick={() => setStaged(null)} className="rounded-lg px-3 py-1.5 text-[13px] font-bold text-accent hover:bg-accent-tint">
+                          <button type="button" onClick={() => { hookUploadSeq.current++; setStaged(null); }} className="rounded-lg px-3 py-1.5 text-[13px] font-bold text-accent hover:bg-accent-tint">
                             Replace
                           </button>
                         </div>
@@ -1294,19 +1344,48 @@ export function RunView() {
                         <button
                           type="button"
                           disabled={!staged || reading}
-                          onClick={async () => {
-                            if (!staged) return;
-                            setReading(true);
-                            await takeUpload(staged);
-                            setReading(false);
-                            setStaged(null);
-                          }}
+                          onClick={() => void sendUpload()}
                           className="btn-primary px-4 py-2.5 text-[14px] disabled:opacity-50"
                         >
                           {reading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Use this hook"}
                         </button>
                       </div>
                     </div>
+  );
+  // Phones (founder 2026-12-21): Upload and Describe look like step 1 of /start, and the big bottom button uses the hook.
+  const phoneUploadPanel = (
+    <div className="space-y-5">
+      {staged ? (
+        <div className="flex items-center gap-3 rounded-xl border-2 border-accent bg-panel p-2.5">
+          <MediaVideo src={`/api/media/${staged.mediaId}#t=0.5`} muted preload="metadata" className="h-16 w-11 rounded-lg bg-ink object-cover" />
+          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{staged.title}</span>
+          {/* Not while it is read: the old upload could land after its replacement (Codex 2026-12-21). */}
+          {!reading && <button type="button" onClick={() => setStaged(null)} className="px-2 py-1.5 text-[14px] font-bold text-accent">Replace</button>}
+        </div>
+      ) : (
+        <UploadDrop big onAdded={setStaged} />
+      )}
+      <NoteField
+        big
+        label="What to keep or change (optional)"
+        placeholder="e.g. keep the shocked face, make it about my app"
+        value={hook.note ?? ""}
+        rows={3}
+        onSave={(note) => save({ hook: { ...hook, note } })}
+      />
+    </div>
+  );
+  const phoneDescribePanel = (
+    <NoteField
+      big
+      label="Describe your hook"
+      placeholder="e.g. I spit out my coffee at my laptop, then point at the screen"
+      value={hook.describe ?? ""}
+      rows={3}
+      onText={(t) => { describeText.current = t; setDescribeHas(Boolean(t.trim())); }}
+      onSave={(describe) => save({ hook: { ...hook, describe } })}
+      chips={["Spit-take at the laptop, then point at the screen", "Jaw drop, cover mouth, look back at the laptop", "Slow turn to camera with a smug smile"]}
+    />
   );
   const describePanel = (
                     <div className="border-t border-line p-4">
@@ -1318,12 +1397,7 @@ export function RunView() {
                         onSave={(describe) => save({ hook: { ...hook, describe } })}
                         chips={["Spit-take at the laptop, then point at the screen", "Jaw drop, cover mouth, look back at the laptop", "Slow turn to camera with a smug smile"]}
                         submitLabel="Use this hook"
-                        onSubmit={(describe) => {
-                          save({ hook: { ...hook, source: "describe", describe, describeReady: true } });
-                          // Done with the hook: phones move on; a computer stays on Hook (founder 2026-12-07).
-                          setPicked(stayOnComputer);
-                          requestScript();
-                        }}
+                        onSubmit={sendDescribe}
                       />
                     </div>
   );
@@ -1343,14 +1417,28 @@ export function RunView() {
           onProductDone={() => { passAppStep(run.id); setProductOk(run.id); setPicked(undefined); }}
           productStep={productStep}
           hookTab={hook.source === "upload" || hook.source === "describe" ? hook.source : "library"}
-          onHookTab={(t) => save({ hook: { ...hook, source: t === "library" ? undefined : t } })}
+          onHookTab={(t) => { hookUploadSeq.current++; save({ hook: { ...hook, source: t === "library" ? undefined : t } }); }}
           hookLibrary={refs.length ? <SourcePicker onLoadMore={refCursor ? async () => { const p = await libraryMore(refCursor); setRefs(old => [...new Map([...p.items, ...(old ?? [])].map(r => [r.id,r])).values()]); setRefCursor(p.next); } : undefined} refs={refs} source={null} onRefsChange={setRefs} onPick={pickHook} onClear={() => undefined} /> : <p className="py-8 text-center text-[14px] text-muted">No viral hooks to show right now. Use Upload or Describe.</p>}
-          uploadPanel={uploadPanel}
-          describePanel={describePanel}
+          uploadPanel={phoneUploadPanel}
+          describePanel={phoneDescribePanel}
+          // The bottom button on Upload and Describe: it uses the uploaded video or the typed words.
+          hookAction={hook.source === "upload"
+            ? { ready: Boolean(staged) && !reading, busy: reading, run: () => void sendUpload() }
+            : hook.source === "describe"
+              ? { ready: describeHas, busy: false, run: () => { if (describeText.current.trim()) sendDescribe(describeText.current.trim()); } }
+              : null}
           picked={source ? { thumb: source.analysis?.segments[0]?.thumb ?? source.thumbUrl ?? null, text: source.title } : hook.source === "describe" && hook.describeReady && hook.describe?.trim() ? { thumb: null, text: hook.describe } : null}
           // Change clears the description too, so an old one never comes back on Describe (Codex 2026-12-01).
-          onClearHook={() => save({ sourceRefId: null, hook: { ...hook, source: undefined, describeReady: false } })}
-          character={<CharacterStep inline face={hook.face ?? null} mode={hook.faceMode} onMode={(faceMode) => save({ hook: { ...hook, faceMode } })} onFace={(face) => save({ hook: { ...hook, face } })} />}
+          onClearHook={() => { hookUploadSeq.current++; save({ sourceRefId: null, hook: { ...hook, source: undefined, describeReady: false } }); }}
+          character={<CharacterStep inline face={hook.face ?? null} mode={hook.faceMode} onMode={(faceMode) => save({ hook: { ...hook, faceMode } })}
+            // The latest saved hook: a photo that lands after an upload keeps other changes (Codex 2026-12-21).
+            onFace={(face) => save({ hook: { ...(runRef.current?.hook ?? hook), face } })}
+            draft={faceDraft} onDraft={setFaceDraft} onBusy={setFaceUploading}
+            onPending={(t) => { faceText.current = t ?? ""; setFacePending(Boolean(t)); }} />}
+          // Phone: typed words not used yet, or a photo still uploading: never a hook with the old face (Codex 2026-12-21).
+          facePending={hook.faceMode === "describe" && facePending}
+          faceBusy={hook.faceMode === "upload" && faceUploading}
+          onUseFace={() => { const text = faceText.current.trim(); if (text) { save({ hook: { ...hook, face: { kind: "described", text } } }); setFacePending(false); setFaceDraft(null); } }}
           ready={stepDone[1] && Boolean(hook.face)}
           gen={{ busy: making, error: gen.error, startedAt: makingSince }}
           onGenerate={() => startGenerate()}
@@ -1473,7 +1561,7 @@ export function RunView() {
                         key={m}
                         type="button"
                         aria-pressed={hook.source === m}
-                        onClick={() => save({ hook: { ...hook, source: hook.source === m ? undefined : m } })}
+                        onClick={() => { hookUploadSeq.current++; save({ hook: { ...hook, source: hook.source === m ? undefined : m } }); }}
                         className={optionBtn(hook.source === m)}
                       >
                         {m === "upload" ? <Upload className="h-4 w-4" /> : <PenLine className="h-4 w-4" />}
@@ -1829,79 +1917,104 @@ function TitleInput({ value, onSave }: { value: string; onSave: (v: string) => v
 }
 
 /** Step 2, same pattern as step 1: browse the cast (overlay), or upload a photo / describe a character (inline). */
-function CharacterStep({ face, mode, onMode, onFace, inline = false }: { face: Hook["face"] | null; mode?: "upload" | "describe"; onMode: (m: "upload" | "describe" | undefined) => void; onFace: (f: Hook["face"]) => void; /** The phone's character screen (founder 2026-12-01): three tabs like the hook screen, the characters right there. */ inline?: boolean }) {
+function CharacterStep({ face, mode, onMode, onFace, inline = false, onPending, draft, onDraft, onBusy }: { face: Hook["face"] | null; mode?: "upload" | "describe"; onMode: (m: "upload" | "describe" | undefined) => void; onFace: (f: Hook["face"]) => void; /** The phone's character screen (founder 2026-12-01): three tabs like the hook screen, the characters right there. */ inline?: boolean;
+  /** Phone Describe: typed words not used yet (null when none), so the big bottom button uses them first and a hook is
+   *  never made with the old character (Codex 2026-12-21). */
+  onPending?: (text: string | null) => void;
+  /** Phone Describe: the words typed last (kept when the screen closes), and a photo upload in progress. */
+  draft?: string | null; onDraft?: (text: string) => void; onBusy?: (busy: boolean) => void }) {
   const [browsing, setBrowsing] = useState(false);
   const [staged, setStaged] = useState<string | null>(null); // uploaded photo, waiting for "Use this character"
   const [busy, setBusy] = useState(false);
   const [drag, setDrag] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [changing, setChanging] = useState(false);
+  // A photo upload still running is dropped when another face is picked or the tab changes (Codex 2026-12-21).
+  const photoSeq = useRef(0);
+  // Leaving the screen drops an upload still running too (Codex 2026-12-21).
+  useEffect(() => () => { photoSeq.current++; }, []);
+  useEffect(() => { if (inline) onBusy?.(busy); }, [inline, busy, onBusy]);
 
   async function upload(f: File | undefined) {
     if (!f) return;
     if (!/^image\/(jpeg|png)$/.test(f.type)) return setError("Use a JPG or PNG photo");
     setBusy(true);
     setError(null);
+    const seq = ++photoSeq.current;
     try {
-      setStaged((await uploadFile(f, true)).mediaId);
+      const mediaId = (await uploadFile(f, true)).mediaId;
+      if (seq !== photoSeq.current) return;
+      // Phone: an uploaded photo is the pick at once, no extra "Use this photo" tap (founder 2026-12-21).
+      if (inline) onFace({ kind: "photo", mediaId });
+      else setStaged(mediaId);
     } catch {
-      setError("Could not upload this photo");
+      if (seq === photoSeq.current) setError("Could not upload this photo");
     } finally {
-      setBusy(false);
+      // Only the newest upload says it is done (an older one finishing never unlocks Make my hook; Codex 2026-12-21).
+      if (seq === photoSeq.current) setBusy(false);
     }
   }
 
   const pick = (f: Hook["face"]) => {
+    photoSeq.current++;
+    // The dropped upload will not say it is done, so stop "uploading" here (Codex 2026-12-21).
+    setBusy(false);
     onFace(f);
     setBrowsing(false);
     setStaged(null);
     setChanging(false);
   };
 
-  // Phone: Characters | Upload a photo | Describe, the same three as the computer's buttons; the pick shows as a tick.
+  // Phone: Characters | Upload | Describe, the same three as the computer's buttons; the pick shows as a tick. Upload and
+  // Describe look like the hook screen's (founder 2026-12-21): big boxes, and the big bottom button is the only button.
   if (inline) {
     const tab = mode ?? "characters";
+    const photo = face?.kind === "photo" ? face.mediaId : null;
     return (
-      <div className="space-y-3">
-        <div role="group" aria-label="Who is in the video" className="grid grid-cols-3 gap-0.5 border border-line bg-panel p-[3px]">
-          {([["characters", "Characters"], ["upload", "Upload a photo"], ["describe", "Describe"]] as const).map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={tab === id} onClick={() => onMode(id === "characters" ? undefined : id)}
-              className={`py-2 text-[13px] font-bold ${tab === id ? "bg-ink text-white" : "text-muted"}`}>{label}</button>
+      <div className="space-y-5">
+        <div role="group" aria-label="Who is in the video" className="grid grid-cols-3 gap-1 rounded-xl bg-raised p-1">
+          {([["characters", "Characters"], ["upload", "Upload"], ["describe", "Describe"]] as const).map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={tab === id} onClick={() => { if (tab !== id) { photoSeq.current++; setBusy(false); onMode(id === "characters" ? undefined : id); } }}
+              className={`h-10 rounded-lg text-[15px] font-semibold transition-colors ${tab === id ? "bg-panel text-text shadow-[0_1px_3px_rgba(28,38,51,0.14)]" : "text-muted"}`}>{label}</button>
           ))}
         </div>
         {tab === "characters" && <CharacterBrowser inline current={face} onPick={(id) => pick({ kind: "character", id })} onPickFace={pick} onClose={() => undefined} />}
         {tab === "upload" && (
-          <div className="space-y-3">
-            {face?.kind === "photo" && !staged && <p className="text-[13px] text-muted">Your photo is in use. Pick another to change it.</p>}
-            {staged ? (
-              <div className="flex items-center gap-3 border border-line p-2.5">
+          <div>
+            {photo && !busy ? (
+              <div className="flex items-center gap-3 rounded-xl border-2 border-accent bg-panel p-2.5">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/media/${staged}`} alt="" className="h-[72px] w-[54px] object-cover" />
-                <span className="flex-1 text-[14px] font-semibold">Your photo</span>
-                <button type="button" onClick={() => setStaged(null)} className="px-3 py-1.5 text-[13px] font-bold text-accent">Replace</button>
+                <img src={`/api/media/${photo}`} alt="" className="h-16 w-12 shrink-0 rounded-lg object-cover object-top" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[12px] font-bold text-accent">Your face</span>
+                  <span className="block text-[15px] font-semibold">Your photo</span>
+                </span>
+                <label className="cursor-pointer px-2 py-1.5 text-[14px] font-bold text-accent">
+                  Replace
+                  <input type="file" accept="image/jpeg,image/png" className="sr-only" onChange={(e) => void upload(e.target.files?.[0])} />
+                </label>
               </div>
             ) : (
-              <label className="flex h-40 cursor-pointer flex-col items-center justify-center gap-2 border-2 border-dashed border-line-strong">
-                <span className="flex h-11 w-11 items-center justify-center bg-accent-tint text-accent">{busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}</span>
-                <span className="text-[15px] font-bold">{busy ? "Uploading" : "Pick a photo of your face"}</span>
-                <span className="text-[12.5px] text-soft">A clear photo, JPG or PNG</span>
+              <label className={`flex h-52 cursor-pointer flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed border-line-strong bg-panel ${busy ? "pointer-events-none" : ""}`}>
+                <span className="flex h-12 w-12 items-center justify-center rounded-full bg-accent-tint text-accent">{busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}</span>
+                <span className="text-[17px] font-semibold">{busy ? "Uploading" : "Tap to upload your photo"}</span>
+                {!busy && <span className="text-[14px] text-soft">A clear photo of your face</span>}
                 <input type="file" accept="image/jpeg,image/png" className="sr-only" onChange={(e) => void upload(e.target.files?.[0])} />
               </label>
             )}
-            {error && <p className="text-[13px] text-red-500">{error}</p>}
-            <button type="button" disabled={!staged} onClick={() => staged && pick({ kind: "photo", mediaId: staged })} className="btn-primary w-full py-2.5 text-[14px] disabled:opacity-50">Use this photo</button>
+            {error && <p className="mt-2 text-[13px] text-red-500">{error}</p>}
           </div>
         )}
         {tab === "describe" && (
           <NoteField
+            big
             label="Describe your character"
-            placeholder="e.g. a woman in her late 20s with curly red hair, a green sweater, in a cozy home office"
-            value={face?.kind === "described" ? face.text : ""}
+            placeholder="e.g. a woman in her late 20s with curly red hair, in a cozy home office"
+            value={draft ?? (face?.kind === "described" ? face.text : "")}
             rows={3}
-            onSave={() => undefined}
+            onSave={(t) => onDraft?.(t)}
+            onText={(t) => onPending?.(t.trim() && !(face?.kind === "described" && face.text === t.trim()) ? t.trim() : null)}
             chips={["A woman in her 20s with long dark hair and a hoodie", "A guy in his 30s with a beard and glasses", "A student in a dorm room with headphones"]}
-            submitLabel="Use this character"
-            onSubmit={(text) => pick({ kind: "described", text })}
           />
         )}
       </div>
@@ -2633,13 +2746,25 @@ function Label({ children, right }: { children: React.ReactNode; right?: React.R
 type HookSource = "library" | "upload" | "describe";
 
 /** Text box that saves on blur (and when a chip is picked). */
-function NoteField({ label, placeholder, value, onSave, rows = 2, chips, submitLabel, onSubmit }: { label: string; placeholder: string; value: string; onSave: (v: string) => void; rows?: number; chips?: string[]; submitLabel?: string; onSubmit?: (v: string) => void }) {
+// big: the phone look (like step 1 of /start); the screen's bottom button sends, so no button here, and onText tells it
+// what is typed (founder 2026-12-21).
+function NoteField({ label, placeholder, value, onSave, rows = 2, chips, submitLabel, onSubmit, big, onText }: { label: string; placeholder: string; value: string; onSave: (v: string) => void; rows?: number; chips?: string[]; submitLabel?: string; onSubmit?: (v: string) => void; big?: boolean; onText?: (v: string) => void }) {
   const [text, setText] = useState(value);
+  const onTextRef = useRef(onText);
+  useEffect(() => { onTextRef.current = onText; });
+  useEffect(() => { onTextRef.current?.(text); }, [text]);
   const submit = () => text.trim() && onSubmit?.(text.trim());
+  const fieldId = useId();
+  // A div, not a label around everything: the idea buttons are not part of the box's name (Codex 2026-12-21).
   return (
-    <label className="block">
-      <span className="mb-1.5 block text-[13px] font-semibold text-muted">{label}</span>
+    <div className="block">
+      {big ? (
+        <label htmlFor={fieldId} className="mb-2 flex items-baseline justify-between text-[15px] font-semibold text-text">
+          {label.replace(" (optional)", "")}{label.endsWith("(optional)") && <span className="text-[13.5px] font-normal text-soft">Optional</span>}
+        </label>
+      ) : <label htmlFor={fieldId} className="mb-1.5 block text-[13px] font-semibold text-muted">{label}</label>}
       <textarea
+        id={fieldId}
         value={text}
         rows={rows}
         maxLength={400}
@@ -2652,9 +2777,24 @@ function NoteField({ label, placeholder, value, onSave, rows = 2, chips, submitL
           }
         }}
         placeholder={placeholder}
-        className="w-full resize-none rounded-xl border border-line bg-panel px-3.5 py-3 text-[14px] leading-relaxed outline-none placeholder:text-soft focus:border-accent"
+        className={big
+          ? "w-full resize-none rounded-xl border-2 border-line-strong bg-panel px-4 py-3.5 text-[17px] leading-relaxed outline-none placeholder:text-[16px] placeholder:italic placeholder:text-soft focus:border-accent"
+          : "w-full resize-none rounded-xl border border-line bg-panel px-3.5 py-3 text-[14px] leading-relaxed outline-none placeholder:text-soft focus:border-accent"}
       />
-      {chips && (
+      {chips && big && (
+        <span className="mt-4 block">
+          <span className="mb-2 block text-[13.5px] text-soft">Or tap an idea</span>
+          <span className="flex flex-col gap-2">
+            {chips.map((c) => (
+              <button key={c} type="button" onClick={() => { setText(c); onSave(c); }}
+                className={`rounded-xl border-2 px-4 py-3 text-left text-[15px] font-medium transition-colors ${text === c ? "border-accent bg-accent-tint text-text" : "border-line bg-panel text-muted"}`}>
+                {c}
+              </button>
+            ))}
+          </span>
+        </span>
+      )}
+      {chips && !big && (
         <span className="mt-2 flex flex-wrap gap-1.5">
           {chips.map((c) => (
             <button
@@ -2671,14 +2811,14 @@ function NoteField({ label, placeholder, value, onSave, rows = 2, chips, submitL
           ))}
         </span>
       )}
-      {onSubmit && (
+      {onSubmit && !big && (
         <span className="mt-3 flex justify-end">
           <button type="button" onClick={submit} disabled={!text.trim()} className="btn-primary px-4 py-2.5 text-[14px] disabled:opacity-50">
             {submitLabel}
           </button>
         </span>
       )}
-    </label>
+    </div>
   );
 }
 

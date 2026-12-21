@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SERVER=""
 WORK="$(mktemp -d)"
 trap cleanup EXIT
-PORT=3213
+PORT=${PORT:-3213}
 WIN_TMP="$(wslpath "$(cmd.exe /c 'echo %TEMP%' 2>/dev/null | tr -d '\r')")/mavya-phone"
 if ! port_free $PORT; then echo "phone: port $PORT is in use; stop what runs there first"; exit 1; fi
 cd "$ROOT" && git ls-files -co --exclude-standard | grep -v '^\.env' | grep -v '^\.data/' | tar -cf - -T - | tar -xf - -C "$WORK"
@@ -48,6 +48,8 @@ ready=0; for i in $(seq 1 180); do
   sleep 1
 done
 if [ "$ready" != 1 ]; then echo "phone: the local server never started (see $WORK/dev.log)"; tail -20 "$WORK/dev.log"; exit 1; fi
+# SERVE=1: no pictures; keep the seeded copy running to click through by hand (Ctrl+C stops it).
+if [ -n "${SERVE:-}" ]; then echo "phone: open http://localhost:$PORT/studio (phone size: browser dev tools)"; wait "$SERVER"; exit 0; fi
 rm -rf "$WIN_TMP" && mkdir -p "$WIN_TMP" && cp "$ROOT/scripts/browser/phone-shots.mjs" "$WIN_TMP/"
 (cd "$WIN_TMP" && cmd.exe /c "set MAVYA_URL=http://localhost:$PORT&& set PAGES=${PAGES:-}&& set SCREENS=${SCREENS:-}&& set DESKTOP=${DESKTOP:-}&& set WIDTH=${WIDTH:-}&& node phone-shots.mjs")
 echo "phone: pictures in $WIN_TMP"
