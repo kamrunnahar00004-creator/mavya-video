@@ -9,7 +9,7 @@ const { load } = require('./check-module.cjs');
 process.chdir(path.join(__dirname, '..'));
 
 let checks = 0;
-const EXPECTED = 14;
+const EXPECTED = 15;
 const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
 const ff = require(path.join(process.cwd(), 'node_modules/ffmpeg-static'));
 const size = (file) => { try { execFileSync(ff, ['-hide_banner', '-i', file], { stdio: 'pipe' }); } catch (e) { const m = String(e.stderr).match(/, (\d{3,4})x(\d{3,4})/); return m ? `${m[1]}x${m[2]}` : null; } return null; };
@@ -41,5 +41,7 @@ ok(/\.is\("note", null\)\.in\("id", \[\.\.\.APPROVED_HOOK_CLIPS\]\)/.test(jobs) 
 // Wren, the founder's odd-look test character (2026-12-22): every file the app needs, same sizes as the others.
 ok(size('public/characters/wren.jpg') === '768x1376' && size('public/characters/thumbs/wren.jpg') === '300x538' && size('public/characters/view/wren.webp') === '614x1100', 'Wren has the photo, thumbnail and view copy at the usual sizes');
 ok(fs.existsSync('public/characters/faces/wren.jpg') && /"wren"/.test(fs.readFileSync('src/lib/characters.ts', 'utf8')), 'Wren is in the list with a ready face crop, so she adds no time to a hook');
+// Wren's photo replaced 2026-12-22 (founder: realistic night café look makes the hook look real, the green-wig one looked AI).
+ok(chars.PHOTO_SINCE.wren === '2026-12-21T23:20:00Z' && sha(fs.readFileSync('public/characters/wren.jpg')) !== sha(execFileSync('git', ['show', '34ed097:public/characters/wren.jpg'], { maxBuffer: 1 << 26 })), 'Wren has the new photo and a photo-replaced time, so old Wren hooks are never reused');
 if (checks !== EXPECTED) { console.error(`character-photo-checks: ${checks} checks ran, expected ${EXPECTED}`); process.exit(1); }
 console.log(`character-photo-checks: ${checks} checks pass`);

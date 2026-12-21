@@ -21,4 +21,4 @@ export const characterById = (id: string | undefined) => CHARACTERS.find((c) => 
  * reference photo, so hooks stop looking AI-made). Hooks made before it show the old face, so the hook cache
  * (generation-jobs reuseHook) never serves them for this character.
  */
-export const PHOTO_SINCE: Record<string, string> = { summer: "2026-11-08T06:40:00Z" };
+export const PHOTO_SINCE: Record<string, string> = { summer: "2026-11-08T06:40:00Z", wren: "2026-12-21T23:20:00Z" };
