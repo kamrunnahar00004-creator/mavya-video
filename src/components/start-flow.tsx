@@ -515,7 +515,7 @@ function Setup({ own, saving, onDone }: { own: boolean; saving: Promise<boolean>
   );
 }
 
-function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, retry, onPicksChanged }: { hook: StartHook; strip: StartHook[]; faceSrc: string; trial: boolean | null | "error"; savedAt: string | null; motion: boolean; onTrial: (t: boolean) => void; retry: () => void; onPicksChanged: () => void }) {
+export function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, retry, onPicksChanged }: { hook: StartHook; strip: StartHook[]; faceSrc: string; trial: boolean | null | "error"; savedAt: string | null; motion: boolean; onTrial: (t: boolean) => void; retry: () => void; onPicksChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Starter, monthly: the free trial when the account can still start one (the server decides; Stripe shows the terms).
@@ -577,6 +577,22 @@ function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, retry, o
                 </div>
               ))}
             </div>
+          </div>
+        </Perk>
+        {/* Founder 2026-12-21: the main thing Mavya does (a viral hook remade with an AI face) was missing from this
+            list. One real before/after, the landing page's first pair and numbers; the remade one has the blue frame. */}
+        <Perk tall title="Remade with AI" sub="Same hook, AI face, made for your app.">
+          <div className="flex w-full items-center gap-1.5 lg:justify-center">
+            {([["/landing/pair3-before", "443K", false], ["/landing/pair3-after", "20.2K", true]] as const).map(([src, views, ours]) => (
+              <div key={src} className="relative aspect-[9/16] min-w-0 flex-1 overflow-hidden bg-black lg:max-w-[120px]">
+                {/* Less motion (even if switched on while it plays): a still picture, never a video element. */}
+                {motion ? <video src={`${src}.mp4`} poster={`${src}.webp`} muted loop playsInline autoPlay preload="metadata" className="h-full w-full object-cover" /> : <img src={`${src}.webp`} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />}
+                <span aria-hidden className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent pt-4 pb-1 text-center text-[11px] font-bold text-white tabular-nums">{views}</span>
+                <span className="sr-only">{ours ? `Remade with AI: ${views} views` : `Original: ${views} views`}</span>
+                {/* The blue frame is drawn inside the clip, so the card's picture column never cuts it off. */}
+                {ours && <span aria-hidden className="pointer-events-none absolute inset-0 ring-2 ring-accent ring-inset" />}
+              </div>
+            ))}
           </div>
         </Perk>
         <Perk title="Viral demo scripts" sub="We write it and show you how to film it.">
@@ -654,10 +670,12 @@ function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, retry, o
   );
 }
 
-function Perk({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
+/** One "What you get" row. `tall`: the picture column keeps the same width (so every title lines up) but grows with
+    what is inside it, for the before/after clips. */
+function Perk({ title, sub, tall, children }: { title: string; sub: string; tall?: boolean; children: React.ReactNode }) {
   return (
     <div className="flex min-w-0 items-center gap-3 border border-line bg-panel p-3 lg:gap-6 lg:p-4">
-      <div className="flex h-[110px] w-[52%] shrink-0 items-center justify-center overflow-hidden lg:h-[130px] lg:w-[45%] lg:max-w-[280px]">{children}</div>
+      <div className={`flex w-[52%] shrink-0 items-center justify-center overflow-hidden lg:w-[45%] lg:max-w-[280px] ${tall ? "" : "h-[110px] lg:h-[130px]"}`}>{children}</div>
       <div>
         <p className="text-[14.5px] leading-tight font-semibold lg:text-[17px]">{title}</p>
         <p className="mt-0.5 text-[12.5px] leading-snug text-muted lg:text-[15px]">{sub}</p>

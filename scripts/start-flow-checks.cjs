@@ -69,7 +69,7 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   return { mod, users, runs, jobs, calls };
 }
 
-finish('start-flow-checks', 123, () => checks, async () => {
+finish('start-flow-checks', 131, () => checks, async () => {
   // The hooks: the whole library, same rule as the app's library (founder 2026-12-12), most viewed first.
   {
     const lib = [{ id: 'a', owner: 'curated', mediaId: 'a.mp4', views: 10 }, { id: 'b', owner: 'curated', mediaId: 'b.mp4', views: 900 }, { id: 'c', mediaId: 'c.mp4', views: 50 }, ...Object.values(REFS)];
@@ -324,4 +324,17 @@ finish('start-flow-checks', 123, () => checks, async () => {
   ok(/c\.toBlob[\s\S]{0,80}"image\/jpeg", 0\.9/.test(flow), 'input capped; photos shrunk to JPEG before upload');
   ok(!/<TrialButton viewer=\{viewer\} cycle=\{cycle\} className="mt-6" \/>/.test(read('src/components/pricing-page.tsx')), 'Pricing: no trial button at the top');
   ok(/robots: \{ index: false \}/.test(read('src/app/start/page.tsx')), '/start is not indexed');
+  // Founder 2026-12-21: "What you get" shows the main thing (a hook remade with AI), as card 2, in the same row style,
+  // titles lined up (same picture column width), the landing's real pair, no "Mavya" word on the clip, less motion = stills.
+  {
+    const list = flow.slice(flow.indexOf('title="Viral hook library"'), flow.indexOf('title="Easy editor"'));
+    ok(list.indexOf('title="Remade with AI"') > 0 && list.indexOf('title="Remade with AI"') < list.indexOf('title="Viral demo scripts"'), 'What you get: Remade with AI is card 2');
+    ok(/<Perk tall title="Remade with AI" sub="Same hook, AI face, made for your app\.">/.test(flow), 'Remade with AI: approved words');
+    ok(/\["\/landing\/pair3-before", "443K", false\], \["\/landing\/pair3-after", "20\.2K", true\]/.test(flow) && fs.existsSync('public/landing/pair3-before.mp4') && fs.existsSync('public/landing/pair3-after.webp'), 'Remade with AI: the landing pair and its numbers');
+    ok(flow.includes('{motion ? <video src={`${src}.mp4`} poster={`${src}.webp`} muted loop playsInline autoPlay preload="metadata"') && flow.includes(': <img src={`${src}.webp`}'), 'Remade with AI: less motion = a still picture, no video element at all (Codex 2026-12-21)');
+    ok(/\{ours && <span aria-hidden className="pointer-events-none absolute inset-0 ring-2 ring-accent ring-inset" \/>\}/.test(flow) && !/lg:max-w-\[120px\] \$\{ours/.test(flow), 'Remade with AI: the blue frame is inside the clip, never cut off (Codex 2026-12-21)');
+    ok(/flex w-\[52%\] shrink-0 items-center justify-center overflow-hidden lg:w-\[45%\] lg:max-w-\[280px\] \$\{tall \? "" : "h-\[110px\] lg:h-\[130px\]"\}/.test(flow), 'every card keeps the same picture column, so titles line up');
+    ok(!/Mavya \$\{views\}|>Mavya</.test(list), 'no "Mavya" label on the clip');
+    ok(flow.includes('<span className="sr-only">{ours ? `Remade with AI: ${views} views` : `Original: ${views} views`}</span>'), 'Remade with AI: screen readers hear which clip is which (Codex 2026-12-21)');
+  }
 });
