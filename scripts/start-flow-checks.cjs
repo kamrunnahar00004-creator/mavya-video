@@ -69,7 +69,7 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   return { mod, users, runs, jobs, calls };
 }
 
-finish('start-flow-checks', 131, () => checks, async () => {
+finish('start-flow-checks', 132, () => checks, async () => {
   // The hooks: the whole library, same rule as the app's library (founder 2026-12-12), most viewed first.
   {
     const lib = [{ id: 'a', owner: 'curated', mediaId: 'a.mp4', views: 10 }, { id: 'b', owner: 'curated', mediaId: 'b.mp4', views: 900 }, { id: 'c', mediaId: 'c.mp4', views: 50 }, ...Object.values(REFS)];
@@ -339,4 +339,6 @@ finish('start-flow-checks', 131, () => checks, async () => {
     ok(!/Mavya \$\{views\}|>Mavya</.test(list), 'no "Mavya" label on the clip');
     ok(flow.includes('<span className="sr-only">{ours ? `Remade with AI: ${views} views` : `Original: ${views} views`}</span>'), 'Remade with AI: screen readers hear which clip is which (Codex 2026-12-21)');
   }
+  // Founder 2026-12-22: the trial's Today step says "Free." (felt faster than "Pay $0").
+  ok(flow.includes('[LockOpen, "Today", `Free. Make your ${TRIAL.hooks} hooks now.`, true]') && !flow.includes('Pay $0.'), 'trial Today step: "Free. Make your 3 hooks now."');
 });

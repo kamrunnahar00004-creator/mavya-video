@@ -638,7 +638,7 @@ export function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, r
       <p className="mb-5 hidden text-[22px] leading-tight font-semibold tracking-[-0.02em] lg:block">{free ? "How your free trial works" : "How your plan works"}</p>
       {known && <ol className="flex flex-col px-1">
         {(free ? [
-          [LockOpen, "Today", `Pay $0. Make your ${TRIAL.hooks} hooks now.`, true],
+          [LockOpen, "Today", `Free. Make your ${TRIAL.hooks} hooks now.`, true],
           [CalendarClock, payDay, `$${STARTER.price}/mo starts. Cancel before and pay nothing.`, false],
           [MousePointerClick, "Anytime", "Cancel in 1 click in Billing.", false],
         ] as const : [
