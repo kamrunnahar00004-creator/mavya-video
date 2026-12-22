@@ -30,6 +30,30 @@ ok(/loading=\{eager \? "eager" : "lazy"\} fetchPriority=\{eager \? "high" : unde
 const cfg = read('next.config.ts');
 ok(/"\/landing\/:path\*", "\/characters\/:path\*"/.test(cfg) && /public, max-age=86400, stale-while-revalidate=3600/.test(cfg), 'landing and character files cached a day');
 
-const EXPECTED = 11;
+// Fonts (2026-12-22): home downloaded 355 KB of fonts, the app's Satoshi on pages that never use it and the hand font
+// twice (two Caveat calls made two files). Satoshi is not preloaded; one shared hand font, never preloaded.
+{
+  const layout = read('src/app/layout.tsx');
+  const sat = layout.slice(layout.indexOf('const satoshi = localFont('), layout.indexOf('});', layout.indexOf('const satoshi = localFont(')));
+  ok(/preload: false/.test(sat) && [400, 500, 700, 900].every((w) => sat.includes(`{ path: "../fonts/Satoshi-${w}.woff2", weight: "${w}" }`)), 'Satoshi: all 4 weights kept, not preloaded');
+  // The trial card fetches them in the background, so the app never opens in the fallback font (Codex 2026-12-22).
+  const { warmAppFont } = require('./check-module.cjs').load('src/lib/warm-app-font.ts');
+  const asked = [];
+  const doc = { documentElement: {}, fonts: { load: (f) => { asked.push(f); return Promise.resolve([]); } } };
+  ok(warmAppFont(doc, () => ({ getPropertyValue: () => " 'satoshi', 'satoshi Fallback'" })) === 4 && asked.join('|') === ["400", "500", "700", "900"].map((w) => `${w} 1em 'satoshi', 'satoshi Fallback'`).join('|'), 'warmAppFont asks for all 4 Satoshi weights by its CSS variable');
+  ok(warmAppFont(doc, () => ({ getPropertyValue: () => '' })) === 0 && warmAppFont({ documentElement: {}, fonts: undefined }, () => ({ getPropertyValue: () => 'x' })) === 0 && warmAppFont(doc, () => { throw Error('no'); }) === 0, 'warmAppFont: no variable, no font API or an error = does nothing, never throws');
+  const flow = read('src/components/start-flow.tsx');
+  const trial = flow.slice(flow.indexOf('export function Trial('), flow.indexOf('function Perk('));
+  ok(/useEffect\(\(\) => \{\n    const t = window\.setTimeout\(\(\) => warmAppFont\(\), 1500\);\n    return \(\) => window\.clearTimeout\(t\);\n  \}, \[\]\);/.test(trial), 'the trial card warms the app font 1.5 s after it shows, once');
+  ok(/const geistSans = Geist\(\{ variable: "--font-geist-sans", subsets: \["latin"\] \}\);/.test(layout), 'Geist (landing text) still preloaded');
+  const src = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, e.name); if (e.isDirectory()) { if (!f.includes('design-demo')) walk(f); } else if (/\.tsx?$/.test(e.name)) src.push(f); } };
+  walk('src');
+  const caveat = src.filter((f) => /\bCaveat\(/.test(read(f)));
+  ok(caveat.length === 1 && caveat[0].endsWith(path.join('lib', 'hand-font.ts')) && /Caveat\(\{ subsets: \["latin"\], weight: "700", display: "swap", preload: false \}\)/.test(read('src/lib/hand-font.ts')), 'one hand font file: Caveat is made only in src/lib/hand-font.ts, never preloaded');
+  ok(['src/components/hero-tabs.tsx', 'src/components/start-flow.tsx'].every((f) => read(f).includes('import { hand } from "@/lib/hand-font";')), 'home and /start share it');
+}
+
+const EXPECTED = 18;
 assert.equal(checks, EXPECTED, `page-speed-checks: ${checks} of ${EXPECTED}`);
 console.log(`page-speed-checks: ${checks} checks pass`);

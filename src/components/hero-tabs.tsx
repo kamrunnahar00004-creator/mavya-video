@@ -2,12 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Camera, ChevronRight, Globe, Smartphone, Type, Upload } from "lucide-react";
-import { Caveat } from "next/font/google";
+import { hand } from "@/lib/hand-font";
 import { HookSlides, type HookPairData } from "@/components/hook-pair";
-
-// The same hand font /start uses, so it is one shared file, not a new download.
-// No preload (Codex 2026-12-14): the note is not the page's main content, so its font must not compete with it.
-const hand = Caveat({ subsets: ["latin"], weight: "700", display: "swap", preload: false });
 
 /**
  * Landing hero (founder 2026-12-02): three tabs over one card the size of the Hook pair. Hook: viral hook next to the

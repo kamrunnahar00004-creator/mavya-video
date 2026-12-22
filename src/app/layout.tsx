@@ -13,9 +13,12 @@ import { FirstTouch } from "@/components/first-touch";
 import { pixelId } from "@/lib/meta-pixel";
 
 // UI type: Satoshi (Fontshare, free for commercial use), self-hosted.
+// No preload (2026-12-22): only the signed-in app uses it (the landing, /start, pricing and the sign-in popup use Geist),
+// yet every page downloaded all 4 weights, and home twice (its /start prefetch). The app's CSS still asks for it at once.
 const satoshi = localFont({
   variable: "--font-satoshi",
   display: "swap",
+  preload: false,
   src: [
     { path: "../fonts/Satoshi-400.woff2", weight: "400" },
     { path: "../fonts/Satoshi-500.woff2", weight: "500" },

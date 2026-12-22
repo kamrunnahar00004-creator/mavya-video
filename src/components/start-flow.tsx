@@ -8,7 +8,8 @@
    is made. Design: the approved mockup (docs/onboarding-phone-final-2026-12-12). */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowRight, CalendarClock, Camera, Check, Link2, Loader2, LockOpen, MousePointerClick, ShieldCheck, Sparkles, Video, Signal, Wifi, BatteryFull } from "lucide-react";
-import { Caveat } from "next/font/google";
+import { hand } from "@/lib/hand-font";
+import { warmAppFont } from "@/lib/warm-app-font";
 import { MavyaMark } from "@/components/marketing-chrome";
 import { PLANS, TRIAL } from "@/lib/plans";
 import { START_HOOKS_URL, type StartHook } from "@/lib/library-hooks";
@@ -18,7 +19,6 @@ import { startCheckout } from "@/lib/checkout-client";
 import { safeSite } from "@/lib/site-name";
 import { signedOutNow } from "@/components/auth-modal";
 
-const hand = Caveat({ subsets: ["latin"], weight: "700", display: "swap" });
 const STARTER = PLANS.find((p) => p.id === "starter")!;
 const FACES = ["olivia", "aiko", "amara", "ananya", "andre", "arjun", "ava", "ayo", "bella", "chloe", "clara", "diya", "ella", "emma", "ethan", "eva", "freya", "grace", "hana", "hannah", "harper", "imani", "isha", "isla", "jada", "jake", "jiwoo", "jordan", "josie", "jun", "kate", "kayla", "kenji", "kim", "leah", "liam", "lily", "linh", "maddie", "malik", "marcus", "max", "meera", "mei", "mia", "mina", "minho", "molly", "nala", "nia", "noah", "nora", "owen", "piper", "priya", "quinn", "riya", "ruby", "ryan", "sienna", "simone", "sophie", "sora", "summer", "tala", "tess", "tiana", "xiao", "yuna", "zoe", "zuri"] as const;
 const STEPS = ["app", "analyze", "hook", "face", "generate", "setup", "trial"] as const;
@@ -535,6 +535,11 @@ export function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, r
     const show = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false); };
     window.addEventListener("pageshow", show);
     return () => window.removeEventListener("pageshow", show);
+  }, []);
+  // The app's font, in the background once this screen has settled, so the app opens in it (src/lib/warm-app-font.ts).
+  useEffect(() => {
+    const t = window.setTimeout(() => warmAppFont(), 1500);
+    return () => window.clearTimeout(t);
   }, []);
   // The offer shows only once it is known: no "$0 today" before the server says the trial is open.
   const free = trial === true;
