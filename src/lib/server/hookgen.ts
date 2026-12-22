@@ -49,10 +49,11 @@ const LINK_SECONDS = 24 * 3600;
 const LOOK = "Real handheld phone selfie video, casual UGC, one continuous take. Natural five-finger hands. No text, captions, subtitles, stickers or watermarks anywhere on screen.";
 /**
  * The swap prompt, as tested and won (founder 2026-11-21), with "woman" made "person" so men swap too. @Image1 is the
- * face, @Image2 the whole photo of the same person.
+ * face, @Image2 the whole photo of the same person. The realism line (founder 2026-12-22, A/B on reaction hooks): without
+ * it Kling could copy the photo's background, clothes and glossy hair into the hook, which looked AI-made.
  */
 export const SWAP_PROMPT =
-  "Replace the person in @Video1 with the person in @Image1. Their face and hair must match @Image1 (@Image2 shows the same person). Keep everything else from @Video1 exactly: the motion, timing, facial expressions, head turns, framing, clothes and room. Do not add any text.";
+  "Replace the person in @Video1 with the person in @Image1. Their face and hair must match @Image1 (@Image2 shows the same person). Keep everything else from @Video1 exactly: the motion, timing, facial expressions, head turns, framing, clothes and room. The new person must look like a real human filmed on the same phone in the same moment: same image quality, sharpness, noise and grain as @Video1, natural skin with pores and small flaws. Keep the lighting, background and clothes of @Video1 unchanged. Do not add any text.";
 /** A character described in words: no photo, the description takes @Image1's place. */
 export const swapPromptFor = (words: string) =>
   `Replace the person in @Video1 with ${words}. Keep everything else from @Video1 exactly: the motion, timing, facial expressions, head turns, framing, clothes and room. Do not add any text.`;
