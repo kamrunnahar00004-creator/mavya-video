@@ -1,5 +1,5 @@
 import type { Clip, Project, Reference, Run, Slot, TextLayer } from "@/lib/types";
-import { DEFAULT_FONT, DEFAULT_TEXT_STYLE, type TextStyle } from "@/lib/studio-data";
+import { DEFAULT_FONT, DEFAULT_TEXT_STYLE, NEW_TEXT_FONT, NEW_TEXT_SIZE } from "@/lib/studio-data";
 import { touchesEdit } from "@/lib/edit-version";
 
 /** Hook remixes until the text model is connected: same energy, aimed at the product. */
@@ -432,8 +432,8 @@ export function buildProject(run: Run, ref: Reference | null): Project {
     refTitle: ref?.title ?? "",
     slots,
     texts: [
-      { id: uid(), text: run.hook.text || "How is this tool even legal?", start: 0, end: hookEnd, x: 50, y: TEXT_Y[run.hook.textPos ?? "top"], size: 5.2, font: DEFAULT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE },
-      ...(ctaStart !== null ? [{ id: uid(), text: "Link in bio", start: round1(ctaStart), end: round1(total), x: 50, y: 50, size: 4.6, font: DEFAULT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE }] : []),
+      { id: uid(), text: run.hook.text || "How is this tool even legal?", start: 0, end: hookEnd, x: 50, y: TEXT_Y[run.hook.textPos ?? "top"], size: NEW_TEXT_SIZE, font: NEW_TEXT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE },
+      ...(ctaStart !== null ? [{ id: uid(), text: "Link in bio", start: round1(ctaStart), end: round1(total), x: 50, y: 50, size: NEW_TEXT_SIZE, font: NEW_TEXT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE }] : []),
     ],
   };
 }
@@ -446,12 +446,16 @@ export function runTexts(run: Run): TextLayer[] {
   const h = run.hook;
   // No hook clip in the video yet: its words wait in hook.text (founder 2026-12-03, the hook is a clip like any other).
   if (!h.text || !h.generated || h.removed) return [];
-  // Old saved runs keep the outline they were made with (the shadow default is for new text only, Codex 2026-12-23).
-  return [hookTextItem(h, h.text, Math.max(0.5, (h.end ?? 3) - (h.start ?? 0)), "outline")];
+  // Old saved runs keep the look they were made with (the new default is for new text only, Codex 2026-12-23).
+  return [hookTextItem(h, h.text, Math.max(0.5, (h.end ?? 3) - (h.start ?? 0)), OLD_TEXT_LOOK)];
 }
 
 /** The hook's text over the hook (0 to `end`), in the place and look last saved on the hook. */
-export function hookTextItem(h: Run["hook"], text: string, end: number, fallbackStyle: TextStyle = DEFAULT_TEXT_STYLE): TextLayer {
+/** The look texts had before 2026-12-23, for old runs rebuilt from their hook. */
+export const OLD_TEXT_LOOK = { style: "outline", font: DEFAULT_FONT, size: 4.6 } as const;
+const NEW_TEXT_LOOK = { style: DEFAULT_TEXT_STYLE, font: NEW_TEXT_FONT, size: NEW_TEXT_SIZE };
+
+export function hookTextItem(h: Run["hook"], text: string, end: number, fallback: { style: string; font: string; size: number } = NEW_TEXT_LOOK): TextLayer {
   return {
     id: "hook",
     text,
@@ -459,10 +463,10 @@ export function hookTextItem(h: Run["hook"], text: string, end: number, fallback
     end: Math.round(end * 1000) / 1000,
     x: h.textX ?? 50,
     y: h.textY ?? TEXT_Y[h.textPos ?? "top"],
-    size: h.textSize ?? 4.6,
-    font: h.font ?? DEFAULT_FONT,
+    size: h.textSize ?? fallback.size,
+    font: h.font ?? fallback.font,
     color: h.color ?? "#ffffff",
-    style: h.textStyle ?? fallbackStyle,
+    style: h.textStyle ?? fallback.style,
   };
 }
 

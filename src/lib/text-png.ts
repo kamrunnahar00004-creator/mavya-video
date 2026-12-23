@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { FONTS, SYSTEM_FONTS } from "@/lib/studio-data";
+import { CLASSIC_FACE, CLASSIC_FONT, CLASSIC_FONT_FILE, FONTS, SYSTEM_FONTS, lineHeightFor } from "@/lib/studio-data";
 import { textLook } from "@/lib/text-styles";
 import type { TextLayer } from "@/lib/types";
 import { textLinesLoaded } from "@/lib/text-lines";
@@ -90,6 +90,8 @@ async function loadFace(family: string, text: string): Promise<string> {
 /** The family name to draw with, and the @font-face rules it needs. */
 async function fontFor(font: string, text: string): Promise<{ family: string; face: string }> {
   if ((SYSTEM_FONTS as readonly string[]).includes(font)) return { family: `"${font}", sans-serif`, face: "" };
+  // Our own file, inlined the same way (same file and weight/width lock as the editor's globals.css face).
+  if (font === CLASSIC_FONT) return { family: `"${CLASSIC_FONT}", sans-serif`, face: CLASSIC_FACE(await fontFile(new URL(CLASSIC_FONT_FILE, location.origin).href)) };
   const name = font in FONTS ? GOOGLE_NAME[font as keyof typeof FONTS] : font;
   return { family: `"${name}", sans-serif`, face: await fontFace(name, text) };
 }
@@ -101,7 +103,7 @@ export async function textPng(x: TextLayer): Promise<{ png: string; x: number; y
   const { family, face } = await fontFor(x.font, x.text);
   // The very lines the preview shows (textLines), never wrapped again here.
   const lines = await textLinesLoaded(x, look);
-  const base: CSSProperties = { fontFamily: family, fontSize: `${(x.size / 100) * H}px`, fontWeight: 800, lineHeight: 1.12, textAlign: "center", whiteSpace: "pre", display: "block" };
+  const base: CSSProperties = { fontFamily: family, fontSize: `${(x.size / 100) * H}px`, fontWeight: 800, lineHeight: lineHeightFor(x.font), textAlign: "center", whiteSpace: "pre", display: "block" };
   const inner = look.box
     ? `<span style="${textCss({ ...base, lineHeight: 1.45 })}"><span style="${textCss({ ...look.text, ...look.box })}">${xml(lines)}</span></span>`
     : `<span style="${textCss({ ...base, ...look.text })}">${xml(lines)}</span>`;

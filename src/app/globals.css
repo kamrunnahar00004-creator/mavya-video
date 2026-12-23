@@ -1,3 +1,5 @@
+/* New text's font, TikTok Sans at weight 685 and 90% width (src/lib/studio-data.ts CLASSIC_FONT). Downloaded only when a text uses it. */
+@font-face{font-family:"TikTok Classic";src:url(/fonts/tiktok-sans-var-latin.woff2) format("woff2");font-weight:685;font-stretch:90%;font-style:normal;font-display:swap}
 @import "tailwindcss";
 
 /*

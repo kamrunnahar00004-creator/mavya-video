@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 
 /**
- * On-screen text styles (48). Each is drawn from the text color (fg) and, when `second` is set, a second color
+ * On-screen text styles (49). Each is drawn from the text color (fg) and, when `second` is set, a second color
  * (the outline / box / glow / shadow color) the user can pick. Old runs used "outline" | "box" | "shadow" | "plain",
  * which are kept as ids here.
  */
@@ -19,6 +19,7 @@ const glow = (c: string, ...r: number[]) => r.map((x) => `0 0 ${x}em ${c}`).join
 export const STYLE_PRESETS: StylePreset[] = [
   // Outline (14)
   { id: "outline", label: "Outline", group: "Outline", second: "Outline color", look: (fg, ac) => ({ text: { color: fg, ...o(0.16, ac) } }) },
+  { id: "outline-classic", label: "Classic", group: "Outline", second: "Outline color", look: (fg, ac) => ({ text: { color: fg, ...o(0.14, ac) } }) },
   { id: "outline-thin", label: "Thin", group: "Outline", second: "Outline color", look: (fg, ac) => ({ text: { color: fg, ...o(0.06, ac) } }) },
   { id: "outline-medium", label: "Medium", group: "Outline", second: "Outline color", look: (fg, ac) => ({ text: { color: fg, ...o(0.1, ac) } }) },
   { id: "outline-heavy", label: "Heavy", group: "Outline", second: "Outline color", look: (fg, ac) => ({ text: { color: fg, ...o(0.24, ac) } }) },

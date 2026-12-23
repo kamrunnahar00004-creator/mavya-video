@@ -37,11 +37,27 @@ export const GOOGLE_FONTS = [
 /** Fonts every device already has: never fetched from Google. */
 export const SYSTEM_FONTS = ["Arial", "Helvetica", "Impact", "Verdana", "Georgia"] as const;
 
-/** The font every new text starts with: TikTok's own caption font (founder 2026-10-24; free on Google Fonts). */
+/** TikTok's own caption font (founder 2026-10-24; free on Google Fonts). Texts made before 2026-12-23 start in it. */
 export const DEFAULT_FONT = "TikTok Sans";
+
+/**
+ * The font every new text starts with (founder 2026-12-23): TikTok Sans locked to weight 685 and 90% width, line
+ * spacing 1.19, the closest fit to the text on the library's top reels (measured against their pixels). One
+ * self-hosted file (public/fonts, @font-face in globals.css and CLASSIC_FACE): its single-value weight and width
+ * make the browser clamp every request (the editor, the line breaks and the export ask for 800) to 685 and 90%.
+ */
+export const CLASSIC_FONT = "TikTok Classic";
+export const CLASSIC_FONT_FILE = "/fonts/tiktok-sans-var-latin.woff2";
+export const CLASSIC_FACE = (src: string) => `@font-face{font-family:"${CLASSIC_FONT}";src:url(${src}) format("woff2");font-weight:685;font-stretch:90%;font-style:normal;font-display:swap}`;
+/** New text: the Classic font, its thin outline style and this size (percent of the frame height). */
+export const NEW_TEXT_FONT = CLASSIC_FONT;
+export const NEW_TEXT_SIZE = 3.4;
+/** Line spacing a text is drawn with (preview and export). */
+export const lineHeightFor = (font: string) => (font === CLASSIC_FONT ? 1.19 : 1.12);
 
 /** Every font the text picker offers: TikTok Sans first, Arial, the built-in ones, system ones, then Google. A text's `font` is a key or a family name. */
 export const FONT_CHOICES: { id: string; label: string }[] = [
+  { id: CLASSIC_FONT, label: CLASSIC_FONT },
   { id: DEFAULT_FONT, label: DEFAULT_FONT },
   { id: "Arial", label: "Arial Bold" },
   ...(Object.keys(FONTS) as FontKey[]).map((k) => ({ id: k, label: FONTS[k].label })),
@@ -50,7 +66,7 @@ export const FONT_CHOICES: { id: string; label: string }[] = [
 ];
 
 export const fontLabel = (font: string) => (font in FONTS ? FONTS[font as FontKey].label : font === "Arial" ? "Arial Bold" : font);
-export const fontCss = (font: string) => (font in FONTS ? FONTS[font as FontKey].css : font === DEFAULT_FONT ? `var(--font-tiktok-sans, "TikTok Sans"), sans-serif` : `"${font}", sans-serif`);
+export const fontCss = (font: string) => (font in FONTS ? FONTS[font as FontKey].css : font === CLASSIC_FONT ? `"${CLASSIC_FONT}", sans-serif` : font === DEFAULT_FONT ? `var(--font-tiktok-sans, "TikTok Sans"), sans-serif` : `"${font}", sans-serif`);
 
 const loaded = new Set<string>();
 const familyParam = (f: string) => encodeURIComponent(f).replace(/%20/g, "+");
@@ -61,7 +77,7 @@ const familyParam = (f: string) => encodeURIComponent(f).replace(/%20/g, "+");
  */
 export function loadFonts(fonts: readonly string[], previewText?: string) {
   if (typeof document === "undefined") return;
-  const families = fonts.filter((f) => !(f === DEFAULT_FONT && document.querySelector?.("[data-editor-fonts]")) && !(f in FONTS) && !(SYSTEM_FONTS as readonly string[]).includes(f) && !loaded.has(`${f}|${previewText ?? ""}`));
+  const families = fonts.filter((f) => f !== CLASSIC_FONT && !(f === DEFAULT_FONT && document.querySelector?.("[data-editor-fonts]")) && !(f in FONTS) && !(SYSTEM_FONTS as readonly string[]).includes(f) && !loaded.has(`${f}|${previewText ?? ""}`));
   if (!families.length) return;
   const add = (href: string, keys: string[], onError?: () => void) => {
     const link = document.createElement("link");
@@ -100,8 +116,8 @@ export const TEXT_COLORS = ["#ffffff", "#000000", "#facc15", "#f97316", "#ef4444
 
 /** A STYLE_PRESETS id (src/lib/text-styles.ts); the 4 below are the original ones the old editor still lists. */
 export type TextStyle = string;
-/** Style new on-screen text starts in: white with a soft shadow, no outline. The look nearly every reel in the library uses (61 creators checked, founder 2026-12-23). */
-export const DEFAULT_TEXT_STYLE: TextStyle = "shadow";
+/** Style new on-screen text starts in: white with a thin black outline, the edge on the library's top reels (founder 2026-12-23). */
+export const DEFAULT_TEXT_STYLE: TextStyle = "outline-classic";
 export const TEXT_STYLES: { id: TextStyle; label: string }[] = [
   { id: "outline", label: "Outline" },
   { id: "box", label: "Box" },

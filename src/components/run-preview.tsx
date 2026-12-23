@@ -9,7 +9,7 @@ import { type Seg, fileAt, pieceAdjust, pieceSpans, segAt, showsAt, timeline, vi
 import { pieceEnd, soundPieces } from "@/lib/sound";
 import { Pause, Play } from "lucide-react";
 import { round1 } from "@/lib/client";
-import { fontCss, loadFonts } from "@/lib/studio-data";
+import { fontCss, lineHeightFor, loadFonts } from "@/lib/studio-data";
 import { textLook } from "@/lib/text-styles";
 import { textLines } from "@/lib/text-lines";
 import type { Reference, Run, TextLayer } from "@/lib/types";
@@ -551,7 +551,7 @@ function TextRender({ x, editing, onDone }: { x: TextLayer; editing: boolean; on
   }, []);
   const look = textLook(x.style, x.color, x.second);
   const shown = editing ? x.text : textLines(x, look);
-  const base: React.CSSProperties = { fontFamily: fontCss(x.font), fontSize: `${x.size}cqh`, fontWeight: 800, lineHeight: 1.12, textAlign: "center", whiteSpace: editing ? "pre-wrap" : "pre", overflowWrap: "break-word", display: "block", outline: "none" };
+  const base: React.CSSProperties = { fontFamily: fontCss(x.font), fontSize: `${x.size}cqh`, fontWeight: 800, lineHeight: lineHeightFor(x.font), textAlign: "center", whiteSpace: editing ? "pre-wrap" : "pre", overflowWrap: "break-word", display: "block", outline: "none" };
   const editable = {
     contentEditable: editing,
     suppressContentEditableWarning: true,

@@ -12,7 +12,7 @@ import { ArrowLeft, Check, ChevronDown, Film, FolderOpen, Loader2, PenLine, Refr
 
 import { analyzeVideo } from "@/lib/analyze";
 import { CHARACTERS, characterById } from "@/lib/characters";
-import { DEFAULT_FONT, DEFAULT_TEXT_STYLE } from "@/lib/studio-data";
+import { DEFAULT_TEXT_STYLE, NEW_TEXT_FONT, NEW_TEXT_SIZE } from "@/lib/studio-data";
 import { type Adjust, speedOf } from "@/lib/adjust";
 import { reconcileGeneration } from "@/lib/generation-edit";
 import { soundPieces } from "@/lib/sound";
@@ -853,7 +853,7 @@ export function RunView() {
       const overlaps = base && base.start < we - 0.01 && base.end > ws + 0.01;
       const item: TextLayer = base
         ? { ...base, id: uid(), text, start: ws, end: we, y: overlaps && !template ? Math.min(90, base.y + 12) : base.y }
-        : { id: uid(), text, start: ws, end: we, x: 50, y: TEXT_Y.top, size: 4.6, font: DEFAULT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE };
+        : { id: uid(), text, start: ws, end: we, x: 50, y: TEXT_Y.top, size: NEW_TEXT_SIZE, font: NEW_TEXT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE };
       return i >= 0 ? [...t.slice(0, i + 1), item, ...t.slice(i + 1)] : [...t, item];
     });
     commitTexts();
@@ -1027,7 +1027,7 @@ export function RunView() {
     }
     // First video for a copied shot: its captions go on screen over it (editable like any text), one after another
     // ("1. ... / 2. ..." = two captions, each its share of the clip). Always the demo look (founder 2026-10-29):
-    // TikTok Sans, white with a black outline; only the position follows the viral video. To the millisecond: the first
+    // the new-text look (TikTok Classic, white, thin black outline, 2026-12-23); only the position follows the viral video. To the millisecond: the first
     // starts on the clip's first frame, the last ends on its last, no gap between them.
     const suggested = list.find((x) => x.id === clipId)?.text;
     if (withCaptions && now && !old && suggested) {
@@ -1036,7 +1036,7 @@ export function RunView() {
       const edge = (k: number) => (k === captions.length ? ms(now.offset + now.len) : ms(now.offset + k * each));
       nextTexts = [...nextTexts, ...captions.map((t, k): TextLayer => ({
         id: uid(), text: t, start: edge(k), end: edge(k + 1),
-        x: 50, y: viralCaptionY(), size: 4.6, font: DEFAULT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE, second: "#000000",
+        x: 50, y: viralCaptionY(), size: NEW_TEXT_SIZE, font: NEW_TEXT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE, second: "#000000",
       }))];
     }
     save({ demo: nextRun.demo, texts: nextTexts });
