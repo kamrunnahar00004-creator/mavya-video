@@ -100,6 +100,8 @@ export const TEXT_COLORS = ["#ffffff", "#000000", "#facc15", "#f97316", "#ef4444
 
 /** A STYLE_PRESETS id (src/lib/text-styles.ts); the 4 below are the original ones the old editor still lists. */
 export type TextStyle = string;
+/** Style new on-screen text starts in: white with a soft shadow, no outline. The look nearly every reel in the library uses (61 creators checked, founder 2026-12-23). */
+export const DEFAULT_TEXT_STYLE: TextStyle = "shadow";
 export const TEXT_STYLES: { id: TextStyle; label: string }[] = [
   { id: "outline", label: "Outline" },
   { id: "box", label: "Box" },

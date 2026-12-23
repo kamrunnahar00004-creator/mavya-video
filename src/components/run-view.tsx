@@ -12,7 +12,7 @@ import { ArrowLeft, Check, ChevronDown, Film, FolderOpen, Loader2, PenLine, Refr
 
 import { analyzeVideo } from "@/lib/analyze";
 import { CHARACTERS, characterById } from "@/lib/characters";
-import { DEFAULT_FONT } from "@/lib/studio-data";
+import { DEFAULT_FONT, DEFAULT_TEXT_STYLE } from "@/lib/studio-data";
 import { type Adjust, speedOf } from "@/lib/adjust";
 import { reconcileGeneration } from "@/lib/generation-edit";
 import { soundPieces } from "@/lib/sound";
@@ -853,7 +853,7 @@ export function RunView() {
       const overlaps = base && base.start < we - 0.01 && base.end > ws + 0.01;
       const item: TextLayer = base
         ? { ...base, id: uid(), text, start: ws, end: we, y: overlaps && !template ? Math.min(90, base.y + 12) : base.y }
-        : { id: uid(), text, start: ws, end: we, x: 50, y: TEXT_Y.top, size: 4.6, font: DEFAULT_FONT, color: "#ffffff", style: "outline" };
+        : { id: uid(), text, start: ws, end: we, x: 50, y: TEXT_Y.top, size: 4.6, font: DEFAULT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE };
       return i >= 0 ? [...t.slice(0, i + 1), item, ...t.slice(i + 1)] : [...t, item];
     });
     commitTexts();
@@ -1036,7 +1036,7 @@ export function RunView() {
       const edge = (k: number) => (k === captions.length ? ms(now.offset + now.len) : ms(now.offset + k * each));
       nextTexts = [...nextTexts, ...captions.map((t, k): TextLayer => ({
         id: uid(), text: t, start: edge(k), end: edge(k + 1),
-        x: 50, y: viralCaptionY(), size: 4.6, font: DEFAULT_FONT, color: "#ffffff", style: "outline", second: "#000000",
+        x: 50, y: viralCaptionY(), size: 4.6, font: DEFAULT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE, second: "#000000",
       }))];
     }
     save({ demo: nextRun.demo, texts: nextTexts });

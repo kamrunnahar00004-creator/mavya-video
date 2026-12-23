@@ -1,5 +1,5 @@
 import type { Clip, Project, Reference, Run, Slot, TextLayer } from "@/lib/types";
-import { DEFAULT_FONT } from "@/lib/studio-data";
+import { DEFAULT_FONT, DEFAULT_TEXT_STYLE, type TextStyle } from "@/lib/studio-data";
 import { touchesEdit } from "@/lib/edit-version";
 
 /** Hook remixes until the text model is connected: same energy, aimed at the product. */
@@ -432,8 +432,8 @@ export function buildProject(run: Run, ref: Reference | null): Project {
     refTitle: ref?.title ?? "",
     slots,
     texts: [
-      { id: uid(), text: run.hook.text || "How is this tool even legal?", start: 0, end: hookEnd, x: 50, y: TEXT_Y[run.hook.textPos ?? "top"], size: 5.2, font: DEFAULT_FONT, color: "#ffffff", style: "outline" },
-      ...(ctaStart !== null ? [{ id: uid(), text: "Link in bio", start: round1(ctaStart), end: round1(total), x: 50, y: 50, size: 4.6, font: DEFAULT_FONT, color: "#ffffff", style: "outline" }] : []),
+      { id: uid(), text: run.hook.text || "How is this tool even legal?", start: 0, end: hookEnd, x: 50, y: TEXT_Y[run.hook.textPos ?? "top"], size: 5.2, font: DEFAULT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE },
+      ...(ctaStart !== null ? [{ id: uid(), text: "Link in bio", start: round1(ctaStart), end: round1(total), x: 50, y: 50, size: 4.6, font: DEFAULT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE }] : []),
     ],
   };
 }
@@ -446,11 +446,12 @@ export function runTexts(run: Run): TextLayer[] {
   const h = run.hook;
   // No hook clip in the video yet: its words wait in hook.text (founder 2026-12-03, the hook is a clip like any other).
   if (!h.text || !h.generated || h.removed) return [];
-  return [hookTextItem(h, h.text, Math.max(0.5, (h.end ?? 3) - (h.start ?? 0)))];
+  // Old saved runs keep the outline they were made with (the shadow default is for new text only, Codex 2026-12-23).
+  return [hookTextItem(h, h.text, Math.max(0.5, (h.end ?? 3) - (h.start ?? 0)), "outline")];
 }
 
 /** The hook's text over the hook (0 to `end`), in the place and look last saved on the hook. */
-export function hookTextItem(h: Run["hook"], text: string, end: number): TextLayer {
+export function hookTextItem(h: Run["hook"], text: string, end: number, fallbackStyle: TextStyle = DEFAULT_TEXT_STYLE): TextLayer {
   return {
     id: "hook",
     text,
@@ -461,7 +462,7 @@ export function hookTextItem(h: Run["hook"], text: string, end: number): TextLay
     size: h.textSize ?? 4.6,
     font: h.font ?? DEFAULT_FONT,
     color: h.color ?? "#ffffff",
-    style: h.textStyle ?? "outline",
+    style: h.textStyle ?? fallbackStyle,
   };
 }
 
