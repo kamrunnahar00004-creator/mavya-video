@@ -419,7 +419,12 @@ export function SyncedAudio({ src, at, playing, volume }: { src: string; at: num
   useEffect(() => {
     const a = ref.current;
     if (!a || a.readyState < 1 || at === null) return;
-    if (playing ? Math.abs(a.currentTime - at) > 0.35 : Math.abs(a.currentTime - at) > 0.05) a.currentTime = at;
+    if (playing ? Math.abs(a.currentTime - at) > 0.35 : Math.abs(a.currentTime - at) > 0.05) {
+      a.currentTime = at;
+      // A song shorter than its bar ends (the element stops) before soundAt loops it back: start it again
+      // (founder 2026-12-23: a 16.1 s song under a 19.6 s video went silent at 0:16).
+      if (playing && a.paused) void a.play().catch(() => undefined);
+    }
   }, [at, playing]);
   // Browsers block sound until the page is clicked once: start it on the first click or key press anywhere.
   useEffect(() => {
