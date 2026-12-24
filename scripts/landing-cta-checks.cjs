@@ -9,7 +9,7 @@ let checks = 0;
 const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
 const s = fs.readFileSync('src/components/landing.tsx', 'utf8');
 
-ok(/An AI face says a hook with millions of views\. Then your app demo plays\./.test(s), 'subtitle: AI face says the hook, then the app demo (founder 2026-12-24, was "No filming..." from 12-05)');
+ok(/No filming\. An AI face says the hook, then your app demo plays\. Ready in 2 minutes\./.test(s), 'subtitle: no filming, AI face says the hook, then the app demo (founder 2026-12-05, kept 12-24)');
 ok(!/For your app<\/span>/.test(s) && !/My sister is actually nuts/.test(s), 'no script card: the video on the right explains it');
 ok((s.match(/>\s*Make my hook\s*</g) || []).length === 2 && !/>\s*Start free trial\s*</.test(s) && !/free hooks/.test(s) && !/>\s*Sign up\s*</.test(s), 'hero and last call say Make my hook: the next page picks a hook (founder 2026-12-16, was Start free trial since 12-12); never "free hooks"');
 ok(!/See pricing/.test(s) && !/href="\/pricing"/.test(s) && !/>\s*Billing\s*</.test(s), 'one button in the hero: no See pricing (founder 2026-12-14: 9 of 10 Meta visitors who tapped it left)');

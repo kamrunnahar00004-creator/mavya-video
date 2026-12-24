@@ -59,11 +59,11 @@ export function Landing() {
                 Layout (founder pick "B", impeccable typeset): the pain is the heading's quiet first line, the answer is the
                 big part in two clean lines, only "viral hook." in blue. One heading, so it reads as one sentence. */}
             <h1 className="text-[clamp(40px,11.2vw,46px)] font-semibold leading-[1.02] tracking-[-0.03em] sm:text-[64px]">
-              <span className="mb-4 block text-[19px] font-semibold leading-snug tracking-[-0.01em] text-muted sm:text-[21px]">Your demo gets no views?</span>
-              <span className="block text-balance">Start from a <span className="text-accent">viral hook.</span></span>
+              <span className="mb-4 block text-[19px] font-semibold leading-snug tracking-[-0.01em] text-muted sm:text-[21px]">Your app demo gets no views?</span>
+              <span className="block text-balance">Start with a <span className="text-accent">viral hook.</span></span>
             </h1>
             <p className="mt-6 max-w-[470px] text-pretty text-[18px] leading-[1.6] text-muted">
-              An AI face says a hook with millions of views. Then your app demo plays.
+              No filming. An AI face says the hook, then your app demo plays. Ready in 2 minutes.
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-3">

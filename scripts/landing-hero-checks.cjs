@@ -7,11 +7,11 @@ let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 // Founder 2026-12-05: clearer headline and subhead (what it does, for whom, no filming).
 // Founder 2026-12-24: the "no views" angle for everyone (marketing brain H-landing). Both lines may wrap, balanced.
-ok(/<span className="mb-4 block text-\[19px\] font-semibold[^"]*text-muted sm:text-\[21px\]">Your demo gets no views\?<\/span>/.test(landing), "hero: the pain is the heading's small first line (founder 2026-12-24, option B)");
+ok(/<span className="mb-4 block text-\[19px\] font-semibold[^"]*text-muted sm:text-\[21px\]">Your app demo gets no views\?<\/span>/.test(landing), "hero: the pain is the heading's small first line (founder 2026-12-24, option B)");
 ok(!landing.includes("Remake any viral reel</span>"), "old headline gone");
 ok(/<h1 className="text-\[clamp\(40px,11\.2vw,46px\)\][^"]*sm:text-\[64px\]"/.test(landing), "hero size: Start from a / viral hook. in two lines on phones and in the desktop column");
-ok(landing.includes('<span className="block text-balance">Start from a <span className="text-accent">viral hook.</span></span>'), "hero: the answer is the big part, only viral hook in blue");
-ok(landing.includes("An AI face says a hook with millions of views. Then your app demo plays."), "subhead, two short sentences (founder 2026-12-24)");
+ok(landing.includes('<span className="block text-balance">Start with a <span className="text-accent">viral hook.</span></span>'), "hero: the answer is the big part, only viral hook in blue");
+ok(landing.includes("No filming. An AI face says the hook, then your app demo plays. Ready in 2 minutes."), "subhead: the original (founder 2026-12-24: it was better)");
 ok(!landing.includes("The reel that started Mavya"), "no proof line under the button: the Result card beside it shows 20.2K (founder 2026-12-24: too much text)");
 ok(!landing.includes("Turn your app demo") && !landing.includes("into a viral reel"), "old headline gone");
 ok(!landing.includes("AI made building easy"), "old slogan gone from hero");

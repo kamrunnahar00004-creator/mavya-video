@@ -40,8 +40,8 @@ unless marked), worked / failed, do better.
   creator?" 339. These two are the "fired UGC" side of H-angle; the "no views" reels must beat them at the same age.
   Account median of the last 10 reels: not recorded yet (need the founder's view counts).
 - H-landing (LIVE 12-24, founder: "change landing page", for everyone incl. Meta ad visitors): home hero now says
-  (small grey) "Your demo gets no views?" then big "Start from a viral hook." Sub "An AI face says a hook with millions
-  of views. Then your app demo plays." Button "Make my hook". First live version (longer, with a proof line) was cut the
+  (small grey) "Your app demo gets no views?" then big "Start with a viral hook." Sub (original, founder 12-24) "No filming. An AI face
+  says the hook, then your app demo plays. Ready in 2 minutes." Button "Make my hook". First live version (longer, with a proof line) was cut the
   same day: founder said it looked bad with too much text. Was "Remake any viral reel for
   your app". Decides: Meta visit to signup (was ~12%, 11 of ~92, 12-16 to 12-24) and checkout to trial. Data: ~100 Meta
   visitors. Note: the Meta ad still says "500 users", so ad and page no longer match; the H-flow count restarts 12-24.
