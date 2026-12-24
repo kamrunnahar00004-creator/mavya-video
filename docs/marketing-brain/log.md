@@ -36,3 +36,6 @@ unless marked), worked / failed, do better.
   angle. A Wren profile = second ICP (e.g. UGC creators). Needs its own account (an account's audience is built per
   account) and its own bio link (utm_source=ig_wren vs ig_summer) so signups split in npm run funnel. Not clean: face
   and account age differ too, so judge by who starts trials, not views alone. Not started.
+- 12-24 IG views (measured, still climbing): "i fired my UGC girlie, am i wrong??" 380; "am i wrong for firing my UGC
+  creator?" 339. These two are the "fired UGC" side of H-angle; the "no views" reels must beat them at the same age.
+  Account median of the last 10 reels: not recorded yet (need the founder's view counts).
