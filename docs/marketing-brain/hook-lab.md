@@ -6,7 +6,8 @@ name "this app"). Rules: no em dashes, simple words, no "steal", no promised res
 person's mouth. Lines marked (proof) need a real side-by-side before use.
 
 How we judge: post organic on IG, log views, 3 s hold and avg watch per hook below. Winner = 3x the median of our last
-10 reels. Winners go to the Meta ad. Status column: blank = not posted.
+10 reels. Winners go to the Meta ad. Founder rule 12-24: the numbered lists hold ONLY unused hooks. When a hook is used, delete it from the list and add
+a row to the Results log (so its numbers are kept).
 
 ## A. Judgment words
 1. My app demo was so boring even my mom skipped it 💀
@@ -79,10 +80,10 @@ How we judge: post organic on IG, log views, 3 s hold and avg watch per hook bel
 
 ## J. Short meme lines
 52. App founders, why are your demos so boring 💀
-53. POV: you launched your app and the demo got 40 views 😭
 54. Me watching my app demo flop for the 10th time 😭
 55. Nobody: ... App founders: "here's a quick demo of my app" 💀
 
 ## Results log
-| # | Date posted | Views | 3 s hold | Avg watch | Note |
-|---|---|---|---|---|---|
+| # | Hook as posted | Date posted | Views | 3 s hold | Avg watch | Note |
+|---|---|---|---|---|---|---|
+| 53 | POV: you launched your app and the demo got 40 views 💀 | 2026-12-24 | | | | Olivia face, raised-hand reaction |
