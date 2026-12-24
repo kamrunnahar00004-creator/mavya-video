@@ -66,3 +66,7 @@ unless marked), worked / failed, do better.
   Still zero profile visits, so the reel earns attention but gives no reason to find the product. Do better: the next
   no-views reel needs a reason to tap the profile (on-screen "app in bio" end card, or caption CTA), tested alone.
 
+- 12-25 founder insight for H-ad2: the old "500 users" ad demos the editor inside the app, but ad visitors now land in
+  /start (pick a hook, then card). What they saw is not what they get, which may explain checkout to trial (9 to 1).
+  The #53 reel's demo shows the /start flow itself, so the new ad matches three ways: pain (no views), page (landing
+  hero), product (what /start gives). If checkout to trial jumps with H03, the mismatch was the leak, not the card.
