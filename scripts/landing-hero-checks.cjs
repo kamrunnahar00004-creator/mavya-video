@@ -7,17 +7,17 @@ let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 // Founder 2026-12-05: clearer headline and subhead (what it does, for whom, no filming).
 // Founder 2026-12-24: the "no views" angle for everyone (marketing brain H-landing). Both lines may wrap, balanced.
-ok(landing.includes('<span className="block text-balance">Your app demo gets no views.</span>'), "hero line 1: the pain");
+ok(/<span className="mb-4 block text-\[19px\] font-semibold[^"]*text-muted sm:text-\[21px\]">Your demo gets no views\?<\/span>/.test(landing), "hero: the pain is the heading's small first line (founder 2026-12-24, option B)");
 ok(!landing.includes("Remake any viral reel</span>"), "old headline gone");
-ok(/<h1 className="text-\[clamp\(30px,8\.6vw,38px\)\][^"]*sm:text-\[52px\]"/.test(landing) && !/lg:text-\[56px\]/.test(landing), "hero size fits line 1 on phones and in the desktop column");
-ok(landing.includes('<span className="block text-balance text-accent">Start from a hook that already went viral.</span>'), "hero line 2: the way out");
-ok(landing.includes("Pick a reel with millions of views. An AI face says that hook about your app, then your demo plays. You never go on camera."), "subhead (founder 2026-12-24)");
-ok(/Cancel anytime\.<\/p>\s*\{\/\*[^*]*\*\/\}\s*<p className="mt-2 text-\[13\.5px\] text-soft">The reel that started Mavya: 20\.2K views, 582 active users\.<\/p>/.test(landing), "proof line right under the button note (first phone screen)");
+ok(/<h1 className="text-\[clamp\(40px,11\.2vw,46px\)\][^"]*sm:text-\[64px\]"/.test(landing), "hero size: Start from a / viral hook. in two lines on phones and in the desktop column");
+ok(landing.includes('<span className="block text-balance">Start from a <span className="text-accent">viral hook.</span></span>'), "hero: the answer is the big part, only viral hook in blue");
+ok(landing.includes("An AI face says a hook with millions of views. Then your app demo plays."), "subhead, two short sentences (founder 2026-12-24)");
+ok(!landing.includes("The reel that started Mavya"), "no proof line under the button: the Result card beside it shows 20.2K (founder 2026-12-24: too much text)");
 ok(!landing.includes("Turn your app demo") && !landing.includes("into a viral reel"), "old headline gone");
 ok(!landing.includes("AI made building easy"), "old slogan gone from hero");
 ok(page.includes('title: "Mavya: your app demo gets no views"'), "page title matches the hero");
 ok(!/[–—]/.test(landing + page), "no em/en dashes");
-ok(/<h1 className="[^"]*tracking-\[-0\.02em\]/.test(landing), "hero tracking -0.02em");
+ok(/<h1 className="[^"]*tracking-\[-0\.03em\]/.test(landing), "hero tracking -0.03em (bigger display size)");
 const pair = fs.readFileSync("src/components/hook-pair.tsx", "utf8");
 // Three before/after pairs: the original viral hook and the founder's posted Mavya hook with its own subtitle (2026-11-24).
 const pairs = [1, 2, 3];
