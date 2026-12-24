@@ -1,6 +1,7 @@
 # Test log
 
-Format: date, what, expected, result (measured unless marked), next.
+Format (playbook.md): date, hypothesis, expected + the number that decides it + data needed, result (measured
+unless marked), worked / failed, do better.
 
 ## 2026-12-24: "i fired my UGC girlie" reel (Summer Viola IG + FB)
 - What: proof right after hook, numbered steps 1-4, Classic font, CTA "link in bio".
@@ -16,3 +17,9 @@ Format: date, what, expected, result (measured unless marked), next.
 ## 2026-12-24: next angle chosen (founder)
 - "Your demo gets no views. Start from a hook that already went viral." Scored 100 in customers.md. Test after the
   "i fired my UGC girlie" reel. Hook words from customers: "watched for 1.5 seconds and moved on".
+
+## 2026-12-24: OPEN hypotheses (ICP not decided)
+- H-ICP: app founders pay; UGC creators are the organic audience. Decides: who starts trials and pays. Data: 10 trials.
+- H-angle: "demo gets no views, start from a viral hook" beats "fired my UGC creator". Decides: 3 s hold + signups per
+  1,000 views. Data: 2 reels each, ~150 viewers each.
+- H-hook: person drama / "years of pain + NOW I find this" hooks beat product hooks for our account (library says yes).

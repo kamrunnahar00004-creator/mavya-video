@@ -1,5 +1,8 @@
 # Mavya marketing brain: start here
 
+**HARD RULE: follow playbook.md. ICP is not decided; every belief is a hypothesis: write it in log.md before
+the test, then save what worked and what failed, plus one line on what to do better.**
+
 Read this folder before writing any reel, hook, caption, ad or landing copy. Claude and Codex both read it.
 Idea from Greg Isenberg's "How to Become a Marketing Engineer" (ch 3): agents learn from examples, not adjectives.
 
@@ -17,6 +20,7 @@ that is an opinion or a rule. Numbers are labeled: measured, or estimate.
 ## Files
 | File | What is in it |
 |---|---|
+| playbook.md | HARD RULE: the test loop, lessons from the book, 90-day plan, open to-dos |
 | customers.md | Who signs up, their words, angle scores, positioning, competitors |
 | offers.md | Price, trial, what we can promise |
 | voice.md | Copy rules and the reel format that works for us |
