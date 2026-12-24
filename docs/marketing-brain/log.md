@@ -27,3 +27,5 @@ unless marked), worked / failed, do better.
   It is a whole-flow test, not a message test; count only Meta signups since 12-12. Decides: trials per checkout.
   Pass: 3+ trials in 30 Meta checkouts (~$100 per trial, estimate). Fail: 1 or fewer, then pause the ad and test the
   card step (free hook flow). Same ad, no message change during the test. Status 12-24: 11 checkouts, 1 trial (failed card).
+- H-price (later, founder 12-24): $59 trial with a $29 downsell on cancel. Halves ad payback (about $80 per payer is
+  under 2 months at $59, estimate). Run only after the flow test (H-flow, then free hook) has a verdict, one change at a time.
