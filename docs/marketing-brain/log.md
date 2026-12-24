@@ -23,3 +23,7 @@ unless marked), worked / failed, do better.
 - H-angle: "demo gets no views, start from a viral hook" beats "fired my UGC creator". Decides: 3 s hold + signups per
   1,000 views. Data: 2 reels each, ~150 viewers each.
 - H-hook: person drama / "years of pain + NOW I find this" hooks beat product hooks for our account (library says yes).
+- H-flow (founder 12-24): the /start flow (pick hook before trial, LIVE 12-12 12e3374) turns Meta checkouts into trials.
+  It is a whole-flow test, not a message test; count only Meta signups since 12-12. Decides: trials per checkout.
+  Pass: 3+ trials in 30 Meta checkouts (~$100 per trial, estimate). Fail: 1 or fewer, then pause the ad and test the
+  card step (free hook flow). Same ad, no message change during the test. Status 12-24: 11 checkouts, 1 trial (failed card).
