@@ -1,0 +1,14 @@
+# Test log
+
+Format: date, what, expected, result (measured unless marked), next.
+
+## 2026-12-24: "i fired my UGC girlie" reel (Summer Viola IG + FB)
+- What: proof right after hook, numbered steps 1-4, Classic font, CTA "link in bio".
+- Expected: better hold than the old reel.
+- FB result at ~1 h, 43 viewers: avg watch 7 s (old 4 s), 40% watched (old 19%), 65% hold at 3 s (old 43%),
+  ~12% still watching at 10 s then flat to the end. 95.5% non-followers.
+- Next: IG insights at 24 h and 48 h. If it holds past ~150 viewers, make the ad version and pause the old ad;
+  turn the old one back on within ~7 days if the new one loses.
+
+## 2026-12-16 to 12-24: Meta ad "500 users reel v1"
+- ~101 visits, 10 signups, 8 checkout, 1 trial (later failed charge). Signup to checkout is fine; volume is the gap.
