@@ -61,4 +61,8 @@ unless marked), worked / failed, do better.
   Decides: Meta cost per signup and checkout to trial vs the old ad (~$8 per signup, 11 checkouts to 1 trial since 12-12).
   Pass: under $8 per signup over the first $60 AND 1+ trial by 15 checkouts. Fail: over $12 per signup over $60.
   Watch: 0 profile visits organic means people watched but did not seek the product; the ad's button tests intent directly.
+- 12-25 #53 day 2 (measured): 900 views, 794 viewers, 99.8% non-followers, 2 likes, 12 saves, 0 shares, 0 comments,
+  0 profile visits, 0 follows. Saves 1.3% of views (12/900) is the strongest signal yet: people keep it to come back.
+  Still zero profile visits, so the reel earns attention but gives no reason to find the product. Do better: the next
+  no-views reel needs a reason to tap the profile (on-screen "app in bio" end card, or caption CTA), tested alone.
 
