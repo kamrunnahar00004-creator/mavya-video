@@ -32,7 +32,7 @@ unless marked), worked / failed, do better.
 - 12-24 founder decisions: (1) card trial stays; free hook before card is dropped (founder: card trials convert
   better, every site does it). (2) Ads stay small until a reel breaks out organically, then we put money behind that
   reel ("let there be a breakthrough in reel, then we start hammering").
-- H-ICP via profiles (founder idea 12-24): one IG profile per ICP. mayagrace180 (Olivia) = app founders, "no views"
+- H-ICP via profiles (founder idea 12-24): one IG profile per ICP. summe.rviola (Olivia) = app founders, "no views"
   angle. A Wren profile = second ICP (e.g. UGC creators). Needs its own account (an account's audience is built per
   account) and its own bio link (utm_source=ig_wren vs ig_summer) so signups split in npm run funnel. Not clean: face
   and account age differ too, so judge by who starts trials, not views alone. Not started.
