@@ -6,14 +6,16 @@ const page = fs.readFileSync("src/app/page.tsx", "utf8");
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 // Founder 2026-12-05: clearer headline and subhead (what it does, for whom, no filming).
-// Founder 2026-12-05: three lines looked weird. Line 1 never wraps; the size shrinks on phones so it still fits.
-ok(landing.includes('<span className="block whitespace-nowrap">Remake any viral reel</span>'), "hero line 1, one line");
+// Founder 2026-12-24: the "no views" angle for everyone (marketing brain H-landing). Both lines may wrap, balanced.
+ok(landing.includes('<span className="block text-balance">Your app demo gets no views.</span>'), "hero line 1: the pain");
+ok(!landing.includes("Remake any viral reel</span>"), "old headline gone");
 ok(/<h1 className="text-\[clamp\(30px,8\.6vw,38px\)\][^"]*sm:text-\[52px\]"/.test(landing) && !/lg:text-\[56px\]/.test(landing), "hero size fits line 1 on phones and in the desktop column");
-ok(landing.includes('<span className="block text-balance text-accent">for your app</span>'), "hero line 2");
-ok(landing.includes("No filming. An AI face says the hook, then your app demo plays. Ready in 2 minutes."), "subhead (founder 2026-12-05: no filming first)");
+ok(landing.includes('<span className="block text-balance text-accent">Start from a hook that already went viral.</span>'), "hero line 2: the way out");
+ok(landing.includes("Pick a reel with millions of views. An AI face says that hook about your app, then your demo plays. You never go on camera."), "subhead (founder 2026-12-24)");
+ok(/Cancel anytime\.<\/p>\s*\{\/\*[^*]*\*\/\}\s*<p className="mt-2 text-\[13\.5px\] text-soft">The reel that started Mavya: 20\.2K views, 582 active users\.<\/p>/.test(landing), "proof line right under the button note (first phone screen)");
 ok(!landing.includes("Turn your app demo") && !landing.includes("into a viral reel"), "old headline gone");
 ok(!landing.includes("AI made building easy"), "old slogan gone from hero");
-ok(page.includes('title: "Mavya: remake any viral reel for your app"'), "page title");
+ok(page.includes('title: "Mavya: your app demo gets no views"'), "page title matches the hero");
 ok(!/[–—]/.test(landing + page), "no em/en dashes");
 ok(/<h1 className="[^"]*tracking-\[-0\.02em\]/.test(landing), "hero tracking -0.02em");
 const pair = fs.readFileSync("src/components/hook-pair.tsx", "utf8");

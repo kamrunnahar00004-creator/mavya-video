@@ -55,11 +55,13 @@ export function Landing() {
         <div className="relative mx-auto grid max-w-[1160px] items-start gap-12 px-5 pb-24 pt-16 lg:grid-cols-[1fr_1fr] lg:pt-24">
           <div className="lg:pt-[96px]">
             <h1 className="text-[clamp(30px,8.6vw,38px)] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px]">
-              <span className="block whitespace-nowrap">Remake any viral reel</span>
-              <span className="block text-balance text-accent">for your app</span>
+              {/* Founder 2026-12-24: the "no views" angle for everyone (was "Remake any viral reel for your app"). Copy
+                  checked with the marketing brain and the copywriting skill; hypothesis H-landing in docs/marketing-brain/log.md. */}
+              <span className="block text-balance">Your app demo gets no views.</span>
+              <span className="block text-balance text-accent">Start from a hook that already went viral.</span>
             </h1>
             <p className="mt-6 max-w-[470px] text-pretty text-[18px] leading-[1.6] text-muted">
-              No filming. An AI face says the hook, then your app demo plays. Ready in 2 minutes.
+              Pick a reel with millions of views. An AI face says that hook about your app, then your demo plays. You never go on camera.
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-3">
@@ -71,6 +73,8 @@ export function Landing() {
             {/* Founder 2026-12-03 (Hormozi): name the result on the button, the risk under it. "$0 today" signals the card.
                 Founder 2026-12-16: "Make my hook" (the next page picks a hook; top converters name the outcome, not the trial). */}
             <p className="mt-4 text-[13.5px] font-semibold text-soft">$0 today. 3 days free. Cancel anytime.</p>
+            {/* Proof on the first phone screen, next to the button (same 20.2K / 582 claim as the Result tab). */}
+            <p className="mt-2 text-[13.5px] text-soft">The reel that started Mavya: 20.2K views, 582 active users.</p>
           </div>
           <div className="flex justify-center py-4">
             <HeroTabs pairs={PAIRS} />

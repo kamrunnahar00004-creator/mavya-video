@@ -39,7 +39,9 @@ unless marked), worked / failed, do better.
 - 12-24 IG views (measured, still climbing): "i fired my UGC girlie, am i wrong??" 380; "am i wrong for firing my UGC
   creator?" 339. These two are the "fired UGC" side of H-angle; the "no views" reels must beat them at the same age.
   Account median of the last 10 reels: not recorded yet (need the founder's view counts).
-- 12-24 PARKED (founder: "i don't mean change landing page now"): /no-views landing copy for the IG bio, ready when asked.
-  H1 "Your app demo gets no views." / "Start from a hook that already went viral." Sub "Pick a reel with millions of
-  views. An AI face says that hook about your app, then your demo plays. You never go on camera." Button "Make my hook".
-  Proof "The reel that started Mavya: 20.2k views, 582 users." Now: test the angle in reels only; Meta ad runs as is.
+- H-landing (LIVE 12-24, founder: "change landing page", for everyone incl. Meta ad visitors): home hero now says
+  "Your app demo gets no views." / "Start from a hook that already went viral." Sub "Pick a reel with millions of views.
+  An AI face says that hook about your app, then your demo plays. You never go on camera." Button "Make my hook".
+  Proof under the button "The reel that started Mavya: 20.2K views, 582 active users." Was "Remake any viral reel for
+  your app". Decides: Meta visit to signup (was ~12%, 11 of ~92, 12-16 to 12-24) and checkout to trial. Data: ~100 Meta
+  visitors. Note: the Meta ad still says "500 users", so ad and page no longer match; the H-flow count restarts 12-24.
