@@ -9,7 +9,10 @@ function sourceOf(user) {
   // Meta sends one campaign as "A | B", "A+|+B", or an unfilled "campaign.name" (ad preview): all count as one row.
   const camp = (s.utm_campaign ?? "").replace(/\+/g, " ").replace(/\s+/g, " ").trim();
   const real = camp && !/^\{*campaign\.name\}*$/i.test(camp);
-  if (s.utm_source) return real ? `${s.utm_source} / ${camp}` : s.utm_source;
+  // utm_content = the ad's name (founder 2026-12-24: new ads carry utm_content={{ad.name}}, e.g. H02_fired_ugc_girlie).
+  const ad = (s.utm_content ?? "").replace(/\+/g, " ").trim();
+  const realAd = ad && !/^\{*ad\.name\}*$/i.test(ad);
+  if (s.utm_source) return [s.utm_source, real ? camp : "", realAd ? ad : ""].filter(Boolean).join(" / ");
   return s.fbclid ? "fb (no utm)" : "none";
 }
 

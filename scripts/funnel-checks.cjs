@@ -9,6 +9,8 @@ const check = (name, fn) => { fn(); n += 1; };
 check("source: utm_source with campaign", () => assert.equal(sourceOf(u("a", "x", { utm_source: "fb", utm_campaign: "reel2" })), "fb / reel2"));
 check("source: Meta's + spelling merges with the spaced one", () => assert.equal(sourceOf(u("a", "x", { utm_source: "meta", utm_campaign: "Mavya+|+Signups" })), "meta / Mavya | Signups"));
 check("source: unfilled campaign.name falls back to the source", () => assert.equal(sourceOf(u("a", "x", { utm_source: "meta", utm_campaign: "campaign.name" })), "meta"));
+check("source: ad name from utm_content gets its own row", () => assert.equal(sourceOf(u("a", "x", { utm_source: "meta", utm_campaign: "C", utm_content: "H02_fired_ugc_girlie" })), "meta / C / H02_fired_ugc_girlie"));
+check("source: unfilled ad.name is dropped", () => assert.equal(sourceOf(u("a", "x", { utm_source: "meta", utm_campaign: "C", utm_content: "{{ad.name}}" })), "meta / C"));
 check("source: bare fbclid", () => assert.equal(sourceOf(u("a", "x", { fbclid: "abc" })), "fb (no utm)"));
 check("source: none", () => assert.equal(sourceOf(u("a", "x")), "none"));
 check("stage: trialing is started, not paid", () => { const s = stageOf({ status: "trialing" }); assert.ok(s.started && s.trial && !s.paid); });
