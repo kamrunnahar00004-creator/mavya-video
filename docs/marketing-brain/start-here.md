@@ -17,7 +17,7 @@ that is an opinion or a rule. Numbers are labeled: measured, or estimate.
 ## Files
 | File | What is in it |
 |---|---|
-| customers.md | Who signs up, who pays, what they say |
+| customers.md | Who signs up, their words, angle scores, positioning, competitors |
 | offers.md | Price, trial, what we can promise |
 | voice.md | Copy rules and the reel format that works for us |
 | winning-hooks.md | What the 358-reel library says gets views |
