@@ -45,3 +45,7 @@ unless marked), worked / failed, do better.
   same day: founder said it looked bad with too much text. Was "Remake any viral reel for
   your app". Decides: Meta visit to signup (was ~12%, 11 of ~92, 12-16 to 12-24) and checkout to trial. Data: ~100 Meta
   visitors. Note: the Meta ad still says "500 users", so ad and page no longer match; the H-flow count restarts 12-24.
+- H-account vs content (founder 12-24): summe.rviola numbers are strong; is it the account or the content? Wren profile
+  test started 12-24 with a different ICP reel: "my ugc girlie showed me this, how is this legal lol 🤣". Clean read
+  needs one reel posted on BOTH accounts (same video, same caption); different reels on different accounts mix face,
+  account and content. "how is this legal" is fine organic, not for ads (sounds shady).
