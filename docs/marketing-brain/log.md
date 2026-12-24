@@ -53,3 +53,12 @@ unless marked), worked / failed, do better.
   under 2 h old (measured): 422 views, 291 viewers, 100% non-followers, 1 like, 3 saves, 0 shares, 0 profile visits,
   0 follows. Already past the ~350 "fired UGC" benchmark, in under 2 hours. Gap: nobody went to the profile yet, so no
   path to signup. Re-check at 24 h / 48 h with avg watch and 3 s hold.
+- 12-24 later same day (measured): #53 at 649 views, 584 viewers, 99.8% non-followers, 2 likes, 4 saves, 0 shares,
+  0 profile visits, 0 follows. Nearly 2x the ~350 "fired UGC" benchmark on day 1.
+- H-ad2 (founder 12-24: "this is going as the ad"): reel #53 replaces the "500 users" ad. Why: it beat the organic
+  benchmark, and its message now matches the landing ("Your app demo gets no views?"), so ad and page agree again.
+  One change: the creative only. Same $10/day, same audience, same /start flow. Ad name H03_no_views_40.
+  Decides: Meta cost per signup and checkout to trial vs the old ad (~$8 per signup, 11 checkouts to 1 trial since 12-12).
+  Pass: under $8 per signup over the first $60 AND 1+ trial by 15 checkouts. Fail: over $12 per signup over $60.
+  Watch: 0 profile visits organic means people watched but did not seek the product; the ad's button tests intent directly.
+
