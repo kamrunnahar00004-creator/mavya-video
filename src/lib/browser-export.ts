@@ -17,7 +17,7 @@ export type BrowserText = { png: string; x: number; y: number; start: number; en
 /**
  * Picture quality (founder 2026-11-05: an uploaded iPhone clip must come out looking like the original).
  *
- * Measured in Chrome 156 on Windows through this very file (docs/CODEX_QUALITY_REPORT_2026-11-05_UPLOADED_CLIPS.md):
+ * Measured in Chrome 156 on Windows through this very file (docs/CODEX_QUALITY_REPORT_2026-11-05_UPLOADED_CLIPS.md, in git history before 2026-12-24):
  * fed canvas (RGBX) frames, the hardware H.264 encoder ignores the bitrate. Asked for 10 Mbps it gave 6.7, asked for 30
  * it gave 7.4, so iPhone clips scored VMAF 92 against the original. Asked for a fixed quality instead (quantizer
  * mode, QP 20) it scored 98.6 to 99.7 (VMAF 95 and up: no visible difference), at 23 to 39 Mbps. Chrome's software
