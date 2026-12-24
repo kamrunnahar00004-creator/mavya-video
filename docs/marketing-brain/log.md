@@ -49,6 +49,7 @@ unless marked), worked / failed, do better.
   test started 12-24 with a different ICP reel: "my ugc girlie showed me this, how is this legal lol 🤣". Clean read
   needs one reel posted on BOTH accounts (same video, same caption); different reels on different accounts mix face,
   account and content. "how is this legal" is fine organic, not for ads (sounds shady).
-- 12-24 Wren reel "paid my UGC girlie $500. then this 🤣" (angle 2, $500 UGC), under 2 h old (measured): 422 views,
-  291 viewers, 100% non-followers, 1 like, 3 saves, 0 shares, 0 profile visits, 0 follows. Fast start, beats the
-  ~350 "fired UGC" benchmark already. Gap: nobody went to the profile, so no path to signup yet. Re-check at 24 h / 48 h.
+- 12-24 FIRST "no views" test (summe.rviola, hook-lab #53 "POV: you launched your app and the demo got 40 views 💀"),
+  under 2 h old (measured): 422 views, 291 viewers, 100% non-followers, 1 like, 3 saves, 0 shares, 0 profile visits,
+  0 follows. Already past the ~350 "fired UGC" benchmark, in under 2 hours. Gap: nobody went to the profile yet, so no
+  path to signup. Re-check at 24 h / 48 h with avg watch and 3 s hold.
