@@ -7,3 +7,6 @@
 - Creator DM outreach: stopped 12-22, 10 sent, no result.
 - Wan Replace (11-08) and Genjutsu (11-21) for hooks: slower than Kling, worse output.
 - Hook count promises in copy ("3 free hooks") as the main button: replaced by outcome copy ("Make my hook").
+- Reply inbox never set up (found 12-24): every email says "just reply, I read every email" and the day-5 "quick question" asks
+  what stopped them, but hello@mavya.app had no forward in Namecheap, so every reply since 11-27 was lost (77 emails sent
+  12-16 to 12-24 alone). Do better: test that a reply arrives before any email asks for one.
