@@ -12,3 +12,7 @@ Format: date, what, expected, result (measured unless marked), next.
 
 ## 2026-12-16 to 12-24: Meta ad "500 users reel v1"
 - ~101 visits, 10 signups, 8 checkout, 1 trial (later failed charge). Signup to checkout is fine; volume is the gap.
+
+## 2026-12-24: next angle chosen (founder)
+- "Your demo gets no views. Start from a hook that already went viral." Scored 100 in customers.md. Test after the
+  "i fired my UGC girlie" reel. Hook words from customers: "watched for 1.5 seconds and moved on".
