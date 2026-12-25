@@ -70,3 +70,11 @@ unless marked), worked / failed, do better.
   /start (pick a hook, then card). What they saw is not what they get, which may explain checkout to trial (9 to 1).
   The #53 reel's demo shows the /start flow itself, so the new ad matches three ways: pain (no views), page (landing
   hero), product (what /start gives). If checkout to trial jumps with H03, the mismatch was the leak, not the card.
+- 12-25 H03_no_views_40 PUBLISHED (in review). Same ad set (US UK CA AU | Broad), same budget, same mavya.app URL,
+  utm_content={{ad.name}}. Video = reel #53 ad cut (hook, 20.2k/582 proof, 4 steps, "done", "Make your viral hook"
+  end card), frame-0 thumbnail, Meta library music, AI label ticked. All Advantage+ creative, essential enhancements
+  (Enhance CTA) and interactive experiences OFF. CTA kept "Sign up" (old ad's button, one change). Headline "Start with a
+  viral hook", description "$0 today. 3 days free.". Primary text = founder story (0 users 6 months, 40-130 views,
+  20.2k/582 from one reel), 3 steps, $29 = 20 hook videos at $1.45 vs $60-500 UGC, "Billing starts after 3 days".
+  Old ad "500 users reel v1" to be switched off when H03 is Active (not edited). Baseline old ad, 30 days: $251.10,
+  17 Meta registrations, $14.77 each. Placements include Audience Network: check Breakdown by placement after ~$30.
