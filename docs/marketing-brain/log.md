@@ -93,3 +93,4 @@ unless marked), worked / failed, do better.
   Judge H03 on trials at 100 / 200 visits (rule above), not on early signup cost.
 - H-ad2 main number (founder 12-25): COST PER TRIAL decides, not cost per signup. Old ad: $251 per trial (1 trial,
   card failed). A pricier signup is fine if more signups start trials. Signup reference stays ~$10 (our DB count).
+- 12-25 H03_no_views_40 ACTIVE (thumbnail frame 0 shows). Old "500 users reel v1" switched OFF same day. H03 count starts 2026-12-25 (npm run funnel -- --since 2026-12-25, row H03_no_views_40).
