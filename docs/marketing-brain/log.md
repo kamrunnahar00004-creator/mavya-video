@@ -84,3 +84,7 @@ unless marked), worked / failed, do better.
   link clicks 208, link CTR 3.18%, cost per link click $1.23, landing page views 116 (56% of link clicks),
   Meta registrations 17 ($14.77 each). Our funnel (utm rows) ~26 Meta signups ($9.7 each, estimate from row sums).
   H03 must beat: hook rate 41%, link CTR 3.18%, LPV/click 56%, cost per signup ~$10 (funnel).
+- H-ad2 judging rule (founder 12-25: old ad did not match /start, so trust was low and trials stayed at 1 in 15):
+  safety check at $60 spent (0 signups or over $12 per signup = pause). Early read at 100 Meta visits (Clarity, about
+  $125, ~13 signups, ~7 checkouts expected): 2+ trials = clearly better than 1 in 15. Verdict at ~200 visits / 15
+  checkouts, same size as the old ad's sample: 3+ trials = the mismatch was the leak; 1 or fewer = the card step is the wall.
