@@ -88,3 +88,6 @@ unless marked), worked / failed, do better.
   safety check at $60 spent (0 signups or over $12 per signup = pause). Early read at 100 Meta visits (Clarity, about
   $125, ~13 signups, ~7 checkouts expected): 2+ trials = clearly better than 1 in 15. Verdict at ~200 visits / 15
   checkouts, same size as the old ad's sample: 3+ trials = the mismatch was the leak; 1 or fewer = the card step is the wall.
+- H-ad2 rule fix (founder 12-25: cost per signup swings early; old ad started near $29 per signup, then fell): drop the
+  "$12 per signup at $60" kill line. Use the playbook only: $60 and 0 signups = pause; over $40 per signup = pause.
+  Judge H03 on trials at 100 / 200 visits (rule above), not on early signup cost.
