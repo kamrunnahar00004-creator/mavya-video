@@ -86,4 +86,4 @@ a row to the Results log (so its numbers are kept).
 ## Results log
 | # | Hook as posted | Date posted | Views | 3 s hold | Avg watch | Note |
 |---|---|---|---|---|---|---|
-| 53 | POV: you launched your app and the demo got 40 views 💀 | 2026-12-24 | 900 (day 2) | | | Olivia face; 794 viewers, 99.8% non-followers, 2 likes, 12 saves, 0 shares, 0 profile visits; founder picked it as the next Meta ad (H-ad2) |
+| 53 | POV: you launched your app and the demo got 40 views 💀 | 2026-12-24 | 1,061 (day 2) | | | Olivia face; 948 viewers, 99.8% non-followers, 3 likes, 14 saves, 1 profile visit, 1 follow; 0 shares, 0 profile visits; founder picked it as the next Meta ad (H-ad2) |

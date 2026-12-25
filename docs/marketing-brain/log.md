@@ -78,3 +78,4 @@ unless marked), worked / failed, do better.
   20.2k/582 from one reel), 3 steps, $29 = 20 hook videos at $1.45 vs $60-500 UGC, "Billing starts after 3 days".
   Old ad "500 users reel v1" to be switched off when H03 is Active (not edited). Baseline old ad, 30 days: $251.10,
   17 Meta registrations, $14.77 each. Placements include Audience Network: check Breakdown by placement after ~$30.
+- 12-25 #53 later (measured): 1,061 views, 948 viewers, 3 likes, 14 saves, 0 shares, FIRST profile visit (1) and follow (1).
