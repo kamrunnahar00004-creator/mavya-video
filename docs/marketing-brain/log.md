@@ -97,3 +97,6 @@ unless marked), worked / failed, do better.
 - 12-25 first H03 signup (joh***): picks saved, reached the trial screen, 55s, zero clicks, left. Nothing broken.
   Founder: 1 user says nothing. No /start or trial-screen changes until 100 Meta visits or 20 signups from H03.
   Setup ticks stay (they make it feel like real work).
+- 12-25 founder: old ad was ~10 s and too fast to understand, so even full watches (ThruPlay = full 10 s, 34% of 3 s
+  viewers) may not have known what they got. H03 changes two things at once: slower/clearer (16.6 s) AND the demo now
+  matches /start. A better trial rate cannot say which one did it. ThruPlay % is not comparable (10 s vs 15 s bar).
