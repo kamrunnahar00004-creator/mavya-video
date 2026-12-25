@@ -91,3 +91,5 @@ unless marked), worked / failed, do better.
 - H-ad2 rule fix (founder 12-25: cost per signup swings early; old ad started near $29 per signup, then fell): drop the
   "$12 per signup at $60" kill line. Use the playbook only: $60 and 0 signups = pause; over $40 per signup = pause.
   Judge H03 on trials at 100 / 200 visits (rule above), not on early signup cost.
+- H-ad2 main number (founder 12-25): COST PER TRIAL decides, not cost per signup. Old ad: $251 per trial (1 trial,
+  card failed). A pricier signup is fine if more signups start trials. Signup reference stays ~$10 (our DB count).
