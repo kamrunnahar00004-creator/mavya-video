@@ -79,3 +79,8 @@ unless marked), worked / failed, do better.
   Old ad "500 users reel v1" to be switched off when H03 is Active (not edited). Baseline old ad, 30 days: $251.10,
   17 Meta registrations, $14.77 each. Placements include Audience Network: check Breakdown by placement after ~$30.
 - 12-25 #53 later (measured): 1,061 views, 948 viewers, 3 likes, 14 saves, 0 shares, FIRST profile visit (1) and follow (1).
+- 12-25 OLD AD BASELINE ("500 users reel v1", lifetime ~11-30 to 12-24, Meta Ads Manager, measured): spend $251.10,
+  impressions 6,447, frequency 1.71, CPM $39.15, 3 s plays 2,647 (hook rate 41%), 15 s ThruPlays 902 (14%),
+  link clicks 208, link CTR 3.18%, cost per link click $1.23, landing page views 116 (56% of link clicks),
+  Meta registrations 17 ($14.77 each). Our funnel (utm rows) ~26 Meta signups ($9.7 each, estimate from row sums).
+  H03 must beat: hook rate 41%, link CTR 3.18%, LPV/click 56%, cost per signup ~$10 (funnel).
