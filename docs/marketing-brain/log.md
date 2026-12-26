@@ -119,3 +119,9 @@ unless marked), worked / failed, do better.
   1 trial (or 0) = fix the path to trial more.
   12-27 status: 19 visits, 5 signups, 2 checkouts, 1 trial.
   Founder 12-27: every card trial counts, even a same-day cancel. Fix one stage at a time in order: landing, signup to checkout, trial, trial to paid, retention. Same-day cancels belong to the trial-to-paid stage.
+- 12-27 moo*** path check (Clarity + DB): ad > landing 15 min (FAQ "Do I need to be on camera", "Where do the hooks
+  come from") > picked hook > signup > uploaded OWN photo > card trial > 3 hooks, each ~2 min, all done, all 3 saved
+  ("How is this tool even legal?", "$500", "How to get a PORSCHE in 28 days") > cancel > tried a 4th (out of hooks,
+  "Not now") > deleted account. No JS errors, no rage clicks. Only friction: studio page after Stripe ~6 s to load.
+  Meta CAPI sent CompleteRegistration + StartTrial (billing_events capi rows 18:56 and 18:58 UTC); not sent for
+  ilu*** / dgb*** (pixel not allowed in their browser).
