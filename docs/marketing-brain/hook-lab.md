@@ -87,3 +87,4 @@ a row to the Results log (so its numbers are kept).
 | # | Hook as posted | Date posted | Views | 3 s hold | Avg watch | Note |
 |---|---|---|---|---|---|---|
 | 53 | POV: you launched your app and the demo got 40 views 💀 | 2026-12-24 | 1,061 (day 2) | | | Olivia face; 948 viewers, 99.8% non-followers, 3 likes, 14 saves, 1 profile visit, 1 follow; 0 shares, 0 profile visits; founder picked it as the next Meta ad (H-ad2) |
+| new | Why's nobody talking about the 3-second app hack?? 😏 | 2026-12-25 | low (founder: did not do well) | | | Smirk face. Founder read: drifted from ICP (talks about a "hack", not the founder's pain of launching to no views). Lesson: stay on launched app + demo got no views. |
