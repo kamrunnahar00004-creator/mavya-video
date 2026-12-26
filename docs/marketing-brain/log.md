@@ -106,3 +106,9 @@ unless marked), worked / failed, do better.
   story hook; measured 2 h after posting): 234 views, 190 viewers, 98.7% non-followers, 1 like, 2 saves, 0 shares, 0 comments,
   0 profile visits, 0 follows. Founder: "this direction is really the sauce". Compare at same age vs #53 (649 views /
   4 saves same day). Do better: re-check at day 2; read skip rate + average watch time before calling it.
+- 12-26 H03 FIRST TRIAL, then gone (moo***, measured from DB/Stripe/Clarity, UTC): signup 18:56, trial 18:58 (card),
+  made all 3 trial hooks by 19:07 (18:58, 19:02, 19:07), cancelled 19:10, then deleted the account 19:13 (deletion
+  cancels Stripe now; auth removal after the 6 h grace). No hook after cancel, no money leak. Also dgb***: signup
+  15:25, made a hook, pressed "Start my free trial", left at the card page (checkout expired). H03 so far: 5 signups,
+  2 checkouts, 1 trial (cancelled same session), 0 payers. Open question for founder: trial gives all 3 hooks at once,
+  so a user can take them and leave in 15 min.
