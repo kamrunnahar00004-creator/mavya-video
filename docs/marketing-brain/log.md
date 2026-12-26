@@ -113,3 +113,8 @@ unless marked), worked / failed, do better.
   2 checkouts, 1 trial (cancelled same session), 0 payers. Open question for founder: trial gives all 3 hooks at once,
   so a user can take them and leave in 15 min. Founder 12-27: leave as is, one person; wait for more trials.
 - 12-27 founder: moo*** saved all 3 hooks (Clarity "Save to phone" x3), so the result was not bad. Judge what trial users do (save, stay, cancel) at 5 trials, not before.
+- H-ad2 100-VISIT RULE (founder 12-27, H03 Meta visits counted in Clarity, utm_content=H03_no_views_40):
+  3+ trials by 100 visits = stop fixing anything before trial; work only on trial to paid.
+  2 trials = keep running, work on both, mostly trial to paid.
+  1 trial (or 0) = fix the path to trial more.
+  12-27 status: 19 visits, 5 signups, 2 checkouts, 1 trial.
