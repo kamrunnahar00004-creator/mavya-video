@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import type Stripe from "stripe";
 import { PLANS, type BillingCycle } from "@/lib/plans";
 import { planOfPrice, stripe, stripeEnabled } from "@/lib/server/stripe";
-import { changeSubscription, clearPendingChange, startTrialNow, startedAndPaid } from "@/lib/server/billing-change";
+import { cancelPlan, changeSubscription, clearPendingChange, startTrialNow, startedAndPaid } from "@/lib/server/billing-change";
 import { getSessionUser } from "@/lib/supabase/server";
 import { applyBillingAction, BillingBusy, billingRow, pendingCheckout, trialEligible, withBillingLock, type BillingRow } from "@/lib/server/billing-state";
 import { encodePicks, readPicks, hookUsable, HOOK_GONE } from "@/lib/server/onboarding";
@@ -16,7 +16,7 @@ export const maxDuration = 120;
  *   "checkout" {plan, cycle}  -> {url}  Stripe Checkout for a first plan (a free trial for an account that never had one)
  *   "change"   {plan, cycle}  -> {ok}   collect same-cycle upgrades; schedule other changes at renewal
  *   "start"                   -> {ok}   end a free trial now: charge the plan and give its full hooks (out-of-hooks popup)
- *   "cancel"                  -> {ok}   ends at the period end; access stays until then
+ *   "cancel"                  -> {ok}   ends at the period end (access stays); a failed payment ends now, unpaid invoices voided
  *   "resume"                  -> {ok}   undo a cancel before it ends
  *   "card"                    -> {url}  Stripe's page to update the card
  * Webhooks reconcile current Stripe state. Action writes compare subscription, revision and watermark.
@@ -144,10 +144,13 @@ export async function POST(request: Request) {
       case "cancel":
       case "resume": {
         if (!live(row)) return Response.json({ error: "No plan to change." }, { status: 400 });
-          await clearPendingChange(await stripe().subscriptions.retrieve(row!.stripe_subscription_id!));
-        const updated = await stripe().subscriptions.update(row!.stripe_subscription_id!, body.action === "cancel" ? { cancel_at_period_end: true } : { cancel_at_period_end: false, cancel_at: "" });
+        const current = await stripe().subscriptions.retrieve(row!.stripe_subscription_id!);
+        await clearPendingChange(current);
+        // Cancel: a failed payment ends the plan now with its unpaid invoices voided (src/lib/server/billing-change.ts).
+        const updated = body.action === "cancel" ? await cancelPlan(current) : await stripe().subscriptions.update(current.id, { cancel_at_period_end: false, cancel_at: "" });
         await applyBillingAction(user.id, token, row!, updated);
-        return Response.json({ ok: true });
+        // ended: the plan stopped now (a failed payment), not at the period end; the screen says which.
+        return Response.json({ ok: true, ended: updated.status === "canceled" });
       }
       case "card": {
         if (!row?.stripe_customer_id) return Response.json({ error: "No card on file yet." }, { status: 400 });

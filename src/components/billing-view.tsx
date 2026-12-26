@@ -55,11 +55,13 @@ export function BillingView() {
 
   const run = async (action: string) => {
     setBusy(action);
-    const error = await billingAction(action);
+    let ended = false;
+    const error = await billingAction(action, {}, (j) => { ended = j.ended === true; });
     if (error) setToast(error);
     else if (action === "cancel" || action === "resume") {
       await reload();
-      setToast(action === "cancel" ? (sub?.status === "trialing" ? "Your trial will end. You won't be charged." : "Your plan will end at the end of this period.") : "Your plan will renew.");
+      const cancelled = ended ? "Your plan has ended. You won't be charged." : sub?.status === "trialing" ? "Your trial will end. You won't be charged." : "Your plan will end at the end of this period.";
+      setToast(action === "cancel" ? cancelled : "Your plan will renew.");
     }
     setBusy(null);
   };
@@ -138,7 +140,7 @@ export function BillingView() {
                 <>
                   <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-semibold">Cancel subscription</p>
-                    <p className="mt-0.5 text-[13.5px] text-muted">{ends ? `You keep ${plan.name} until ${ends}.` : `You keep ${plan.name} until the end of this period.`}</p>
+                    <p className="mt-0.5 text-[13.5px] text-muted">{pastDue ? "Your plan ends now. You won't be charged." : ends ? `You keep ${plan.name} until ${ends}.` : `You keep ${plan.name} until the end of this period.`}</p>
                   </div>
                   <button type="button" disabled={busy !== null} onClick={() => setCancel(true)} className={BTN_DANGER}>
                     Cancel subscription
@@ -214,7 +216,9 @@ export function BillingView() {
           <div role="alertdialog" aria-modal="true" aria-labelledby="cancel-title" className="w-full max-w-[420px] rounded-2xl bg-panel p-6 shadow-[0_24px_64px_-16px_rgba(21,18,31,0.45)]">
             <h2 id="cancel-title" className="text-[19px] font-bold">Cancel your {plan.name} plan?</h2>
             <p className="mt-2 text-[14px] text-muted">
-              You keep {plan.name} until {ends ?? "the end of this period"}. After that you can&apos;t make AI hooks; your videos stay saved.
+              {pastDue
+                ? "Your last payment didn't go through. Your plan ends now and you won't be charged. Your videos stay saved."
+                : <>You keep {plan.name} until {ends ?? "the end of this period"}. After that you can&apos;t make AI hooks; your videos stay saved.</>}
             </p>
             <div className="mt-6 flex justify-end gap-2">
               <button type="button" autoFocus onClick={() => setCancel(false)} className="btn-primary px-4 py-2 text-[14px]">

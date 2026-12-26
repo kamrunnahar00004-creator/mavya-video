@@ -7,6 +7,32 @@ const idOf = (x: string | { id: string }) => typeof x === "string" ? x : x.id;
 export async function clearPendingChange(sub: Stripe.Subscription) {
  if (sub.schedule) await stripe().subscriptionSchedules.release(idOf(sub.schedule), { preserve_cancel_date: false });
 }
+/**
+ * Cancel. A plan in good standing ends at the period end (access stays until then). A plan whose payment failed
+ * (past_due or unpaid) ends now and its unpaid invoices are voided, so Stripe never retries a charge on someone who
+ * said stop (founder 2026-12-26: a trial ended, the card failed, they cancelled, and Stripe kept retrying $29).
+ * The status is read fresh first: a retry that just paid keeps the normal period-end cancel. Cancel BEFORE void
+ * (Codex 2026-12-26): voiding the last unpaid invoice can make Stripe set a past-due plan back to active, and a
+ * cancelled plan can never come back that way. Every page of open invoices is voided.
+ */
+export async function cancelPlan(sub: Stripe.Subscription): Promise<Stripe.Subscription> {
+ const fresh = await stripe().subscriptions.retrieve(sub.id);
+ if (fresh.status !== "past_due" && fresh.status !== "unpaid") return stripe().subscriptions.update(sub.id, { cancel_at_period_end: true });
+ const ended = await stripe().subscriptions.cancel(sub.id, { prorate: false, invoice_now: false });
+ // Stripe's cancel already stops automatic collection of finalized invoices; voiding also closes the invoice page.
+ // A failed void is logged, never an error: the plan is already ended and nothing will be retried.
+ try {
+  let after: string | undefined;
+  for (;;) {
+   const page = await stripe().invoices.list({ subscription: sub.id, status: "open", limit: 100, ...(after ? { starting_after: after } : {}) });
+   // One failed void never stops the rest.
+   for (const inv of page.data) await stripe().invoices.voidInvoice(inv.id!).catch((e: unknown) => console.error("cancel: void invoice", inv.id, e));
+   if (!page.has_more || !page.data.length) break;
+   after = page.data[page.data.length - 1].id;
+  }
+ } catch (e) { console.error("cancel: void open invoices", sub.id, e); }
+ return ended;
+}
 /** Cycle switches and lower quotas wait for renewal; only a same-cycle upgrade can collect now. */
 export async function changeSubscription(sub: Stripe.Subscription, plan: PlanId, cycle: BillingCycle, user: string) {
  const item = sub.items.data[0];
