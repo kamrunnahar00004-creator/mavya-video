@@ -111,4 +111,4 @@ unless marked), worked / failed, do better.
   cancels Stripe now; auth removal after the 6 h grace). No hook after cancel, no money leak. Also dgb***: signup
   15:25, made a hook, pressed "Start my free trial", left at the card page (checkout expired). H03 so far: 5 signups,
   2 checkouts, 1 trial (cancelled same session), 0 payers. Open question for founder: trial gives all 3 hooks at once,
-  so a user can take them and leave in 15 min.
+  so a user can take them and leave in 15 min. Founder 12-27: leave as is, one person; wait for more trials.
