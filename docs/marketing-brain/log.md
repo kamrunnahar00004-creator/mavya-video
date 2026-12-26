@@ -100,3 +100,5 @@ unless marked), worked / failed, do better.
 - 12-25 founder: old ad was ~10 s and too fast to understand, so even full watches (ThruPlay = full 10 s, 34% of 3 s
   viewers) may not have known what they got. H03 changes two things at once: slower/clearer (16.6 s) AND the demo now
   matches /start. A better trial rate cannot say which one did it. ThruPlay % is not comparable (10 s vs 15 s bar).
+- 12-26 ste* (old ad's only trial): card failed at trial end 12-23, they pressed Cancel 12-24 after Stripe's failed-payment
+  email. Invoice voided, plan cancelled 12-26. Old ad final: $251, ~26 signups, 15 checkouts, 1 trial, 0 payers.
