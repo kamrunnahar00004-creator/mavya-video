@@ -125,3 +125,4 @@ unless marked), worked / failed, do better.
   "Not now") > deleted account. No JS errors, no rage clicks. Only friction: studio page after Stripe ~6 s to load.
   Meta CAPI sent CompleteRegistration + StartTrial (billing_events capi rows 18:56 and 18:58 UTC); not sent for
   ilu*** / dgb*** (pixel not allowed in their browser).
+- Parked 12-27 (trial-to-paid stage): instant "You're in!" ticks page after Stripe (studio LCP ~6 s after checkout). Founder: not now; do sooner if a trial user drops in that wait.
