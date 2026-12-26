@@ -126,3 +126,10 @@ unless marked), worked / failed, do better.
   Meta CAPI sent CompleteRegistration + StartTrial (billing_events capi rows 18:56 and 18:58 UTC); not sent for
   ilu*** / dgb*** (pixel not allowed in their browser).
 - Parked 12-27 (trial-to-paid stage): instant "You're in!" ticks page after Stripe (studio LCP ~6 s after checkout). Founder: not now; do sooner if a trial user drops in that wait.
+- 12-27 IG reel views (summe.rviola, founder screenshot, measured): "6 months building my app. Launch reel flopped 💀
+  then THIS??" 1,309 | #53 "POV: you launched your app and the demo got 40 views 💀" 1,155 | "i fired my UGC girlie 😳
+  am i wrong??" 593 | "am i wrong for firing my UGC creator? 😳" 381 | "Why's nobody talking about the 3-second app hack??
+  😏" 288 | "6 months building my app 0 users. then THIS??💀" 192 (newest, too young to judge).
+  Pattern (6 reels, hypothesis): winners = app-builder launch flopped / got no views, first person, 💀. UGC-firing
+  angle = middle; curiosity "hack" = last. Face/expression not the driver (pout and hand-over-mouth in both groups).
+  Do better: next reels stay on "I launched and nobody watched" with a concrete failure; test one number vs no number.
