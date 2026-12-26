@@ -102,3 +102,7 @@ unless marked), worked / failed, do better.
   matches /start. A better trial rate cannot say which one did it. ThruPlay % is not comparable (10 s vs 15 s bar).
 - 12-26 ste* (old ad's only trial): card failed at trial end 12-23, they pressed Cancel 12-24 after Stripe's failed-payment
   email. Invoice voided, plan cancelled 12-26. Old ad final: $251, ~26 signups, 15 checkouts, 1 trial, 0 payers.
+- 12-26 "6 months building my app. Launch reel flopped 💀 then THIS??" (summe.rviola IG, same no-views angle, founder
+  story hook; measured, age unknown): 234 views, 190 viewers, 98.7% non-followers, 1 like, 2 saves, 0 shares, 0 comments,
+  0 profile visits, 0 follows. Founder: "this direction is really the sauce". Compare at same age vs #53 (649 views /
+  4 saves same day). Do better: re-check at day 2; read skip rate + average watch time before calling it.
