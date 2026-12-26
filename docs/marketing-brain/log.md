@@ -112,3 +112,4 @@ unless marked), worked / failed, do better.
   15:25, made a hook, pressed "Start my free trial", left at the card page (checkout expired). H03 so far: 5 signups,
   2 checkouts, 1 trial (cancelled same session), 0 payers. Open question for founder: trial gives all 3 hooks at once,
   so a user can take them and leave in 15 min. Founder 12-27: leave as is, one person; wait for more trials.
+- 12-27 founder: moo*** saved all 3 hooks (Clarity "Save to phone" x3), so the result was not bad. Judge what trial users do (save, stay, cancel) at 5 trials, not before.
