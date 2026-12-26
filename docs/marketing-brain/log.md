@@ -118,3 +118,4 @@ unless marked), worked / failed, do better.
   2 trials = keep running, work on both, mostly trial to paid.
   1 trial (or 0) = fix the path to trial more.
   12-27 status: 19 visits, 5 signups, 2 checkouts, 1 trial.
+  Founder 12-27: every card trial counts, even a same-day cancel. Fix one stage at a time in order: landing, signup to checkout, trial, trial to paid, retention. Same-day cancels belong to the trial-to-paid stage.
