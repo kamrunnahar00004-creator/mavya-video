@@ -6,6 +6,8 @@ import type { BillingCycle } from "@/lib/plans";
 let opening = false;
 // Back from Stripe can restore the page as it was (back/forward cache): free the guard at once (Codex 2026-12-12).
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") window.addEventListener("pageshow", (e) => { if (e.persisted) opening = false; });
+// The buyer's time zone: the trial's last day above the Stripe button is their own date.
+const zone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return undefined; } };
 type Extra = { from?: "start"; trial?: boolean; picks?: string };
 export async function openCheckout(plan: string, cycle: BillingCycle, extra: Extra = {}): Promise<string | null> {
   return (await startCheckout(plan, cycle, extra)).error;
@@ -17,7 +19,7 @@ export async function startCheckout(plan: string, cycle: BillingCycle, extra: Ex
   if (opening) return { error: null, busy: true };
   opening = true;
   try {
-    const r = await fetch("/api/billing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "checkout", plan, cycle, ...extra }) });
+    const r = await fetch("/api/billing", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "checkout", plan, cycle, ...extra, tz: zone() }) });
     const j = (await r.json().catch(() => ({}))) as { url?: string; error?: string; trial?: boolean; stale?: boolean; picksChanged?: boolean; start?: boolean };
     // The free trial is open: it starts on /start (pick a hook first), never from another page (founder 2026-12-12).
     if (j.start) {

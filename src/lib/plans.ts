@@ -31,6 +31,17 @@ export type Plan = {
 export const TRIAL = { days: 3, hooks: 3 } as const;
 /** The line under a trial button, e.g. "3 days free, then $29/mo". */
 export const trialTerms = (p: Plan, cycle: BillingCycle) => `${TRIAL.days} days free, then ${cycle === "annual" ? `$${p.yearly}/yr` : `$${p.price}/mo`}`;
+/**
+ * The day the trial ends, in the buyer's time zone ("Dec 30"), for "Cancel before Dec 30 and pay nothing" above the
+ * Stripe button (founder 2026-12-27). "Before" that day is always before the real end. A missing or unknown zone uses
+ * the earliest calendar date on Earth (UTC-12), so the date is never later than the buyer's own.
+ */
+export function trialCancelBy(now: number, timeZone?: unknown): string {
+  const end = new Date(now + TRIAL.days * 864e5);
+  const fmt = (zone: string) => end.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: zone });
+  if (typeof timeZone === "string" && timeZone.length <= 64) { try { return fmt(timeZone); } catch { /* unknown zone */ } }
+  return fmt("Etc/GMT+12");
+}
 
 export const PLANS: Plan[] = [
   {

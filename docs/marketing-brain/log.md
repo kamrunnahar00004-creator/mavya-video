@@ -133,3 +133,5 @@ unless marked), worked / failed, do better.
   Pattern (6 reels, hypothesis): winners = app-builder launch flopped / got no views, first person, 💀. UGC-firing
   angle = middle; curiosity "hack" = last. Face/expression not the driver (pout and hand-over-mouth in both groups).
   Do better: next reels stay on "I launched and nobody watched" with a concrete failure; test one number vs no number.
+
+- 2026-12-27: Stripe trial checkout line above the button changed (founder): "You won't be charged today. Cancel before <trial end date> and pay nothing." Date is the buyer's own time zone. Was "Cancel anytime in Billing before day 3 and you pay nothing." Tiny copy fix, not counted as a funnel change.

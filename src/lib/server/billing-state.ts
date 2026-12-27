@@ -1,7 +1,7 @@
 import "server-only";
 import { readPhase } from "@/lib/server/read-timing";
 import type Stripe from "stripe";
-import { TRIAL, type BillingCycle, type PlanId } from "@/lib/plans";
+import { TRIAL, trialCancelBy, type BillingCycle, type PlanId } from "@/lib/plans";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { priceFor, stripe, subscriptionRow } from "@/lib/server/stripe";
 
@@ -62,7 +62,7 @@ const terminal = (status: string | null) => status === "canceled" || status === 
  * session's metadata, so the video is made from the picks they saw when they paid, and Stripe's Back link returns
  * to /start. Everyone else goes back to Pricing.
  */
-export async function pendingCheckout(user: { id: string; email?: string }, token: string, row: BillingRow | null, plan: PlanId, cycle: BillingCycle, origin: string, trial = false, from: { onboarding: string } | null = null): Promise<string> {
+export async function pendingCheckout(user: { id: string; email?: string }, token: string, row: BillingRow | null, plan: PlanId, cycle: BillingCycle, origin: string, trial = false, from: { onboarding: string } | null = null, timeZone?: unknown): Promise<string> {
   if (row?.stripe_subscription_id) {
     if (!terminal(row.status)) throw new BillingBusy("You already have a plan. Change it instead.");
     const current = await stripe().subscriptions.retrieve(row.stripe_subscription_id);
@@ -70,14 +70,16 @@ export async function pendingCheckout(user: { id: string; email?: string }, toke
   }
   const price = priceFor(plan, cycle);
   const cancelUrl = `${origin}${from ? "/start?resume=1" : "/pricing"}`;
+  // Founder 2026-12-08: trial signups opened Checkout but never added a card; say plainly that today costs nothing.
+  // Founder 2026-12-27: the real last day ("before day 3" read unclear), in the buyer's own time zone.
+  const submit = trial ? `You won't be charged today. Cancel before ${trialCancelBy(Date.now(), timeZone)} and pay nothing.` : undefined;
   for (let i = 0; i < 2; i++) {
     const pending = await billingRpc<Pending>("mavya_checkout_prepare", { p_user: user.id, p_token: token, p_params: {
       mode: "subscription", line_items: [{ price, quantity: 1 }], client_reference_id: user.id,
       // Free trial: Checkout always takes the card; no card at the end cancels instead of billing (founder 2026-11-21).
       subscription_data: { metadata: { user_id: user.id }, ...(trial ? { trial_period_days: TRIAL.days, trial_settings: { end_behavior: { missing_payment_method: "cancel" } } } : {}) },
       payment_method_collection: "always",
-      // Founder 2026-12-08: trial signups opened Checkout but never added a card; say plainly that today costs nothing.
-      ...(trial ? { custom_text: { submit: { message: `You won't be charged today. Cancel anytime in Billing before day ${TRIAL.days} and you pay nothing.` } } } : {}),
+      ...(submit ? { custom_text: { submit: { message: submit } } } : {}),
       ...(row?.stripe_customer_id ? { customer: row.stripe_customer_id } : { customer_email: user.email }),
       // No "Add promotion code" link (founder 2026-12-14): it sends people off to look for a code and they do not come back.
       expires_at: Math.floor(Date.now() / 1000) + 3600,
@@ -108,7 +110,8 @@ export async function pendingCheckout(user: { id: string; email?: string }, toke
     const wantTrial = trial ? TRIAL.days : undefined;
     // Same for an open checkout from the other page, or with other /start picks (Codex 2026-12-12): replaced, so the
     // video is made from the picks on screen and Back returns to the page they came from.
-    if (pending.params.subscription_data?.trial_period_days !== wantTrial || pending.params.cancel_url !== cancelUrl || (pending.params.metadata?.onboarding ?? null) !== (from?.onboarding ?? null)) {
+    // And an open trial checkout whose cancel date differs (another time zone, or a new day): Codex 2026-12-27.
+    if (pending.params.subscription_data?.trial_period_days !== wantTrial || (pending.params.custom_text?.submit || undefined)?.message !== submit || pending.params.cancel_url !== cancelUrl || (pending.params.metadata?.onboarding ?? null) !== (from?.onboarding ?? null)) {
       // The clear only removes a checkout recorded as expired: record Stripe's own answer first (Codex 2026-12-12: the
       // first tap after a switch failed). Paid in that same moment: never cleared, the plan is updating.
       const gone = await stripe().checkout.sessions.expire(session.id);

@@ -70,9 +70,39 @@ async function main() {
     assert.equal(params.subscription_data.metadata.user_id, 'u1');
     assert.equal(params.line_items[0].price, 'price_starter_monthly');
   });
+  await ok('cancel date: the trial end in the buyer\'s zone; unknown zone never later than theirs (founder 2026-12-27)', async () => {
+    const now = Date.parse('2026-12-27T20:00:00Z'); // trial ends 12-30 20:00 UTC = 12-31 05:00 Tokyo
+    assert.equal(plans.trialCancelBy(now, 'Asia/Tokyo'), 'Dec 31');
+    assert.equal(plans.trialCancelBy(now, 'America/Los_Angeles'), 'Dec 30');
+    assert.equal(plans.trialCancelBy(now, 'Not/AZone'), 'Dec 30');
+    assert.equal(plans.trialCancelBy(now, undefined), 'Dec 30');
+    assert.equal(plans.trialCancelBy(now, 42), 'Dec 30');
+    // Frozen clock: Tokyo and Pago Pago land on different dates (Codex 2026-12-27: a live clock can share one).
+    const Frozen = class extends Date { static now() { return now; } };
+    const frozen = load('src/lib/server/billing-state.ts', {
+      '@/lib/plans': plans,
+      '@/lib/supabase/server': { createSupabaseAdminClient: () => db },
+      '@/lib/server/stripe': { priceFor: (p, c) => `price_${p}_${c}`, stripe: () => stripeStub, subscriptionRow: () => ({}) },
+    }, {}, { Date: Frozen });
+    created = []; pending = null;
+    await frozen.pendingCheckout({ id: 'u1' }, 'token', null, 'starter', 'monthly', 'https://mavya.test', true, null, 'Asia/Tokyo');
+    const tokyo = 'Dec 31';
+    assert.equal(created[0].custom_text.submit.message, `You won't be charged today. Cancel before ${tokyo} and pay nothing.`);
+    // Reopened from another zone while that checkout is still open: replaced, never the old (maybe later) date.
+    expired = [];
+    await frozen.pendingCheckout({ id: 'u1' }, 'token', null, 'starter', 'monthly', 'https://mavya.test', true, null, 'Pacific/Pago_Pago');
+    const pago = 'Dec 30';
+    assert.equal(expired.length, 1, 'old checkout expired');
+    assert.equal(created.at(-1).custom_text.submit.message, `You won't be charged today. Cancel before ${pago} and pay nothing.`);
+    // Same zone again: the open checkout is reused, not remade.
+    const n = created.length;
+    await frozen.pendingCheckout({ id: 'u1' }, 'token', null, 'starter', 'monthly', 'https://mavya.test', true, null, 'Pacific/Pago_Pago');
+    assert.equal(created.length, n);
+  });
   await ok('trial checkout says "not charged today" above the card button; paid checkout does not', async () => {
     const { params } = await checkout(true);
-    assert.equal(params.custom_text.submit.message, "You won't be charged today. Cancel anytime in Billing before day 3 and you pay nothing.");
+    const by = new Date(Date.now() + 3 * 864e5).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Etc/GMT+12' });
+    assert.equal(params.custom_text.submit.message, `You won't be charged today. Cancel before ${by} and pay nothing.`);
     assert.ok(!/[\u2013\u2014]/.test(params.custom_text.submit.message), 'no dashes');
     assert.equal((await checkout(false)).params.custom_text, undefined);
   });
@@ -332,6 +362,15 @@ async function main() {
     assert.deepEqual(nav, ['/start']); assert.equal(r.error, null);
     const shellSrc = require('node:fs').readFileSync('src/components/settings-shell.tsx', 'utf8');
     assert.ok(/if \(j\.start\) \{\s*window\.location\.assign\("\/start"\);\s*return null;\s*\}\s*if \(!r\.ok\)/.test(shellSrc), 'settings billingAction follows start before showing an error');
+  });
+  await ok('checkout request carries the browser time zone (cancel date above the Stripe button)', async () => {
+    let sent = null;
+    const m = load('src/lib/checkout-client.ts', {}, {}, { window: { location: { assign: () => {} } }, fetch: async (_u, init) => { sent = JSON.parse(init.body); return Response.json({ error: 'x' }, { status: 409 }); } });
+    await m.startCheckout('starter', 'monthly', { from: 'start', trial: true, picks: 'p' });
+    assert.equal(sent.tz, Intl.DateTimeFormat().resolvedOptions().timeZone);
+    assert.equal(sent.action, 'checkout');
+    const route = require('node:fs').readFileSync('src/app/api/billing/route.ts', 'utf8');
+    assert.ok(/pendingCheckout\(user, token, row, plan, cycle, origin, trial, from, body\.tz\)/.test(route), 'route passes the zone to the checkout');
   });
   await ok('Plans: ineligible account sees Choose and no terms', () => {
     const h = plansView({ plan: null, trialEligible: false });

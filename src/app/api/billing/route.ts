@@ -82,7 +82,7 @@ export async function POST(request: Request) {
   if (!stripeEnabled()) return Response.json({ error: "Checkout is not connected yet." }, { status: 503 });
   const user = await getSessionUser();
   if (!user) return Response.json({ error: "Sign in first." }, { status: 401 });
-  const body = (await request.json().catch(() => null)) as { action?: unknown; plan?: unknown; cycle?: unknown; expect?: unknown; from?: unknown; trial?: unknown; picks?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { action?: unknown; plan?: unknown; cycle?: unknown; expect?: unknown; from?: unknown; trial?: unknown; picks?: unknown; tz?: unknown } | null;
   const origin = new URL(request.url).origin;
   const plan = PLANS.find((p) => p.id === body?.plan)?.id;
   const cycle: BillingCycle = body?.cycle === "annual" ? "annual" : "monthly";
@@ -112,7 +112,7 @@ export async function POST(request: Request) {
             if (!(await hookUsable(user.id, picks.ref))) return Response.json({ error: HOOK_GONE }, { status: 409 });
             from = { onboarding: encodePicks(picks) };
           }
-          return Response.json({ url: await pendingCheckout(user, token, row, plan, cycle, origin, trial, from) });
+          return Response.json({ url: await pendingCheckout(user, token, row, plan, cycle, origin, trial, from, body.tz) });
         }
         case "change": {
           if (!plan || !live(row)) return Response.json({ error: "Pick a plan." }, { status: 400 });
