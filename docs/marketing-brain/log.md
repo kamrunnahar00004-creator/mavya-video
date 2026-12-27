@@ -135,3 +135,4 @@ unless marked), worked / failed, do better.
   Do better: next reels stay on "I launched and nobody watched" with a concrete failure; test one number vs no number.
 
 - 2026-12-27: Stripe trial checkout line above the button changed (founder): "You won't be charged today. Cancel before <trial end date> and pay nothing." Date is the buyer's own time zone. Was "Cancel anytime in Billing before day 3 and you pay nothing." Tiny copy fix, not counted as a funnel change.
+- 2026-12-27: /start card screen "Easy editor" row: the computer drawing is replaced by a small working editor playing the founder's latest Mavya export ("my app demo got 40 views then I realized why"), real frames, caption blocks, caption line below. Founder ask: more trust. Speed A/B (prod builds, phone, 4x CPU, slow 4G, 9 runs): no slower; nothing of it loads before the page has loaded and is idle. Not counted as a funnel change on its own; watch checkout rate.

@@ -18,6 +18,10 @@ import { MARK_COOKIE, PENDING, pendingNext, takePending, type Pending } from "@/
 import { startCheckout } from "@/lib/checkout-client";
 import { safeSite } from "@/lib/site-name";
 import { signedOutNow } from "@/components/auth-modal";
+import dynamic from "next/dynamic";
+import { EDITOR_BOX, afterLoadIdle } from "@/lib/mini-editor-clock";
+// Its code is fetched only when the row comes near the screen (founder 2026-12-27: this screen cannot get slower).
+const MiniEditor = dynamic(() => import("@/components/mini-editor").then((m) => m.MiniEditor), { ssr: false, loading: () => <div aria-hidden className={EDITOR_BOX} /> });
 
 const STARTER = PLANS.find((p) => p.id === "starter")!;
 const FACES = ["olivia", "aiko", "amara", "ananya", "andre", "arjun", "ava", "ayo", "bella", "chloe", "clara", "diya", "ella", "emma", "ethan", "eva", "freya", "grace", "hana", "hannah", "harper", "imani", "isha", "isla", "jada", "jake", "jiwoo", "jordan", "josie", "jun", "kate", "kayla", "kenji", "kim", "leah", "liam", "lily", "linh", "maddie", "malik", "marcus", "max", "meera", "mei", "mia", "mina", "minho", "molly", "nala", "nia", "noah", "nora", "owen", "piper", "priya", "quinn", "riya", "ruby", "ryan", "sienna", "simone", "sophie", "sora", "summer", "tala", "tess", "tiana", "xiao", "yuna", "zoe", "zuri"] as const;
@@ -618,19 +622,9 @@ export function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, r
             </div>
           </div>
         </Perk>
-        <Perk title="Easy editor" sub="Add your app demo, text and music.">
-          {/* The same computer picture as the phone app's last step. */}
-          <svg viewBox="0 0 320 190" className="h-auto w-full lg:h-full lg:w-auto" aria-hidden>
-            <rect x="40" y="8" width="240" height="150" fill="#fff" stroke="#1c2633" strokeWidth="3" />
-            <rect x="54" y="22" width="56" height="96" fill="#c9d2dc" />
-            <rect x="124" y="24" width="140" height="12" fill="#e4ecf4" />
-            <rect x="124" y="44" width="100" height="12" fill="#dff2ee" />
-            <rect x="54" y="128" width="44" height="16" fill="#1c74b4" />
-            <rect x="100" y="128" width="70" height="16" fill="#1c74b466" />
-            <rect x="172" y="128" width="92" height="16" fill="#1c74b466" />
-            <rect x="140" y="124" width="3" height="24" fill="#1c2633" />
-            <path d="M18 162h284l-16 16H34z" fill="#1c2633" />
-          </svg>
+        {/* Founder 2026-12-27: a real editor playing a real reel, not a drawing of a computer. */}
+        <Perk tall title="Easy editor" sub="Add your app demo, text and music.">
+          <LazyEditor motion={motion} />
         </Perk>
       </div>
 
@@ -673,6 +667,24 @@ export function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, r
       </div>
     </section>
   );
+}
+
+/** The mini editor, mounted only once its row is near the screen; until then an empty box of the very same size. */
+function LazyEditor({ motion }: { motion: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  // Nothing of it is fetched during the first load: only after the page has loaded and the browser is idle.
+  const [idle, setIdle] = useState(false);
+  useEffect(() => afterLoadIdle(() => setIdle(true)), []);
+  useEffect(() => {
+    const el = box.current;
+    if (!idle || !el) return;
+    if (typeof IntersectionObserver === "undefined") { const t = window.setTimeout(() => setNear(true)); return () => window.clearTimeout(t); }
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); io.disconnect(); } }, { rootMargin: "300px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [idle]);
+  return near ? <MiniEditor motion={motion} /> : <div ref={box} aria-hidden className={EDITOR_BOX} />;
 }
 
 /** One "What you get" row. `tall`: the picture column keeps the same width (so every title lines up) but grows with

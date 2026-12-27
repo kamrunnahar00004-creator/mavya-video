@@ -69,7 +69,7 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   return { mod, users, runs, jobs, calls };
 }
 
-finish('start-flow-checks', 132, () => checks, async () => {
+finish('start-flow-checks', 156, () => checks, async () => {
   // The hooks: the whole library, same rule as the app's library (founder 2026-12-12), most viewed first.
   {
     const lib = [{ id: 'a', owner: 'curated', mediaId: 'a.mp4', views: 10 }, { id: 'b', owner: 'curated', mediaId: 'b.mp4', views: 900 }, { id: 'c', mediaId: 'c.mp4', views: 50 }, ...Object.values(REFS)];
@@ -340,5 +340,40 @@ finish('start-flow-checks', 132, () => checks, async () => {
     ok(flow.includes('<span className="sr-only">{ours ? `Remade with AI: ${views} views` : `Original: ${views} views`}</span>'), 'Remade with AI: screen readers hear which clip is which (Codex 2026-12-21)');
   }
   // Founder 2026-12-22: the trial's Today step says "Free." (felt faster than "Pay $0").
+  // Founder 2026-12-27: Easy editor shows a real working editor playing the founder's real reel, not a computer drawing.
+  {
+    const ed = read('src/components/mini-editor.tsx');
+    ok(/<Perk tall title="Easy editor" sub="Add your app demo, text and music\.">\s*<LazyEditor motion=\{motion\} \/>/.test(flow) && !flow.includes('viewBox="0 0 320 190"'), 'Easy editor: the live mini editor, the old drawing is gone');
+    ok(['editor-reel.mp4', 'editor-reel.webp', 'editor-strip.webp'].every((f) => ed.includes(`/landing/${f}`) && fs.existsSync(`public/landing/${f}`)), 'Easy editor: the reel, its still and its frame strip ship with the site');
+    ok(fs.statSync('public/landing/editor-reel.mp4').size < 600_000, 'Easy editor: the reel stays small (under 600 KB)');
+    ok(ed.includes('const load = shouldLoad({ motion, near, idle });') && ed.includes('src={load ? REEL.clip : undefined}') && ed.includes('new IntersectionObserver') && ed.includes('useEffect(() => afterLoadIdle(() => setIdle(true)), []);') && ed.includes('preload="none"'), 'Easy editor: the reel loads only on screen, after the page has loaded and the browser is idle; less motion = the still (founder 2026-12-27: no slowness)');
+    ok(fs.statSync('public/landing/editor-reel.mp4').size < 300_000 && fs.statSync('public/landing/editor-reel.webp').size < 20_000, 'Easy editor: reel under 300 KB, still under 20 KB');
+    ok(ed.includes('head.current.style.left = `${(v.currentTime / TOTAL) * 100}%`') && ed.includes('const now = clockStep(MARKS, v.currentTime, last);') && ed.includes('if (now.changed) {'), 'Easy editor: playhead moves every frame without React; the caption switches on the exact frame its clip starts (founder 2026-12-27)');
+    ok(ed.includes("if (!v || !load || !playing) { v?.pause(); return; }") && ed.includes('const playing = want && motion;') && ed.includes('return () => { alive = false; cancelAnimationFrame(raf); v.pause(); };') && ed.includes('.catch((e) => { if (playRefused(e, alive)) setWant(false); })') && ed.includes('alive = false;'), 'Easy editor: no loop while paused, off screen or less motion; the video stops on cleanup (Codex 2026-12-27)');
+    ok(/const playing = want && motion;[\s\S]*\}, \[playing, load\]\);/.test(ed), 'Easy editor: follows a less motion change while open');
+    ok(ed.includes('const BARS = WAVE.map(') && ed.includes('line-clamp-2') && !ed.includes(' truncate '), 'Easy editor: waveform drawn once; the caption line wraps to 2 lines, not cut to 1');
+    ok(/\{TEXTS\.find\(on\)\?\.text \?\? TEXTS\[0\]\.text\}/.test(ed) && !/\{x\.text\}/.test(ed), 'Easy editor: caption blocks have no words; the full caption reads in the line below');
+    ok(ed.includes('{ from: 0, to: 2.6, text: "my app demo got 40 views then I realized why 😜" }') && ed.includes('{ from: 14.95, to: TOTAL, text: "link in bio" }') && ed.includes('"link in bio"'), 'Easy editor: the latest Mavya export\'s real captions');
+    ok(!/#f5b301|yellow|amber/.test(ed), 'Easy editor: no yellow text blocks (founder 2026-12-27)');
+    ok(ed.includes('bg-ink') && !/blur-(sm|md|lg|xl)/.test(ed), 'Easy editor: plain dark stage, no blurred edges (founder 2026-12-27)');
+    ok(ed.includes('poster={near ? REEL.cover : undefined}') && ed.includes('backgroundImage: near ? `url(${REEL.strip})` : undefined'), 'Easy editor: no picture is fetched before the row is near the screen (Codex 2026-12-27)');
+    // Behaviour, not just words: the timing helpers themselves.
+    const clock = load('src/lib/mini-editor-clock.ts');
+    const marks = [0, 2.6, 5.6, 7.1, 8.73, 11.5, 13.63, 14.95];
+    ok(clock.markAt(marks, 2.599) === 0 && clock.markAt(marks, 2.6) === 2.6 && clock.markAt(marks, 8.7299) === 7.1 && clock.markAt(marks, 8.73) === 8.73 && clock.markAt(marks, 16) === 14.95, 'Easy editor: the caption switches on the exact frame its clip starts');
+    {
+      let last = { mark: -1, sec: -1 }, redraws = 0;
+      for (let f = 0; f <= 16.09 * 60; f++) { const n = clock.clockStep(marks, f / 60, last); if (n.changed) { redraws++; last = { mark: n.mark, sec: n.sec }; } }
+      ok(redraws <= marks.length + 17, `Easy editor: about one redraw a second over a 60 fps play (${redraws} for 966 frames)`);
+    }
+    ok(!clock.shouldPlay({ motion: true, near: false, idle: true, want: true }) && !clock.shouldPlay({ motion: true, near: true, idle: false, want: true }) && !clock.shouldPlay({ motion: false, near: true, idle: true, want: true }) && !clock.shouldPlay({ motion: true, near: true, idle: true, want: false }) && clock.shouldPlay({ motion: true, near: true, idle: true, want: true }), 'Easy editor: plays only on screen, after load, with motion allowed and not paused');
+    ok(clock.playRefused({ name: 'NotAllowedError' }, true) && !clock.playRefused({ name: 'AbortError' }, true) && !clock.playRefused({ name: 'NotAllowedError' }, false), 'Easy editor: a play cut short by scrolling away never stops autoplay for later (Codex 2026-12-27)');
+    ok(/const MiniEditor = dynamic\(\(\) => import\("@\/components\/mini-editor"\)[^\n]*ssr: false, loading: \(\) => <div aria-hidden className=\{EDITOR_BOX\} \/>/.test(flow) && !/^import \{ MiniEditor \}/m.test(flow) && flow.includes('return near ? <MiniEditor motion={motion} /> : <div ref={box} aria-hidden className={EDITOR_BOX} />;'), 'Easy editor: its code loads only when the row is near the screen; a same-size empty box holds its place');
+    ok(ed.includes('className={EDITOR_BOX}') && /h-\[288px\][^"]*lg:h-\[356px\]/.test(clock.EDITOR_BOX) && ed.includes('flex h-[30px] shrink-0') && !ed.includes('min-h-[26px]'), 'Easy editor: one fixed size, so nothing moves when it appears or a caption wraps');
+    ok(/function LazyEditor[\s\S]*useEffect\(\(\) => afterLoadIdle\(\(\) => setIdle\(true\)\), \[\]\);[\s\S]*if \(!idle \|\| !el\) return;/.test(flow) && clock.afterLoadIdle.toString().includes('requestIdleCallback') && clock.afterLoadIdle.toString().includes('"load"'), 'Easy editor: none of its code or pictures load before the page has loaded and the browser is idle');
+    ok(ed.includes('new IntersectionObserver(([e]) => setNear(e.isIntersecting));') && !clock.afterLoadIdle.toString().includes('timeout:') && ed.includes('disabled={!motion}'), 'Easy editor: reel only when really on screen, idle never forced by a time limit, play button off under less motion (Codex 2026-12-27)');
+    ok(ed.includes('aria-label={playing ? "Pause video" : "Play video"}') && !ed.includes('tabIndex={-1}') && !ed.includes('<div ref={box} aria-hidden'), 'Easy editor: keyboard and screen reader users can pause the looping reel (Codex 2026-12-27)');
+    ok(!/[\u2013\u2014]/.test(ed), 'Easy editor: no dashes');
+  }
   ok(flow.includes('[LockOpen, "Today", `Free. Make your ${TRIAL.hooks} hooks now.`, true]') && !flow.includes('Pay $0.'), 'trial Today step: "Free. Make your 3 hooks now."');
 });
