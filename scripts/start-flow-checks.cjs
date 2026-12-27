@@ -69,7 +69,7 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   return { mod, users, runs, jobs, calls };
 }
 
-finish('start-flow-checks', 156, () => checks, async () => {
+finish('start-flow-checks', 157, () => checks, async () => {
   // The hooks: the whole library, same rule as the app's library (founder 2026-12-12), most viewed first.
   {
     const lib = [{ id: 'a', owner: 'curated', mediaId: 'a.mp4', views: 10 }, { id: 'b', owner: 'curated', mediaId: 'b.mp4', views: 900 }, { id: 'c', mediaId: 'c.mp4', views: 50 }, ...Object.values(REFS)];
@@ -355,7 +355,8 @@ finish('start-flow-checks', 156, () => checks, async () => {
     ok(/\{TEXTS\.find\(on\)\?\.text \?\? TEXTS\[0\]\.text\}/.test(ed) && !/\{x\.text\}/.test(ed), 'Easy editor: caption blocks have no words; the full caption reads in the line below');
     ok(ed.includes('{ from: 0, to: 2.6, text: "my app demo got 40 views then I realized why 😜" }') && ed.includes('{ from: 14.95, to: TOTAL, text: "link in bio" }') && ed.includes('"link in bio"'), 'Easy editor: the latest Mavya export\'s real captions');
     ok(!/#f5b301|yellow|amber/.test(ed), 'Easy editor: no yellow text blocks (founder 2026-12-27)');
-    ok(ed.includes('bg-ink') && !/blur-(sm|md|lg|xl)/.test(ed), 'Easy editor: plain dark stage, no blurred edges (founder 2026-12-27)');
+    ok(/className="relative grid min-h-0 flex-1[^"]*\bbg-bg\b[^"]*radial-gradient\(rgba\(15,23,42,0\.10\)_1px,transparent_1px\)[^"]*\[background-size:8px_8px\]/.test(ed) && !/\bbg-ink\b/.test(ed) && !/blur-(sm|md|lg|xl)/.test(ed), 'Easy editor: light dotted stage like the real editor, no black stage, no blurred edges (founder 2026-12-27)');
+    ok(/aspect-\[9\/16\][^"]*\brounded-lg\b[^"]*shadow-\[0_8px_18px_-8px_rgba\(15,23,42,0\.45\)\][^"]*\bring-1 ring-line\b/.test(ed), 'Easy editor: rounded video with a light ring (founder 2026-12-27 look A)');
     ok(ed.includes('poster={near ? REEL.cover : undefined}') && ed.includes('backgroundImage: near ? `url(${REEL.strip})` : undefined'), 'Easy editor: no picture is fetched before the row is near the screen (Codex 2026-12-27)');
     // Behaviour, not just words: the timing helpers themselves.
     const clock = load('src/lib/mini-editor-clock.ts');

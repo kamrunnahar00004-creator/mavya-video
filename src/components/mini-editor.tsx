@@ -91,9 +91,9 @@ export function MiniEditor({ motion }: { motion: boolean }) {
       </div>
 
       {/* Preview: the finished reel as it plays. */}
-      {/* Plain dark stage, like a real editor's preview (founder 2026-12-27: no blurred edges). */}
-      <div aria-hidden className="relative grid min-h-0 flex-1 place-items-center overflow-hidden bg-ink py-2">
-        <div className="relative aspect-[9/16] w-[78px] overflow-hidden bg-black shadow-[0_6px_18px_rgba(0,0,0,0.45)] ring-1 ring-white/25 lg:w-[104px]">
+      {/* Light dotted canvas with a rounded video, like the real Mavya editor (founder 2026-12-27: black stage looked out of place; no blurred edges). */}
+      <div aria-hidden className="relative grid min-h-0 flex-1 place-items-center overflow-hidden bg-bg bg-[radial-gradient(rgba(15,23,42,0.10)_1px,transparent_1px)] [background-size:8px_8px] py-2">
+        <div className="relative aspect-[9/16] w-[78px] overflow-hidden rounded-lg bg-black shadow-[0_8px_18px_-8px_rgba(15,23,42,0.45)] ring-1 ring-line lg:w-[104px]">
           <video ref={ref} src={load ? REEL.clip : undefined} poster={near ? REEL.cover : undefined} muted playsInline loop preload="none" className="absolute inset-0 h-full w-full scale-[1.01] object-cover" />
         </div>
       </div>
