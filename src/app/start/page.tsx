@@ -35,5 +35,7 @@ export default function Start({ searchParams }: { searchParams: Promise<{ resume
 async function Flow({ searchParams }: { searchParams: Promise<{ resume?: string; picks?: string }> }) {
   const [sp, jar] = await Promise.all([searchParams, cookies()]);
   const signedIn = jar.getAll().some((c) => isAuthCookie(c.name));
+  // Signed in: the saved picks start loading with the page, not after its code runs (founder 2026-12-28).
+  if (signedIn) preload("/api/onboarding", { as: "fetch", crossOrigin: "anonymous" });
   return <StartFlow resume={sp.resume !== undefined || sp.picks !== undefined || signedIn} />;
 }

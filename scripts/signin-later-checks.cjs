@@ -12,7 +12,7 @@ const ok = (c, m) => { checks++; assert.ok(c, m); };
 const eq = (a, b, m) => { checks++; assert.equal(JSON.stringify(a), JSON.stringify(b), m); };
 const read = (f) => fs.readFileSync(f, 'utf8');
 
-finish('signin-later-checks', 38, () => checks, async () => {
+finish('signin-later-checks', 48, () => checks, async () => {
   // 1. Picks waiting through the sign-in.
   const { takePending, pendingNext, PENDING_MS } = load('src/lib/start-pending.ts');
   { const { isAuthCookie } = load('src/lib/auth-cookie.ts');
@@ -20,7 +20,29 @@ finish('signin-later-checks', 38, () => checks, async () => {
     const page = read('src/app/start/page.tsx');
     ok(/const signedIn = jar\.getAll\(\)\.some\(\(c\) => isAuthCookie\(c\.name\)\);/.test(page) && /Promise\.all\(\[searchParams, cookies\(\)\]\)/.test(page), 'refresh while signed in: loading screen until the saved picks, never a flash of step 1 (founder 2026-12-28)');
     const sf = read('src/components/start-flow.tsx');
-    ok(sf.includes('useState<Step | null>(resume ? null : "app")') && sf.includes('} else setStep((s) => s ?? "app");') && sf.includes('setStep((s) => (s === null || s === "app" ? "trial" : s));'), 'refresh while signed in: waits on a loading screen; saved picks go to the card screen, no picks go to step 1'); }
+    ok(sf.includes('useState<Step | null>(resume ? null : "app")') && sf.includes('} else setStep((s) => s ?? "app");') && sf.includes('setStep((s) => (s === null || s === "app" ? "trial" : s));'), 'refresh while signed in: waits on a loading screen; saved picks go to the card screen, no picks go to step 1');
+    ok(/if \(signedIn\) preload\("\/api\/onboarding", \{ as: "fetch", crossOrigin: "anonymous" \}\);/.test(page) && sf.includes('fetch("/api/onboarding", { cache: "no-store", signal: AbortSignal.timeout(10_000) })'), 'refresh while signed in: the saved picks start loading with the page (founder 2026-12-28)');
+    const ob = read('src/app/api/onboarding/route.ts');
+    ok(/Promise\.allSettled\(\[who === "local" \? false : accountClosing\(who\), readPicks\(who\), trialEligible\(who\), billingRow\(who\)\]\)/.test(ob) && !/export async function GET\(\) \{(?:(?!export async function POST)[\s\S])*await currentUser\(\)/.test(ob), 'saved picks: the closing-account check runs beside the reads, and a closing account still gets 401 with no data');
+    const obGet = async ({ closing = false, failRead = false, failClosing = false, cloudOn = true, user = 'u1' } = {}) => {
+      const route = load('src/app/api/onboarding/route.ts', {
+        '@/lib/server/onboarding': { readPicks: async () => { if (failRead) throw new Error('read'); return { ref: 'r' }; }, savePicks: async () => ({}) },
+        '@/lib/server/billing-state': { trialEligible: async () => true, billingRow: async () => ({ status: 'active' }) },
+        '@/lib/server/who': { currentUser: async () => user, signInFirst: () => Response.json({ error: 'Sign in first.' }, { status: 401 }) },
+        '@/lib/server/account-state': { accountClosing: async () => { if (failClosing) throw new Error('closing'); return closing; } },
+        '@/lib/supabase/server': { authEnabled: () => true, getSessionUser: async () => (user ? { id: user } : null) },
+        '@/lib/server/store': { cloud: () => cloudOn },
+      });
+      const r = await route.GET(); return [r.status, await r.json()];
+    };
+    eq(await obGet(), [200, { picks: { ref: 'r' }, trial: true, pastDue: false }], 'saved picks: a signed-in account gets its picks');
+    eq((await obGet({ closing: true }))[0], 401, 'saved picks: a closing account gets 401');
+    eq((await obGet({ closing: true, failRead: true }))[0], 401, 'saved picks: a closing account gets 401 even when a read fails (no retry loop)');
+    eq((await obGet({ failRead: true }))[0], 503, 'saved picks: a failed read is an error, never partial data');
+    eq((await obGet({ failClosing: true }))[0], 503, 'saved picks: an unknown closing state is an error, never data');
+    eq((await obGet({ closing: true, cloudOn: false }))[0], 401, 'saved picks: without cloud a closing account is still signed out');
+    eq((await obGet({ cloudOn: false, failClosing: true }))[0], 503, 'saved picks: without cloud an unknown closing state is an error');
+    eq((await obGet({ user: null }))[0], 401, 'saved picks: signed out gets 401'); }
   const FACES = ['olivia', 'ava'];
   const now = 1_000_000_000;
   const good = { step: 'generate', site: 'myapp.io', hook: 'ref-1', face: 'ava', at: now - 1000, n: 'abc123def456' };

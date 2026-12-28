@@ -1,6 +1,8 @@
 import { readPicks, savePicks } from "@/lib/server/onboarding";
 import { billingRow, trialEligible } from "@/lib/server/billing-state";
 import { currentUser, signInFirst } from "@/lib/server/who";
+import { accountClosing } from "@/lib/server/account-state";
+import { authEnabled, getSessionUser } from "@/lib/supabase/server";
 import { cloud } from "@/lib/server/store";
 
 /**
@@ -8,11 +10,19 @@ import { cloud } from "@/lib/server/store";
  * free trial is still open, and whether a payment is overdue (that account goes to Billing instead).
  */
 export async function GET() {
-  const who = await currentUser();
+  // Same answer as currentUser(), but the closing-account check runs side by side with the reads instead of before them
+  // (founder 2026-12-28: a refresh waited too long). A closing account still gets 401 and none of the data.
+  const who = authEnabled() ? (await getSessionUser())?.id ?? null : "local";
   if (!who) return signInFirst();
-  if (!cloud()) return Response.json({ picks: null, trial: false, pastDue: false });
   try {
-    const [picks, trial, row] = await Promise.all([readPicks(who), trialEligible(who), billingRow(who)]);
+    if (!cloud()) return (who === "local" || !(await accountClosing(who))) ? Response.json({ picks: null, trial: false, pastDue: false }) : signInFirst();
+    const [closing, ...reads] = await Promise.allSettled([who === "local" ? false : accountClosing(who), readPicks(who), trialEligible(who), billingRow(who)]);
+    // A closing account is signed out even when a read failed; an unknown closing state is an error, never data.
+    if (closing.status === "rejected") throw closing.reason;
+    if (closing.value) return signInFirst();
+    const failed = reads.find((r) => r.status === "rejected");
+    if (failed) throw failed.reason;
+    const [picks, trial, row] = reads.map((r) => (r as PromiseFulfilledResult<unknown>).value) as [Awaited<ReturnType<typeof readPicks>>, boolean, Awaited<ReturnType<typeof billingRow>>];
     return Response.json({ picks, trial, pastDue: row?.status === "past_due" }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("onboarding read", error);
