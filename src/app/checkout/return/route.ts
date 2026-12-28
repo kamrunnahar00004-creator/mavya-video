@@ -9,6 +9,7 @@ import { SOURCE_COOKIE, readSource } from "@/lib/first-touch";
 import { PIXEL_OK_COOKIE, clientIp, fbcFrom, sendCapi } from "@/lib/server/meta-capi";
 import { continueOnboarding, decodePicks, startOnboardingHook } from "@/lib/server/onboarding";
 import { WELCOME_PARAM } from "@/lib/welcome";
+import { welcomeTrial } from "@/lib/server/trial-reminder";
 
 /**
  * Stripe Checkout's success page (founder 2026-10-26: someone who pays goes straight into the app and can start at
@@ -96,6 +97,10 @@ export async function GET(request: NextRequest) {
     // Not on a repeat visit of the same return link (the billing RPC already saw it: "duplicate"; Codex 2026-12-21).
     const welcome = Boolean(started && sub && fresh && result !== "duplicate" && sub.status === "trialing" && sub.trial_end);
     const response = to(started ? `/studio/${started.runId}${welcome ? `?${WELCOME_PARAM}=1` : ""}` : "/studio");
+    // The welcome email (founder 2026-12-28), on the first return from a fresh trial checkout: the link to their video
+    // goes to their inbox, to finish on a computer. "Being made" only while the hook's job is in progress. Once per
+    // account; the recovery cron sends it to anyone this misses (src/lib/server/trial-reminder.ts).
+    if (sub && fresh && result !== "duplicate" && sub.status === "trialing") after(() => welcomeTrial(user, started?.runId ?? null, started?.job ?? null));
     if (sub && fresh && ["trialing", "active"].includes(sub.status)) {
       const price = sub.items?.data?.[0]?.price;
       const currency = price?.currency ?? "usd";

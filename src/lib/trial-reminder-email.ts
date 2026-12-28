@@ -4,6 +4,8 @@
  * screen can say "We email you before your plan starts". Positive tone on purpose: no cancel push in the body, just a
  * small "Manage plan" link. Sent by src/lib/server/trial-reminder.ts. No em or en dashes (founder rule).
  * The hook count describes the plan they are on (founder approved this body 2026-12-28).
+ * Since 2026-12-28 (founder): one line follows what they did. Exported a video: post it and make the next one.
+ * Not yet: finish it on a laptop (no time promise: no real user has exported yet, so there is no honest number).
  */
 import { PLANS, type BillingCycle, type PlanId } from "@/lib/plans";
 import { SITE, esc, p, SIGN, wrap } from "@/lib/recovery-email";
@@ -40,7 +42,7 @@ export function whenWord(trialEnd: number, now: number, timeZone?: string | null
 }
 
 /** The reminder for a trial ending at `trialEnd` (ms), on `plan` and `cycle` (their subscription's own price). */
-export function trialReminderEmail(trialEnd: number, now: number, timeZone?: string | null, plan: PlanId = "starter", cycle: BillingCycle = "monthly"): { subject: string; html: string; text: string } {
+export function trialReminderEmail(trialEnd: number, now: number, timeZone?: string | null, plan: PlanId = "starter", cycle: BillingCycle = "monthly", exported: boolean | null = null): { subject: string; html: string; text: string } {
   const pl = PLANS.find((x) => x.id === plan) ?? PLANS[0];
   const when = whenWord(trialEnd, now, timeZone) ?? "tomorrow";
   const day = payDayLabel(trialEnd, timeZone);
@@ -49,12 +51,15 @@ export function trialReminderEmail(trialEnd: number, now: number, timeZone?: str
     "Hi,",
     `Your Mavya ${pl.name} plan starts ${when}${day ? `, ${day},` : ""} at ${price}.`,
     `That means up to ${pl.hooks} hooks a month, plus scripts, AI characters (or yours) and exports.`,
-    "Your next hook is one tap away:",
+    exported === true ? "Your first reel is done. Post it today, then make the next one:"
+      : exported === false ? "Haven't finished your reel yet? Open Mavya on your laptop, add your demo, and export:"
+      : "Your next hook is one tap away:",
   ];
+  const cta = exported === false ? "Finish my reel" : "Make my next hook";
   const after = "Any questions? Just reply. I read every email.";
-  const button = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 20px"><tr><td style="border-radius:8px;background:#111"><a href="${esc(REMINDER_LINK)}" style="display:inline-block;color:#fff;text-decoration:none;padding:12px 22px;font-weight:600;font-size:15px">Make my next hook &rarr;</a></td></tr></table>`;
+  const button = `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 20px"><tr><td style="border-radius:8px;background:#111"><a href="${esc(REMINDER_LINK)}" style="display:inline-block;color:#fff;text-decoration:none;padding:12px 22px;font-weight:600;font-size:15px">${cta} &rarr;</a></td></tr></table>`;
   const manage = `<p style="margin:0;font-size:12px;color:#888"><a href="${esc(MANAGE_LINK)}" style="color:#888">Manage plan</a></p>`;
   const html = wrap(lines.map((l) => p(esc(l))).join("") + button + p(esc(after)) + SIGN + manage);
-  const text = [...lines, `Make my next hook: ${REMINDER_LINK}`, after, "Farhan\nFounder, Mavya", `Manage plan: ${MANAGE_LINK}`].join("\n\n");
+  const text = [...lines, `${cta}: ${REMINDER_LINK}`, after, "Farhan\nFounder, Mavya", `Manage plan: ${MANAGE_LINK}`].join("\n\n");
   return { subject: `Your Mavya plan starts ${when} 🎉`, html, text };
 }

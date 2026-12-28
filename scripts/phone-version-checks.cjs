@@ -49,7 +49,7 @@ const read = (f) => fs.readFileSync(f, 'utf8');
     const sent = [];
     const fetcher = async (url, init) => { sent.push(init); return { ok: true, status: 200 }; };
     eq(await h.sendHandoff({ id: 'u1', email: 'sam@x.com', user_metadata: { full_name: 'Sam Lee' } }, { id: 'r1', title: 'T' }, { RESEND_API_KEY: 'k' }, fetcher), true, 'sends with a key and an email');
-    ok(new RegExp('^handoff/u1/r1/\\d{4}-\\d{2}-\\d{2}$').test(sent[0].headers['idempotency-key']), 'one per video per day (Resend idempotency key)');
+    ok(sent[0].headers['idempotency-key'] === 'handoff/u1/r1', 'one per video per 24 h, no date in the key (Codex 2026-12-28: a second email just after midnight UTC)');
     eq(JSON.parse(sent[0].body).to[0], 'sam@x.com', 'to the account email only');
     eq(await h.sendHandoff({ id: 'u1', email: 'sam@x.com' }, { id: 'r1', title: 'T' }, {}, fetcher), false, 'no key: nothing sent');
     eq(await h.sendHandoff({ id: 'u1', email: 'not-an-email' }, { id: 'r1', title: 'T' }, { RESEND_API_KEY: 'k' }, fetcher), false, 'no valid email: nothing sent');

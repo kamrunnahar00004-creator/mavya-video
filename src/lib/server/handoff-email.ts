@@ -49,15 +49,15 @@ export async function sendHandoff(user: HandoffUser, run: { id: string; title: s
   if (!key || !EMAIL.test(to) || to.length > 254) return false;
   const mail = handoffEmail(firstName(user.user_metadata), run.title, `https://mavya.app/studio/${encodeURIComponent(run.id)}`);
   const body = JSON.stringify({ from: env.WELCOME_FROM || "Mavya <hello@mavya.app>", to: [to], reply_to: "hello@mavya.app", subject: mail.subject, text: mail.text, html: mail.html });
-  // One per video per day: the same key inside 24 h is sent at most once by Resend.
-  const day = new Date().toISOString().slice(0, 10);
+  // One per video per 24 hours: Resend sends the same key at most once inside 24 h. No date in the key (Codex
+  // 2026-12-28: a date key sent a second email to someone reopening the video just after midnight UTC).
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, retryMs));
     let status = 0;
     try {
       const res = await fetcher("https://api.resend.com/emails", {
         method: "POST",
-        headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "idempotency-key": `handoff/${user.id}/${run.id}/${day}` },
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "idempotency-key": `handoff/${user.id}/${run.id}` },
         body,
         signal: AbortSignal.timeout(10_000),
       });

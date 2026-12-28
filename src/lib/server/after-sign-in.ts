@@ -5,7 +5,6 @@ import { safeNext } from "@/lib/auth-next";
 import { allowance } from "@/lib/server/usage";
 import { billingRow } from "@/lib/server/billing-state";
 import { NEW_ACCOUNT_MS, SIGNUP_COOKIE, isNewSignup, signupEventId } from "@/lib/meta-pixel";
-import { sendWelcome } from "@/lib/server/welcome-email";
 import { SOURCE_COOKIE, beforeSignup, readSource, sourceFromSearch } from "@/lib/first-touch";
 import { saveSource } from "@/lib/server/signup-source";
 import { PIXEL_OK_COOKIE, clientIp, fbcFrom, sendCapi } from "@/lib/server/meta-capi";
@@ -23,8 +22,7 @@ export async function afterSignIn(request: NextRequest, user: User | null) {
   if (user && isNewSignup(user.created_at, Date.now())) {
     const eventId = await signupEventId(user.id);
     response.cookies.set(SIGNUP_COOKIE, eventId, { path: "/", maxAge: NEW_ACCOUNT_MS / 1000, sameSite: "lax", secure: true });
-    // Welcome email with the link to open on a computer (founder 2026-11-26), after the redirect: signup never waits.
-    after(() => sendWelcome(user));
+    // No welcome email here since 2026-12-28: it goes when the trial starts (src/app/checkout/return/route.ts).
     // Where they came from (the ad's codes from their first tagged visit, made before the account), saved on the account.
     // The cookie stays until it expires: a failed save can be retried, and a saved one is never overwritten (Codex).
     // No cookie (Facebook's in-app browser lost it, founder 2026-12-12): the ad's codes passed along in this link count too.

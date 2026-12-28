@@ -5,6 +5,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { accountClosing } from "@/lib/server/account-state";
 import { recorded, record, send } from "@/lib/server/checkout-recovery";
 import { trialReminderEmail, whenWord } from "@/lib/trial-reminder-email";
+import { sendWelcome, type WelcomeUser } from "@/lib/server/welcome-email";
 
 /**
  * Trial reminder (founder 2026-12-28): one email in the last day of a free trial, from the recovery cron (every 15
@@ -21,6 +22,16 @@ import { trialReminderEmail, whenWord } from "@/lib/trial-reminder-email";
 export const REMINDER_WINDOW_H = 25;
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,253}\.[^\s@]{2,}$/;
 
+/** True when they have exported at least one video (export_jobs done), to pick the reminder's line. */
+async function exportedAny(user: string): Promise<boolean> {
+  const { data, error } = await createSupabaseAdminClient().from("export_jobs").select("id").eq("user_id", user).eq("state", "done").limit(1);
+  if (error) throw error;
+  return Boolean(data?.length);
+}
+
+/** The subscription as it is now: a cancel between the list and the send means no "your plan starts" email. */
+const freshSub = (id: string) => stripe().subscriptions.retrieve(id);
+
 async function accountEmail(user: string): Promise<string> {
   const { data, error } = await createSupabaseAdminClient().auth.admin.getUserById(user);
   if (error) throw error;
@@ -33,6 +44,8 @@ export async function runTrialReminders(
   fetcher: typeof fetch = fetch,
   list: () => AsyncIterable<Stripe.Subscription> = () => stripe().subscriptions.list({ status: "trialing", limit: 100 }),
   emailOf: (user: string) => Promise<string> = accountEmail,
+  exported: (user: string) => Promise<boolean> = exportedAny,
+  fresh: (id: string) => Promise<Stripe.Subscription> = freshSub,
 ): Promise<number> {
   if (!process.env.RESEND_API_KEY) return 0;
   let sent = 0;
@@ -56,11 +69,95 @@ export async function runTrialReminders(
       // Their own plan and cycle (it can change during the trial); a price that is not ours: no email.
       const plan = sub.items?.data?.length === 1 ? planOfPrice(sub.items.data[0].price?.id) : null;
       if (!plan) continue;
-      if (!(await send(to, trialReminderEmail(sub.trial_end * 1000, now, sub.metadata?.tz, plan.plan, plan.cycle), id, fetcher))) continue;
+      const done = await exported(user).catch(() => null);
+      // Re-read right before sending (Codex 2026-12-28): cancelled, moved or on another price since the list: their
+      // current plan, or no reminder.
+      const cur = await fresh(sub.id);
+      if (cur.status !== "trialing" || cur.cancel_at_period_end || cur.cancel_at || cur.trial_end !== sub.trial_end) continue;
+      const now2 = cur.items?.data?.length === 1 ? planOfPrice(cur.items.data[0].price?.id) : null;
+      if (!now2) continue;
+      if (!(await send(to, trialReminderEmail(sub.trial_end * 1000, now, sub.metadata?.tz, now2.plan, now2.cycle, done), id, fetcher))) continue;
       await record(id, "trial.reminder");
       sent++;
     } catch (error) {
       console.error("trial reminder failed", sub.id, error);
+    }
+  }
+  return sent;
+}
+
+/**
+ * Welcome email when the trial starts (founder 2026-12-28). Sent by the checkout return page the moment they come back,
+ * and by the recovery cron as a fallback for anyone it missed (closed the tab at Stripe, came back late, or the send
+ * failed). Once per account: billing_events `trial-welcome:<user>`, plus Resend's Idempotency-Key.
+ * "Being made" only while the hook's job is really still in progress, and the link opens their video only when it
+ * exists and was not deleted; otherwise the app (Codex 2026-12-28).
+ */
+export type WelcomeLook = { running: (job: string) => Promise<boolean>; open: (user: string, run: string) => Promise<boolean> };
+const LOOK: WelcomeLook = {
+  running: async (job) => {
+    const { data, error } = await createSupabaseAdminClient().from("generations").select("state").eq("id", job).maybeSingle<{ state: string }>();
+    if (error) throw error;
+    return ["reserved", "starting", "running"].includes(data?.state ?? ""); // "uncertain" shows as failed (generation-jobs.ts)
+  },
+  open: async (user, run) => {
+    const { data, error } = await createSupabaseAdminClient().from("runs").select("id,deletedAt:data->deletedAt").eq("id", run).eq("user_id", user).maybeSingle<{ id: string; deletedAt: unknown }>();
+    if (error) throw error;
+    return Boolean(data && !data.deletedAt);
+  },
+};
+
+export async function welcomeTrial(user: WelcomeUser, run: string | null, job: string | null, sender: typeof sendWelcome = sendWelcome, look: WelcomeLook = LOOK): Promise<boolean> {
+  const id = `trial-welcome:${user.id}`;
+  try {
+    if (await recorded(id)) return false;
+    if (await accountClosing(user.id)) return false;
+    const making = job ? await look.running(job).catch(() => false) : false;
+    const video = run && (await look.open(user.id, run).catch(() => false)) ? run : null;
+    if (!(await sender(user, video, making && Boolean(video)))) return false;
+    await record(id, "trial.welcome");
+    return true;
+  } catch (error) {
+    console.error("trial welcome failed", user.id, error);
+    return false;
+  }
+}
+
+/** Welcome fallback window: trials started 20 minutes to a day ago (the return page goes first). */
+export const WELCOME_FALLBACK = { fromMin: 20, toH: 24 } as const;
+
+/** The account and the video its first hook goes in (app_metadata.onboarding_ids, set when the hook is started). */
+async function accountUser(user: string): Promise<{ user: WelcomeUser; run: string | null } | null> {
+  const { data, error } = await createSupabaseAdminClient().auth.admin.getUserById(user);
+  if (error) throw error;
+  const u = data.user;
+  if (!u) return null;
+  const run = (u.app_metadata?.onboarding_ids as { run?: unknown } | undefined)?.run;
+  return { user: { id: u.id, email: u.email, user_metadata: u.user_metadata }, run: typeof run === "string" ? run : null };
+}
+
+/** One cron pass of the welcome fallback. Returns how many went out. */
+export async function runTrialWelcomes(
+  now = Date.now(),
+  list: () => AsyncIterable<Stripe.Subscription> = () => stripe().subscriptions.list({ status: "trialing", created: { gte: Math.floor((now - WELCOME_FALLBACK.toH * 3600_000) / 1000) }, limit: 100 }),
+  userOf: (user: string) => Promise<{ user: WelcomeUser; run: string | null } | null> = accountUser,
+  sender: typeof sendWelcome = sendWelcome,
+  look: WelcomeLook = LOOK,
+): Promise<number> {
+  if (!process.env.RESEND_API_KEY) return 0;
+  let sent = 0;
+  for await (const sub of list()) {
+    const age = now - sub.created * 1000;
+    if (sub.status !== "trialing" || age < WELCOME_FALLBACK.fromMin * 60_000 || age > WELCOME_FALLBACK.toH * 3600_000) continue;
+    const user = sub.metadata?.user_id;
+    if (!user) continue;
+    try {
+      if (await recorded(`trial-welcome:${user}`)) continue;
+      const u = await userOf(user);
+      if (!u) continue;
+      if (await welcomeTrial(u.user, u.run, null, sender, look)) sent++;
+    } catch (error) {
+      console.error("trial welcome fallback failed", sub.id, error);
     }
   }
   return sent;

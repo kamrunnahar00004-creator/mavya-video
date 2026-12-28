@@ -61,20 +61,21 @@ export async function POST(request: Request) {
     try {
       const res = await boundedFetch("https://api.resend.com/emails", {
         method: "POST",
-        headers: { authorization: `Bearer ${key}`, "content-type": "application/json" },
+        // The same message sent twice (a retry after a lost reply) is emailed once (Resend keeps the key 24 h).
+        headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "idempotency-key": `contact/${createHmac("sha256", "contact").update(`${email}\n${message}`).digest("hex").slice(0, 40)}` },
         body: JSON.stringify({
           from: process.env.CONTACT_FROM || "Mavya <no-reply@mavya.app>",
           to: [to],
           reply_to: email,
           subject: `Mavya Business: ${email}`,
-          text: `${message}\n\nFrom: ${email}\nSent: ${entry.at}`,
+          text: `${message}\n\nFrom: ${email}`, // no send time: a retry must be the same email for its Idempotency-Key
         }),
         signal: AbortSignal.timeout(10_000),
       });
       if (res.ok) sent = true;
-      else console.error("contact: email failed", res.status, await res.text().catch(() => ""));
+      else console.error("contact: email failed", res.status); // status only: Resend's reply can hold the address
     } catch (error) {
-      console.error("contact: email failed", error);
+      console.error("contact: email failed", error instanceof Error ? error.name : "error");
     }
   }
   if(inquiry&&sent){

@@ -4,29 +4,36 @@ import type Stripe from "stripe";
 import { stripe } from "@/lib/server/stripe";
 import { subscriptionOf } from "@/lib/server/usage";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
-import { SITE, STEP_HOURS, DUE_WINDOW_H, dueStep, recoveryEmail } from "@/lib/recovery-email";
+import { SITE, STEP_HOURS, DUE_WINDOW_H, dueStep, recoveryEmail, type Series } from "@/lib/recovery-email";
+import { trialEligible } from "@/lib/server/billing-state";
+import { accountClosing } from "@/lib/server/account-state";
 import { readPicks } from "@/lib/server/onboarding";
 
-/** Email 1 only: did they pick a hook and a face on /start? Unreadable: the usual email. */
-async function picked(user: string, step: number): Promise<boolean> {
-  return step === 0 && Boolean(await readPicks(user).catch(() => null));
+/** Signup email 1 only: did they pick a hook and a face on /start? Unreadable: the "pick a hook" copy, which never
+    claims picks were saved (Codex 2026-12-28). */
+async function picked(user: string, series: Series, step: number): Promise<boolean> {
+  if (series !== "signup" || step !== 0) return true;
+  return Boolean(await readPicks(user).catch(() => null));
 }
+/** The button: /start, which reopens their saved picks on the card screen (signed in) or starts fresh. */
+export const START_LINK = `${SITE}/start`;
 
 /**
  * Follow-up emails to everyone who signed up and did not start the trial (founder 2026-12-02: "anyone who signs up,
- * we send them all emails"; was only people who opened checkout). Signups who never opened checkout get the same
- * emails, timed from an hour after signup (the welcome email goes at signup); if they open a checkout later, the
- * checkout path takes over and skips any step already sent from signup (`recovery:signup:<user>:<step>`).
+ * we send them all emails"). Two series since 2026-12-28 (src/lib/recovery-email.ts): "checkout" for people who opened
+ * the Stripe card page and left (timed from the checkout's expiry), "signup" for people who never opened it (timed
+ * from an hour after signup). Someone who opens a checkout later moves to the checkout series and the signup one stops.
  *
- * Checkout recovery (founder 2026-11-27). Stripe cannot send its own recovery email from this account's country, so
- * Mavya sends three (src/lib/recovery-email.ts) from its cron (/api/internal/recovery, every 15 minutes):
- * - only for a person's LATEST checkout, when it expired unpaid, and only while they have no trial or plan;
- * - each email at most once: it is sent with a Resend Idempotency-Key per checkout and step (two overlapping runs,
- *   or a run that dies before recording, send it once), then recorded in billing_events (`recovery:<session>:<step>`,
- *   no migration needed) so later runs skip it;
- * - never after an unsubscribe (`recovery-stop:<user>`), nor once they started a newer checkout (billing_checkouts).
- * The button opens the pricing page, so a new checkout always goes through Mavya's own checks (Codex 2026-11-27:
- * Stripe's recovery link would skip them and could start a second subscription).
+ * Sent from the recovery cron (/api/internal/recovery, every 15 minutes); Stripe cannot send its own recovery email
+ * from this account's country.
+ * - only for a person's LATEST checkout, when it expired unpaid;
+ * - each email at most once PER PERSON (Codex 2026-12-28: it was per checkout, so a second checkout restarted the
+ *   series): Resend Idempotency-Key, then billing_events `recovery:user:<user>:<series>:<step>` (no migration);
+ * - only while they have no plan, can still get the trial (never a trial pitch to a former trial or paid account),
+ *   are not an admin, are not being deleted, and have not unsubscribed (`recovery-stop:<user>`);
+ * - one person's failure is logged and never stops the others.
+ * The button opens /start, which reopens their saved picks on the card screen, so a new checkout always goes through
+ * Mavya's own checks (Codex 2026-11-27: Stripe's recovery link would skip them and could start a second subscription).
  */
 
 const db = () => createSupabaseAdminClient();
@@ -100,10 +107,27 @@ async function anyCheckout(user: string): Promise<boolean> {
   return Boolean(data?.length);
 }
 
-/** One cron pass: sends the emails due now. Returns how many went out. */
-export async function runRecovery(now = Date.now(), fetcher: typeof fetch = fetch, list: (since: number) => AsyncIterable<Stripe.Checkout.Session> = (since) => stripe().checkout.sessions.list({ created: { gte: since }, limit: 100 }), signups: (since: number) => AsyncIterable<Signup> = recentSignups): Promise<number> {
+/** Founder/admin accounts (ADMIN_USER_IDS): full access already, never a trial pitch. */
+const adminId = (user: string) => (process.env.ADMIN_USER_IDS ?? "").split(",").map((s) => s.trim()).filter(Boolean).includes(user);
+
+/** Who may get a follow-up at all, checked right before each send (Codex 2026-12-28): no plan now, a trial still
+    open to them (former trial or paid accounts are never offered one), not an admin, not being deleted. */
+export type Gate = { subscribed: (u: string) => Promise<boolean>; eligible: (u: string) => Promise<boolean>; closing: (u: string) => Promise<boolean> };
+const GATE: Gate = { subscribed: async (u) => Boolean(await subscriptionOf(u)), eligible: trialEligible, closing: accountClosing };
+
+/** Already sent this step to this person: the per-person key, or the old per-checkout / per-signup keys (before
+    2026-12-28), so a person never gets a step twice, however many checkouts they open. Old per-checkout keys are only
+    found for the checkout being read; the old keys stop mattering a few days after 2026-12-28 (the series is 3 days). */
+async function sentBefore(user: string, series: Series, step: number, session?: string): Promise<boolean> {
+  if (await recorded(`recovery:user:${user}:${series}:${step}`)) return true;
+  if (session && await recorded(`recovery:${session}:${step}`)) return true;
+  return recorded(`recovery:signup:${user}:${step}`);
+}
+
+/** One cron pass: sends the emails due now. Returns how many went out. One person's failure never stops the others. */
+export async function runRecovery(now = Date.now(), fetcher: typeof fetch = fetch, list: (since: number) => AsyncIterable<Stripe.Checkout.Session> = (since) => stripe().checkout.sessions.list({ created: { gte: since }, limit: 100 }), signups: (since: number) => AsyncIterable<Signup> = recentSignups, gate: Gate = GATE): Promise<number> {
   if (!process.env.RESEND_API_KEY) return 0;
-  // Checkouts open for an hour, then the last email is due within 120 + 24 hours of that: this window covers it.
+  // Checkouts open for an hour, then the last email is due within 72 + 24 hours of that: this window covers it.
   const since = Math.floor((now - (STEP_HOURS[STEP_HOURS.length - 1] + DUE_WINDOW_H + 26) * 3600_000) / 1000);
   const latest = new Map<string, Stripe.Checkout.Session>();
   for await (const s of list(since)) {
@@ -113,40 +137,37 @@ export async function runRecovery(now = Date.now(), fetcher: typeof fetch = fetc
     if (!seen || s.created > seen.created) latest.set(user, s);
   }
   let sent = 0;
+  const attempt = async (user: string, to: string, series: Series, step: number, session: string | undefined, checks: () => Promise<boolean>) => {
+    try {
+      if (!EMAIL.test(to) || adminId(user)) return;
+      if (await sentBefore(user, series, step, session)) return;
+      if (await stopped(user)) return;
+      if (!(await checks())) return;
+      // Checked last, right before sending (a payment or a deletion can land after the lists were read).
+      if (await gate.closing(user)) return;
+      if (await gate.subscribed(user)) return;
+      if (!(await gate.eligible(user))) return;
+      const id = `recovery:user:${user}:${series}:${step}`;
+      if (!(await send(to, recoveryEmail(series, step, START_LINK, stopLink(user), await picked(user, series, step)), id, fetcher))) return;
+      await record(id);
+      sent++;
+    } catch (error) {
+      console.error("recovery email skipped", user, error);
+    }
+  };
   for (const [user, s] of latest) {
     // Only an expired, unpaid checkout that is their newest (a newer open or finished one means they came back).
     if (s.status !== "expired" || s.payment_status === "paid") continue;
     const step = dueStep(s.expires_at * 1000, now);
     if (step === null) continue;
-    const to = (s.customer_details?.email ?? s.customer_email ?? "").trim();
-    if (!EMAIL.test(to)) continue;
-    const id = `recovery:${s.id}:${step}`;
-    if (await recorded(id)) continue;
-    // Already sent this step while they had only signed up.
-    if (await recorded(`recovery:signup:${user}:${step}`)) continue;
-    if (await stopped(user)) continue;
-    // Checked last, right before sending (Codex 2026-11-27: a payment can land after the Stripe list was read).
-    if (await newerCheckout(user, s.id, s.created)) continue;
-    if (await subscriptionOf(user)) continue;
-    if (!(await send(to, recoveryEmail(step, `${SITE}/pricing`, stopLink(user), await picked(user, step)), id, fetcher))) continue;
-    await record(id);
-    sent++;
+    await attempt(user, (s.customer_details?.email ?? s.customer_email ?? "").trim(), "checkout", step, s.id, async () => !(await newerCheckout(user, s.id, s.created)));
   }
-  // Signed up, never opened checkout: the same emails from an hour after signup.
+  // Signed up, never opened checkout: their own series, from an hour after signup.
   for await (const u of signups(since * 1000)) {
+    if (latest.has(u.id)) continue;
     const step = dueStep(Date.parse(u.created_at) + 3600_000, now);
     if (step === null) continue;
-    const to = (u.email ?? "").trim();
-    if (!EMAIL.test(to)) continue;
-    const id = `recovery:signup:${u.id}:${step}`;
-    if (latest.has(u.id)) continue;
-    if (await recorded(id)) continue;
-    if (await stopped(u.id)) continue;
-    if (await anyCheckout(u.id)) continue;
-    if (await subscriptionOf(u.id)) continue;
-    if (!(await send(to, recoveryEmail(step, `${SITE}/pricing`, stopLink(u.id), await picked(u.id, step)), id, fetcher))) continue;
-    await record(id);
-    sent++;
+    await attempt(u.id, (u.email ?? "").trim(), "signup", step, undefined, async () => !(await anyCheckout(u.id)));
   }
   return sent;
 }

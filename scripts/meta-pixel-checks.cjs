@@ -77,8 +77,8 @@ finish('meta-pixel-checks', EXPECTED, () => checks, async () => {
   ok(r2.headers.get('location') === 'https://mavya.app/studio' && !(r2.headers.get('set-cookie') || '').includes('mv_signup'), 'returning login: no cookie, normal redirect');
   const r3 = await run(null, false);
   ok(r3.headers.get('location').startsWith('https://mavya.app/?auth=login&next=') && !(r3.headers.get('set-cookie') || '').includes('mv_signup'), 'signed out: login, no cookie');
-  // Welcome email (founder 2026-11-26): queued once, only for the new account, after the response.
-  ok(welcomed.length === 2 && await welcomed[0]() === uid && await welcomed[1]() === 'capi', 'only a new account gets the welcome email and the server signup event, both after the redirect (founder 2026-12-06)');
+  // No welcome email at signup since 2026-12-28 (it goes when the trial starts); the server signup event stays.
+  ok(welcomed.length === 1 && await welcomed[0]() === 'capi', 'only a new account gets the server signup event, after the redirect; no welcome email at signup (founder 2026-12-28)');
 
   // StartTrial / Subscribe for paid ads (founder 2026-11-26).
   const eid = await px.conversionEventId('cs_test_abc');
