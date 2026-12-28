@@ -13,8 +13,8 @@ ok(/<h1 className="text-\[clamp\(30px,8\.6vw,38px\)\] font-semibold leading-\[1\
 ok(landing.includes('<p className="mt-6 max-w-[410px] text-balance'), "subhead no wider than the headline, even lines (founder 2026-12-29: not in line looked weird)");
 ok(landing.includes('<span className="block text-balance">Remake any <span className="text-accent">viral reel</span> for your app.</span>'), "hero: the answer is the big part, only viral reel in blue (founder 2026-12-29)");
 ok(!landing.includes("Start with a <span"), "12-24 headline gone");
-ok(landing.includes("An AI face (or yours) says a viral hook. Mavya writes your demo and shows you how to film it. You never go on camera."), "subhead: option B (founder 2026-12-29)");
-ok(!landing.includes("Ready in 2 minutes."), "old subhead gone");
+ok(landing.includes("An AI face (or yours) says the viral hook. Mavya rewrites the script for your app and shows you exactly what to film."), "subhead: founder wording 2026-12-29 (sells the script feature)");
+ok(!landing.includes("Ready in 2 minutes.") && !landing.includes("Mavya writes your demo"), "old subheads gone");
 ok(!landing.includes("The reel that started Mavya"), "no proof line under the button: the Result card beside it shows 20.2K (founder 2026-12-24: too much text)");
 ok(!landing.includes("Turn your app demo") && !landing.includes("into a viral reel"), "old headline gone");
 ok(!landing.includes("AI made building easy"), "old slogan gone from hero");

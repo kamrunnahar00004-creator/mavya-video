@@ -65,7 +65,7 @@ export function Landing() {
               <span className="block text-balance">Remake any <span className="text-accent">viral reel</span> for your app.</span>
             </h1>
             <p className="mt-6 max-w-[410px] text-balance text-[18px] leading-[1.6] text-muted">
-              An AI face (or yours) says a viral hook. Mavya writes your demo and shows you how to film it. You never go on camera.
+              An AI face (or yours) says the viral hook. Mavya rewrites the script for your app and shows you exactly what to film.
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-3">
