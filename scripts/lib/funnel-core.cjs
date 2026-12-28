@@ -40,7 +40,7 @@ const rankOf = (st) => (!st ? -1 : st.paid ? 4 : st.failed ? 3 : st.trial ? 2 : 
  * subs: Stripe subscriptions ({status, metadata.user_id, everPaid}). since: ISO date; only accounts made from then count.
  * exclude: user ids to leave out (founder test accounts).
  */
-function funnel({ users, sessions, subs, since, exclude = [] }) {
+function funnel({ users, sessions, subs, since, exclude = [], known = {} }) {
   const skip = new Set(exclude);
   const opened = new Set(sessions.map((s) => s.client_reference_id).filter(Boolean));
   const subBy = new Map();
@@ -62,6 +62,23 @@ function funnel({ users, sessions, subs, since, exclude = [] }) {
     bump("signups");
     if (opened.has(u.id) || stage) bump("checkout");
     if (stage) bump("trial"); // "trial" column = started (every plan starts with the trial)
+    if (stage?.paid) bump("paid");
+    if (stage?.failed) bump("failed");
+    if (stage?.cancelled) bump("cancelled");
+    rows.set(src, r);
+  }
+  // Deleted accounts (founder 2026-12-28: moo's trial must count): gone from Auth, but their Stripe checkouts and
+  // subscriptions remain. Each still counts as a signup; its source comes from `known` (by user id) when we know it.
+  const live = new Set(users.map((u) => u.id));
+  const gone = new Set([...opened, ...subBy.keys()].filter((id) => !live.has(id) && !skip.has(id)));
+  for (const id of gone) {
+    const src = known[id] ?? "deleted account (source unknown)";
+    const r = rows.get(src) ?? { source: src, signups: 0, checkout: 0, trial: 0, paid: 0, failed: 0, cancelled: 0 };
+    const stage = stageOf(subBy.get(id));
+    const bump = (k) => { r[k] += 1; total[k] += 1; };
+    bump("signups");
+    bump("checkout");
+    if (stage) bump("trial");
     if (stage?.paid) bump("paid");
     if (stage?.failed) bump("failed");
     if (stage?.cancelled) bump("cancelled");

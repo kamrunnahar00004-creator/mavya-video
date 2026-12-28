@@ -45,4 +45,5 @@ const everPaid = new Set(paidInvoices.filter((i) => i.amount_paid > 0).map((i) =
 for (const s of subs) s.everPaid = everPaid.has(s.id);
 
 console.log(`Funnel since ${since} (UTC). Visits: read Clarity.${exclude.length ? ` Excluded ${exclude.length} account(s).` : ""}`);
-console.log(table(funnel({ users, sessions, subs, since, exclude })));
+const known = createRequire(import.meta.url)("./lib/funnel-known.json");
+console.log(table(funnel({ users, sessions, subs, since, exclude, known })));

@@ -43,4 +43,18 @@ check("funnel: several subscriptions count by the furthest stage", () => assert.
 check("funnel: rows sorted by signups, TOTAL last", () => { assert.equal(rows[0].source, "fb"); assert.equal(total.source, "TOTAL"); });
 check("table: header and one line per row", () => assert.equal(table(rows).split("\n").length, rows.length + 1));
 
+// Deleted accounts (founder 2026-12-28: moo's trial must count): Stripe still has them, Auth does not.
+{
+  const gone = funnel({
+    users: [{ id: "live", created_at: "2026-12-20T00:00:00Z", app_metadata: { signup_source: { utm_source: "meta" } } }],
+    sessions: [{ client_reference_id: "moo" }, { client_reference_id: "test" }, { client_reference_id: "me-gone" }],
+    subs: [{ status: "canceled", metadata: { user_id: "moo" }, everPaid: false }],
+    since: "2026-12-16", exclude: ["me-gone"], known: { moo: "meta / H03" },
+  });
+  const by = Object.fromEntries(gone.map((r) => [r.source, r]));
+  check("funnel: deleted account with a known source counts as signup, checkout, trial, cancelled", () => assert.deepEqual([by["meta / H03"].signups, by["meta / H03"].checkout, by["meta / H03"].trial, by["meta / H03"].cancelled], [1, 1, 1, 1]));
+  check("funnel: deleted account without a known source gets its own row; excluded ones stay out", () => { assert.equal(by["deleted account (source unknown)"].signups, 1); assert.equal(by.TOTAL.signups, 3); });
+  check("funnel: moo is in the known sources file as H03", () => assert.equal(require("./lib/funnel-known.json")["fdd04e76-9e20-4baf-a34c-a7047e331ee3"], "meta / Mavya | Signups | Nov 27 / H03_no_views_40"));
+}
+
 console.log(`funnel checks: ${n} passed`);
