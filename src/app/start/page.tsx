@@ -1,4 +1,6 @@
 import { Suspense } from "react";
+import { cookies } from "next/headers";
+import { isAuthCookie } from "@/lib/auth-cookie";
 import { preload } from "react-dom";
 import { START_HOOKS_URL } from "@/lib/library-hooks";
 import { AuthModalHost } from "@/components/auth-modal";
@@ -28,7 +30,10 @@ export default function Start({ searchParams }: { searchParams: Promise<{ resume
 
 // Back from Stripe (?resume) or from sign-in with picks (?picks): a loading screen until the saved state is read, never
 // a flash of the first step (founder 2026-12-13: step 1 showed for a moment before the ticks).
+// A refresh while signed in (founder 2026-12-28: step 1 showed for a split second before the card screen) also waits:
+// only a Supabase sign-in cookie decides it, so signed-out visitors still see step 1 at once with nothing extra loaded.
 async function Flow({ searchParams }: { searchParams: Promise<{ resume?: string; picks?: string }> }) {
-  const sp = await searchParams;
-  return <StartFlow resume={sp.resume !== undefined || sp.picks !== undefined} />;
+  const [sp, jar] = await Promise.all([searchParams, cookies()]);
+  const signedIn = jar.getAll().some((c) => isAuthCookie(c.name));
+  return <StartFlow resume={sp.resume !== undefined || sp.picks !== undefined || signedIn} />;
 }
