@@ -10,7 +10,7 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
 ok(/<span className="mb-4 block text-\[19px\] font-semibold[^"]*text-muted sm:text-\[21px\]">Your app demo gets no views\?<\/span>/.test(landing), "hero: the pain is the heading's small first line (founder 2026-12-24, option B)");
 // Founder 2026-12-29 (H-hero, docs/marketing-brain/log.md): the big line says what they get again (the pre 12-24 hero: 79% of signups opened Stripe vs 44% after).
 ok(/<h1 className="text-\[clamp\(30px,8\.6vw,38px\)\] font-semibold leading-\[1\.06\] tracking-\[-0\.02em\] sm:text-\[52px\]"/.test(landing), "hero size back to the pre 12-24 one (38px phone, 52px desktop): 64px was too big for the longer line (founder 2026-12-29)");
-ok(landing.includes('<p className="mt-6 max-w-[540px] text-pretty'), "subhead box wide enough for two lines on desktop");
+ok(landing.includes('<p className="mt-6 max-w-[410px] text-balance'), "subhead no wider than the headline, even lines (founder 2026-12-29: not in line looked weird)");
 ok(landing.includes('<span className="block text-balance">Remake any <span className="text-accent">viral reel</span> for your app.</span>'), "hero: the answer is the big part, only viral reel in blue (founder 2026-12-29)");
 ok(!landing.includes("Start with a <span"), "12-24 headline gone");
 ok(landing.includes("An AI face (or yours) says a viral hook. Mavya writes your demo and shows you how to film it. You never go on camera."), "subhead: option B (founder 2026-12-29)");
