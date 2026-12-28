@@ -716,8 +716,10 @@ function ReelPanel({ motion }: { motion: boolean }) {
       <div className="absolute inset-0 bg-[radial-gradient(45%_45%_at_50%_50%,rgba(28,116,180,0.16),transparent)]" />
       {/* A handwritten note with an arrow down to the phone, so the corner never looks empty. */}
       <div className="pointer-events-none absolute top-[20%] right-[-8%] z-10 xl:right-[-12%] flex w-[170px] flex-col items-start">
-        <span className={`${hand.className} -rotate-6 text-[30px] leading-[0.95] text-accent`}>Make viral reels like this</span>
-        <svg viewBox="0 0 150 110" className="mt-2 -ml-[44px] h-[90px] w-[125px] text-accent" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        {/* Founder 2026-12-28: a real 11M view reel from the library (the claim is "you can make one like this", not
+            "we made this"), note in the same grey as the landing page's "see the result". */}
+        <span className={`${hand.className} -rotate-6 text-[30px] leading-[0.95] text-soft`}>Make viral reels like this<br />11M+ views</span>
+        <svg viewBox="0 0 150 110" className="mt-2 -ml-[44px] h-[90px] w-[125px] text-soft" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <path d="M100 6 C 114 46, 84 82, 8 92" />
           <path d="M8 92 L 25 79 M8 92 L 27 100" />
         </svg>
@@ -726,7 +728,7 @@ function ReelPanel({ motion }: { motion: boolean }) {
           The reel is 9:16 and the screen 9:19.5, so the whole reel shows between the status bar and the home bar. */}
       <Phone className="w-[clamp(240px,21vw,310px)] -translate-x-[30%]">
         <div className="aspect-[9/16] w-full overflow-hidden bg-black">
-          <video src={motion ? "/landing/result-reel.mp4" : undefined} poster="/landing/result-reel.webp" muted loop playsInline autoPlay={motion} preload="metadata" className="h-full w-full scale-[1.01] object-cover" />
+          <video src={motion ? "/landing/viral-11m-full.mp4" : undefined} poster="/landing/viral-11m.webp" muted loop playsInline autoPlay={motion} preload="metadata" className="h-full w-full scale-[1.01] object-cover" />
         </div>
       </Phone>
     </aside>

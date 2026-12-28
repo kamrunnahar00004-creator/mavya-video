@@ -69,7 +69,7 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   return { mod, users, runs, jobs, calls };
 }
 
-finish('start-flow-checks', 159, () => checks, async () => {
+finish('start-flow-checks', 161, () => checks, async () => {
   // The hooks: the whole library, same rule as the app's library (founder 2026-12-12), most viewed first.
   {
     const lib = [{ id: 'a', owner: 'curated', mediaId: 'a.mp4', views: 10 }, { id: 'b', owner: 'curated', mediaId: 'b.mp4', views: 900 }, { id: 'c', mediaId: 'c.mp4', views: 50 }, ...Object.values(REFS)];
@@ -380,4 +380,7 @@ finish('start-flow-checks', 159, () => checks, async () => {
     ok(!/[\u2013\u2014]/.test(ed), 'Easy editor: no dashes');
   }
   ok(flow.includes('[LockOpen, "Today", `Free. Make your ${TRIAL.hooks} hooks now.`, true]') && !flow.includes('Pay $0.'), 'trial Today step: "Free. Make your 3 hooks now."');
+  // Founder 2026-12-28: the laptop phone plays a real 11M view library reel (full: hook then app demo), note in grey.
+  ok(flow.includes('src={motion ? "/landing/viral-11m-full.mp4" : undefined} poster="/landing/viral-11m.webp"') && fs.statSync('public/landing/viral-11m-full.mp4').size < 960_000 && fs.existsSync('public/landing/viral-11m.webp'), 'reel panel: full 11M reel, no bigger than the old reel');
+  ok(flow.includes('text-soft`}>Make viral reels like this<br />11M+ views</span>') && flow.includes('{laptop && (step === "app" || step === "analyze" || step === "setup") && <ReelPanel'), 'reel panel: grey note with 11M+ views, laptop only (phone unchanged)');
 });
