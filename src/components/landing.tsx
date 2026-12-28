@@ -54,16 +54,17 @@ export function Landing() {
         {/* Top-aligned: the tabs change the right side's height, and the headline must not move when they do (founder 2026-12-02). */}
         <div className="relative mx-auto grid max-w-[1160px] items-start gap-12 px-5 pb-24 pt-16 lg:grid-cols-[1fr_1fr] lg:pt-24">
           <div className="lg:pt-[96px]">
-            {/* Founder 2026-12-24: the "no views" angle for everyone (was "Remake any viral reel for your app"). Copy
-                checked with the marketing brain and the copywriting skill; hypothesis H-landing in docs/marketing-brain/log.md.
-                Layout (founder pick "B", impeccable typeset): the pain is the heading's quiet first line, the answer is the
-                big part in two clean lines, only "viral hook." in blue. One heading, so it reads as one sentence. */}
+            {/* Founder 2026-12-29 (H-hero, docs/marketing-brain/log.md): the pain line stays small, so the page still matches
+                the "no views" ad, and the big line says what they get again ("Remake any viral reel for your app", the hero
+                before 2026-12-24, when 79% of signups opened the Stripe page vs 44% after). Message match: ad (pain), hero
+                (pain, then product), card screen (product, price). Layout unchanged (founder pick "B", impeccable): one
+                heading, the pain its quiet first line, only "viral reel" in blue. */}
             <h1 className="text-[clamp(40px,11.2vw,46px)] font-semibold leading-[1.02] tracking-[-0.03em] sm:text-[64px]">
               <span className="mb-4 block text-[19px] font-semibold leading-snug tracking-[-0.01em] text-muted sm:text-[21px]">Your app demo gets no views?</span>
-              <span className="block text-balance">Start with a <span className="text-accent">viral hook.</span></span>
+              <span className="block text-balance">Remake any <span className="text-accent">viral reel</span> for your app.</span>
             </h1>
             <p className="mt-6 max-w-[470px] text-pretty text-[18px] leading-[1.6] text-muted">
-              No filming. An AI face says the hook, then your app demo plays. Ready in 2 minutes.
+              An AI face (or yours) says a viral hook. Mavya writes your demo and shows you how to film it. You never go on camera.
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-3">

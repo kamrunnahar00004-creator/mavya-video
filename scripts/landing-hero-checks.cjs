@@ -8,10 +8,12 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
 // Founder 2026-12-05: clearer headline and subhead (what it does, for whom, no filming).
 // Founder 2026-12-24: the "no views" angle for everyone (marketing brain H-landing). Both lines may wrap, balanced.
 ok(/<span className="mb-4 block text-\[19px\] font-semibold[^"]*text-muted sm:text-\[21px\]">Your app demo gets no views\?<\/span>/.test(landing), "hero: the pain is the heading's small first line (founder 2026-12-24, option B)");
-ok(!landing.includes("Remake any viral reel</span>"), "old headline gone");
-ok(/<h1 className="text-\[clamp\(40px,11\.2vw,46px\)\][^"]*sm:text-\[64px\]"/.test(landing), "hero size: Start from a / viral hook. in two lines on phones and in the desktop column");
-ok(landing.includes('<span className="block text-balance">Start with a <span className="text-accent">viral hook.</span></span>'), "hero: the answer is the big part, only viral hook in blue");
-ok(landing.includes("No filming. An AI face says the hook, then your app demo plays. Ready in 2 minutes."), "subhead: the original (founder 2026-12-24: it was better)");
+// Founder 2026-12-29 (H-hero, docs/marketing-brain/log.md): the big line says what they get again (the pre 12-24 hero: 79% of signups opened Stripe vs 44% after).
+ok(/<h1 className="text-\[clamp\(40px,11\.2vw,46px\)\][^"]*sm:text-\[64px\]"/.test(landing), "hero size unchanged: Remake any / viral reel for / your app. in three balanced lines on phones, two on desktop");
+ok(landing.includes('<span className="block text-balance">Remake any <span className="text-accent">viral reel</span> for your app.</span>'), "hero: the answer is the big part, only viral reel in blue (founder 2026-12-29)");
+ok(!landing.includes("Start with a <span"), "12-24 headline gone");
+ok(landing.includes("An AI face (or yours) says a viral hook. Mavya writes your demo and shows you how to film it. You never go on camera."), "subhead: option B (founder 2026-12-29)");
+ok(!landing.includes("Ready in 2 minutes."), "old subhead gone");
 ok(!landing.includes("The reel that started Mavya"), "no proof line under the button: the Result card beside it shows 20.2K (founder 2026-12-24: too much text)");
 ok(!landing.includes("Turn your app demo") && !landing.includes("into a viral reel"), "old headline gone");
 ok(!landing.includes("AI made building easy"), "old slogan gone from hero");
