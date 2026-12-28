@@ -46,7 +46,17 @@ export async function afterSignIn(request: NextRequest, user: User | null) {
 async function destination(request: NextRequest, user: User | null) {
   const { searchParams, origin } = new URL(request.url);
   const next = safeNext(searchParams.get("next"), origin);
-  if (!user) return NextResponse.redirect(`${origin}/?auth=login`);
+  // No session after all (another tab signed out meanwhile): sign in again and land where they were going, picks
+  // included (Codex 2026-12-28: the bare login link dropped /start's picks). /start reopens its own popup over the
+  // same link, so its picks stay on the page even if they close the popup.
+  if (!user) {
+    const onStart = next === "/start" || next.startsWith("/start?");
+    const to = new URL(onStart ? next : "/", origin);
+    // set(), not append(): never two `auth` or `next` values (Codex 2026-12-28).
+    to.searchParams.set("auth", "login");
+    to.searchParams.set("next", next);
+    return NextResponse.redirect(to.toString());
+  }
   try {
     // Back from Stripe (signed in on the way): the return page records the plan itself, so it goes first.
     if (next.startsWith("/checkout/return?")) return NextResponse.redirect(`${origin}${next}`);

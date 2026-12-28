@@ -72,7 +72,13 @@ export function AuthModalHost() {
   const auth = params.get("auth");
   const authOpen = auth === "login" || auth === "signup";
   const [closed, setClosed] = useState(false);
-  const close = useCallback(() => { flushSync(() => setClosed(true)); window.history.replaceState(null, "", pathname); }, [pathname]);
+  // Only the popup's own parameters go: /start's picks (and anything else in the link) stay (Codex 2026-12-28).
+  const close = useCallback(() => {
+    flushSync(() => setClosed(true));
+    const u = new URL(window.location.href);
+    for (const k of ["auth", "next", "google", "error"]) u.searchParams.delete(k);
+    window.history.replaceState(null, "", `${pathname}${u.search}`);
+  }, [pathname]);
   // The popup portals into <body>, so it renders in the browser only.
   const inBrowser = useSyncExternalStore(noop, () => true, () => false);
   const [signedOut, setSignedOut] = useState(false);

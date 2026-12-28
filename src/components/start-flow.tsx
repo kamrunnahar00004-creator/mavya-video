@@ -55,8 +55,10 @@ function readPending(): { p: Pending; mine: boolean } | null {
     const p = takePending(new URLSearchParams(window.location.search).get(PENDING), FACES);
     if (!p) return null;
     const mark = document.cookie.split("; ").find((c) => c.startsWith(`${MARK_COOKIE}=`))?.slice(MARK_COOKIE.length + 1) ?? "";
-    document.cookie = `${MARK_COOKIE}=; path=/; max-age=0; samesite=lax`;
-    return { p, mine: Boolean(p.n) && mark === p.n };
+    const mine = Boolean(p.n) && mark === p.n;
+    // Only this sign-in's own mark is used up: another tab's sign-in keeps its own (Codex 2026-12-28).
+    if (mine) document.cookie = `${MARK_COOKIE}=; path=/; max-age=0; samesite=lax`;
+    return { p, mine };
   } catch { return null; }
 }
 /** Saved on the account: the picks leave the link, so Back or a reload never applies them again. */
@@ -164,18 +166,32 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
   // The saved picks and the trial, after the page shows. Saved picks (they came back): straight to the last screen.
   useEffect(() => {
     let alive = true;
+    // Picks in the link (back from sign-in) are never lost, even when the account check says signed out or fails
+    // (founder 2026-12-28: with another tab open the popup closed and the flow fell back to step 1). Nothing runs by
+    // itself here: they tap Generate again. True when picks were put back.
+    const keepPicks = (): boolean => {
+      const back = loadKey === 0 ? readPending() : null;
+      if (!back) return false;
+      typed.current = true;
+      setLink(back.p.site);
+      setHook(back.p.hook);
+      setFace(back.p.face);
+      setStep((s) => s ?? back.p.step);
+      return true;
+    };
     const load = async (tries = 0): Promise<void> => {
       // A stalled request times out and retries, so the loading screen never waits forever (Codex 2026-12-13).
       const r = await fetch("/api/onboarding", { cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch(() => null);
       if (!alive) return;
       // Signed out: the flow works without an account until Generate hook. Never an automatic sign-in (no loop).
-      if (r?.status === 401) { signedOutNow(); setAnon(true); setStep((s) => s ?? "app"); return; }
+      if (r?.status === 401) { signedOutNow(); setAnon(true); keepPicks(); setStep((s) => s ?? "app"); return; }
       const j = r?.ok ? ((await r.json().catch(() => null)) as { picks: Saved | null; trial: boolean; pastDue: boolean } | null) : null;
       if (!alive) return;
       if (!j) {
         if (tries < 2) { setTimeout(() => void load(tries + 1), 1500); return; }
         // Never guess the offer: unknown stays unknown, and the trial screen asks to try again (Codex 2026-12-12).
         setTrial("error");
+        keepPicks();
         setStep((s) => s ?? "app");
         return;
       }
@@ -246,6 +262,9 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
     for (let k = 0; k < 2; k++) {
       const r = await fetch("/api/onboarding", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
       if (r?.ok) { const j = (await r.json().catch(() => ({}))) as { at?: string }; setSavedAt(j.at ?? null); clearPending(); return true; }
+      // Signed out after all (the account check had failed, so the page did not know): the next Generate tap opens the
+      // sign-in popup instead of failing again (Codex 2026-12-28).
+      if (r?.status === 401) { signedOutNow(); setAnon(true); setSaveErr("Sign in to save your picks. Tap Generate hook again."); return false; }
       const j = r ? ((await r.json().catch(() => ({}))) as { error?: string }) : {};
       if (r && r.status < 500) { setSaveErr(j.error ?? "Couldn't save. Try again."); return false; }
     }
@@ -263,7 +282,8 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
   // One save per tap of Generate hook, started by the tap itself (never by an effect that could run twice).
   // Signed out: the sign-in popup first; back here, the same Generate runs once by itself (autoGen).
   const generate = () => {
-    if (anon) { if (hook && face && face !== "you") askSignIn({ step: "generate", site: link.trim(), hook, face }); return; }
+    // Their own photo needs an account (signed out after all, Codex 2026-12-28): sign in, then pick the face again.
+    if (anon) { if (hook && face) askSignIn(face === "you" ? { step: "face", site: link.trim(), hook, face: null } : { step: "generate", site: link.trim(), hook, face }); return; }
     setSaveErr(""); setSaving(save()); go("setup");
   };
   useEffect(() => {
