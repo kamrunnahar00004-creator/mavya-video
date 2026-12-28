@@ -18,13 +18,13 @@ export function dueStep(expiresAt: number, now: number): number | null {
   return null;
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const p = (t: string, m = "0 0 18px") => `<p style="margin:${m}">${t}</p>`;
+export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const p = (t: string, m = "0 0 18px") => `<p style="margin:${m}">${t}</p>`;
 const button = (link: string) => `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 12px"><tr><td style="border-radius:8px;background:#111"><a href="${esc(link)}" style="display:inline-block;color:#fff;text-decoration:none;padding:12px 22px;font-weight:600;font-size:15px">Start my 3-day free trial &rarr;</a></td></tr></table>`;
 const RISK = `<p style="margin:0 0 28px;font-size:13.5px;color:#555">Free for 3 days. Cancel anytime.</p>`;
-const SIGN = `<p style="margin:0 0 28px">Farhan<br>Founder, Mavya</p>`;
+export const SIGN = `<p style="margin:0 0 28px">Farhan<br>Founder, Mavya</p>`;
 const footer = (stop: string) => `<p style="margin:0;font-size:12px;color:#888">Don't want these emails? <a href="${esc(stop)}" style="color:#888">Unsubscribe</a></p>`;
-const wrap = (body: string) => `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:15px;line-height:1.6;color:#111;max-width:520px">${body}</div>`;
+export const wrap = (body: string) => `<div style="font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;font-size:15px;line-height:1.6;color:#111;max-width:520px">${body}</div>`;
 
 type Line = string | { gif: true };
 // `plain`: a personal question, no button or trial pitch (so it reads like a note, and gets replies).

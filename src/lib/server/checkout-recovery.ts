@@ -46,13 +46,13 @@ export async function stopRecovery(user: string): Promise<void> {
   if (error) throw error;
 }
 
-async function recorded(id: string): Promise<boolean> {
+export async function recorded(id: string): Promise<boolean> {
   const { data, error } = await db().from("billing_events").select("id").eq("id", id).limit(1);
   if (error) throw error;
   return Boolean(data?.length);
 }
-async function record(id: string) {
-  const { error } = await db().from("billing_events").upsert({ id, type: "recovery.email" }, { onConflict: "id", ignoreDuplicates: true });
+export async function record(id: string, type = "recovery.email") {
+  const { error } = await db().from("billing_events").upsert({ id, type }, { onConflict: "id", ignoreDuplicates: true });
   if (error) throw error;
 }
 /** True when they opened another checkout after this one (it is recorded before Stripe opens it). */
@@ -68,7 +68,7 @@ async function stopped(user: string): Promise<boolean> {
   return Boolean(data?.length);
 }
 
-async function send(to: string, mail: { subject: string; html: string; text: string }, idem: string, fetcher: typeof fetch): Promise<boolean> {
+export async function send(to: string, mail: { subject: string; html: string; text: string }, idem: string, fetcher: typeof fetch): Promise<boolean> {
   const res = await fetcher("https://api.resend.com/emails", {
     method: "POST",
     headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, "content-type": "application/json", "idempotency-key": idem },

@@ -7,7 +7,7 @@
    phones); laptop gets a two column layout. Copy rules: plain words, no dashes, never claims a hook exists before it
    is made. Design: the approved mockup (docs/onboarding-phone-final-2026-12-12). */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowRight, CalendarClock, Camera, Check, Link2, Loader2, LockOpen, MousePointerClick, ShieldCheck, Sparkles, Video, Signal, Wifi, BatteryFull } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, CalendarClock, Camera, Check, Link2, Loader2, LockOpen, MousePointerClick, ShieldCheck, Sparkles, Video, Signal, Wifi, BatteryFull } from "lucide-react";
 import { hand } from "@/lib/hand-font";
 import { warmAppFont } from "@/lib/warm-app-font";
 import { MavyaMark } from "@/components/marketing-chrome";
@@ -550,6 +550,12 @@ export function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, r
   const known = trial === true || trial === false;
   // Stripe charges when the trial ends: today + TRIAL.days.
   const [payDay] = useState(() => new Date(Date.now() + TRIAL.days * 864e5).toLocaleDateString("en-US", { month: "short", day: "numeric" }));
+  // The day the reminder email goes (src/lib/server/trial-reminder.ts: in the last 24 hours of the trial).
+  // The calendar day before the plan day (not 2 x 24 hours: a daylight saving change would skip a date, Codex 2026-12-28).
+  const [mailDay] = useState(() => {
+    const end = new Date(Date.now() + TRIAL.days * 864e5);
+    return new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  });
   return (
     <section className="flex flex-1 flex-col pt-5 lg:grid lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-12 lg:pt-10">
       <div className="flex min-w-0 flex-col">
@@ -638,8 +644,9 @@ export function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, r
       {known && <ol className="flex flex-col px-1">
         {(free ? [
           [LockOpen, "Today", `Free. Make your ${TRIAL.hooks} hooks now.`, true],
+          // Founder 2026-12-28: a reminder before the plan starts (proven paywall pattern), in place of "Anytime".
+          [Bell, mailDay, "We email you before your plan starts.", false],
           [CalendarClock, payDay, `$${STARTER.price}/mo starts. Cancel before and pay nothing.`, false],
-          [MousePointerClick, "Anytime", "Cancel in 1 click in Billing.", false],
         ] as const : [
           [LockOpen, "Today", `$${STARTER.price}/mo. Make ${STARTER.hooks} hooks a month.`, true],
           [MousePointerClick, "Anytime", "Cancel in 1 click in Billing.", false],
