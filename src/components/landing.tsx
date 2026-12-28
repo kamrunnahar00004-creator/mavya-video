@@ -58,12 +58,13 @@ export function Landing() {
                 the "no views" ad, and the big line says what they get again ("Remake any viral reel for your app", the hero
                 before 2026-12-24, when 79% of signups opened the Stripe page vs 44% after). Message match: ad (pain), hero
                 (pain, then product), card screen (product, price). Layout unchanged (founder pick "B", impeccable): one
-                heading, the pain its quiet first line, only "viral reel" in blue. */}
-            <h1 className="text-[clamp(40px,11.2vw,46px)] font-semibold leading-[1.02] tracking-[-0.03em] sm:text-[64px]">
+                heading, the pain its quiet first line, only "viral reel" in blue. Size back to the pre 12-24 hero (38px phone,
+                52px desktop): 64px was set for the shorter "Start with a viral hook." (founder 2026-12-29: "too big"). */}
+            <h1 className="text-[clamp(30px,8.6vw,38px)] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px]">
               <span className="mb-4 block text-[19px] font-semibold leading-snug tracking-[-0.01em] text-muted sm:text-[21px]">Your app demo gets no views?</span>
               <span className="block text-balance">Remake any <span className="text-accent">viral reel</span> for your app.</span>
             </h1>
-            <p className="mt-6 max-w-[470px] text-pretty text-[18px] leading-[1.6] text-muted">
+            <p className="mt-6 max-w-[540px] text-pretty text-[18px] leading-[1.6] text-muted">
               An AI face (or yours) says a viral hook. Mavya writes your demo and shows you how to film it. You never go on camera.
             </p>
 

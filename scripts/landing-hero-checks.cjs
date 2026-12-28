@@ -9,7 +9,8 @@ const ok = (c, m) => { assert.ok(c, m); n++; };
 // Founder 2026-12-24: the "no views" angle for everyone (marketing brain H-landing). Both lines may wrap, balanced.
 ok(/<span className="mb-4 block text-\[19px\] font-semibold[^"]*text-muted sm:text-\[21px\]">Your app demo gets no views\?<\/span>/.test(landing), "hero: the pain is the heading's small first line (founder 2026-12-24, option B)");
 // Founder 2026-12-29 (H-hero, docs/marketing-brain/log.md): the big line says what they get again (the pre 12-24 hero: 79% of signups opened Stripe vs 44% after).
-ok(/<h1 className="text-\[clamp\(40px,11\.2vw,46px\)\][^"]*sm:text-\[64px\]"/.test(landing), "hero size unchanged: Remake any / viral reel for / your app. in three balanced lines on phones, two on desktop");
+ok(/<h1 className="text-\[clamp\(30px,8\.6vw,38px\)\] font-semibold leading-\[1\.06\] tracking-\[-0\.02em\] sm:text-\[52px\]"/.test(landing), "hero size back to the pre 12-24 one (38px phone, 52px desktop): 64px was too big for the longer line (founder 2026-12-29)");
+ok(landing.includes('<p className="mt-6 max-w-[540px] text-pretty'), "subhead box wide enough for two lines on desktop");
 ok(landing.includes('<span className="block text-balance">Remake any <span className="text-accent">viral reel</span> for your app.</span>'), "hero: the answer is the big part, only viral reel in blue (founder 2026-12-29)");
 ok(!landing.includes("Start with a <span"), "12-24 headline gone");
 ok(landing.includes("An AI face (or yours) says a viral hook. Mavya writes your demo and shows you how to film it. You never go on camera."), "subhead: option B (founder 2026-12-29)");
@@ -19,7 +20,7 @@ ok(!landing.includes("Turn your app demo") && !landing.includes("into a viral re
 ok(!landing.includes("AI made building easy"), "old slogan gone from hero");
 ok(page.includes('title: "Mavya: your app demo gets no views"'), "page title matches the hero");
 ok(!/[–—]/.test(landing + page), "no em/en dashes");
-ok(/<h1 className="[^"]*tracking-\[-0\.03em\]/.test(landing), "hero tracking -0.03em (bigger display size)");
+ok(/<h1 className="[^"]*tracking-\[-0\.02em\]/.test(landing), "hero tracking -0.02em (pre 12-24 size)");
 const pair = fs.readFileSync("src/components/hook-pair.tsx", "utf8");
 // Three before/after pairs: the original viral hook and the founder's posted Mavya hook with its own subtitle (2026-11-24).
 const pairs = [1, 2, 3];
