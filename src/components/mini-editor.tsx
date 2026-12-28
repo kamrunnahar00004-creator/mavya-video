@@ -5,7 +5,7 @@
 // itself drives the playhead. Only its play/pause button is for screen readers and keyboards (a looping reel must be pausable); less motion shows the still first frame.
 import { useEffect, useRef, useState } from "react";
 import { Download, Music2, Pause, Play, Type, Video } from "lucide-react";
-import { EDITOR_BOX, afterLoadIdle, clockStep, playRefused, shouldLoad } from "@/lib/mini-editor-clock";
+import { EDITOR_BOX, afterLoadIdle, clockStep, playRefused, shouldLoad, headAt } from "@/lib/mini-editor-clock";
 
 const REEL = { clip: "/landing/editor-reel.mp4", cover: "/landing/editor-reel.webp", strip: "/landing/editor-strip.webp" };
 const TOTAL = 16.09;
@@ -68,7 +68,7 @@ export function MiniEditor({ motion }: { motion: boolean }) {
     let raf = 0, alive = true;
     const last = { mark: -1, sec: -1 };
     const tick = () => {
-      if (head.current) head.current.style.left = `${(v.currentTime / TOTAL) * 100}%`;
+      if (head.current) Object.assign(head.current.style, headAt(v.currentTime, TOTAL));
       const now = clockStep(MARKS, v.currentTime, last);
       if (now.changed) { last.mark = now.mark; last.sec = now.sec; setT(now.mark); setSec(now.sec); }
       raf = requestAnimationFrame(tick);
@@ -123,8 +123,8 @@ export function MiniEditor({ motion }: { motion: boolean }) {
           </span>
         </Lane>
         {/* Playhead, over the lanes only (the icon column stays clear). */}
-        <span className="pointer-events-none absolute inset-y-0.5 right-1.5 left-5 lg:left-6">
-          <span ref={head} className="absolute inset-y-0 w-[1.5px] -translate-x-1/2 bg-text" style={{ left: `${(t / TOTAL) * 100}%` }}>
+        <span className="pointer-events-none absolute inset-y-0.5 right-1.5 left-5 overflow-x-clip lg:left-6">
+          <span ref={head} className="absolute inset-y-0 w-[1.5px] bg-text" style={headAt(t, TOTAL)}>
             <span className="absolute -top-0.5 left-1/2 h-1.5 w-2 -translate-x-1/2 bg-text [clip-path:polygon(0_0,100%_0,50%_100%)]" />
           </span>
         </span>

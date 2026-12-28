@@ -18,6 +18,12 @@ export function clockStep(marks: readonly number[], time: number, last: { mark: 
 }
 
 /** The reel is fetched and plays only when wanted, motion is allowed, it is on screen and the page has finished loading. */
+/** Playhead place for a time. The line slides by its own width as it goes, so at the last frame its right edge sits exactly on
+    the timeline's end and never past it (founder 2026-12-27: it went a little beyond the clips). */
+export function headAt(time: number, total: number) {
+  const p = Math.min(100, Math.max(0, (time / total) * 100));
+  return { left: `${p}%`, transform: `translateX(-${p}%)` };
+}
 export const shouldLoad = (s: { motion: boolean; near: boolean; idle: boolean }) => s.motion && s.near && s.idle;
 export const shouldPlay = (s: { motion: boolean; near: boolean; idle: boolean; want: boolean }) => s.want && shouldLoad(s);
 

@@ -69,7 +69,7 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   return { mod, users, runs, jobs, calls };
 }
 
-finish('start-flow-checks', 157, () => checks, async () => {
+finish('start-flow-checks', 159, () => checks, async () => {
   // The hooks: the whole library, same rule as the app's library (founder 2026-12-12), most viewed first.
   {
     const lib = [{ id: 'a', owner: 'curated', mediaId: 'a.mp4', views: 10 }, { id: 'b', owner: 'curated', mediaId: 'b.mp4', views: 900 }, { id: 'c', mediaId: 'c.mp4', views: 50 }, ...Object.values(REFS)];
@@ -348,7 +348,7 @@ finish('start-flow-checks', 157, () => checks, async () => {
     ok(fs.statSync('public/landing/editor-reel.mp4').size < 600_000, 'Easy editor: the reel stays small (under 600 KB)');
     ok(ed.includes('const load = shouldLoad({ motion, near, idle });') && ed.includes('src={load ? REEL.clip : undefined}') && ed.includes('new IntersectionObserver') && ed.includes('useEffect(() => afterLoadIdle(() => setIdle(true)), []);') && ed.includes('preload="none"'), 'Easy editor: the reel loads only on screen, after the page has loaded and the browser is idle; less motion = the still (founder 2026-12-27: no slowness)');
     ok(fs.statSync('public/landing/editor-reel.mp4').size < 300_000 && fs.statSync('public/landing/editor-reel.webp').size < 20_000, 'Easy editor: reel under 300 KB, still under 20 KB');
-    ok(ed.includes('head.current.style.left = `${(v.currentTime / TOTAL) * 100}%`') && ed.includes('const now = clockStep(MARKS, v.currentTime, last);') && ed.includes('if (now.changed) {'), 'Easy editor: playhead moves every frame without React; the caption switches on the exact frame its clip starts (founder 2026-12-27)');
+    ok(ed.includes('Object.assign(head.current.style, headAt(v.currentTime, TOTAL))') && ed.includes('const now = clockStep(MARKS, v.currentTime, last);') && ed.includes('if (now.changed) {'), 'Easy editor: playhead moves every frame without React; the caption switches on the exact frame its clip starts (founder 2026-12-27)');
     ok(ed.includes("if (!v || !load || !playing) { v?.pause(); return; }") && ed.includes('const playing = want && motion;') && ed.includes('return () => { alive = false; cancelAnimationFrame(raf); v.pause(); };') && ed.includes('.catch((e) => { if (playRefused(e, alive)) setWant(false); })') && ed.includes('alive = false;'), 'Easy editor: no loop while paused, off screen or less motion; the video stops on cleanup (Codex 2026-12-27)');
     ok(/const playing = want && motion;[\s\S]*\}, \[playing, load\]\);/.test(ed), 'Easy editor: follows a less motion change while open');
     ok(ed.includes('const BARS = WAVE.map(') && ed.includes('line-clamp-2') && !ed.includes(' truncate '), 'Easy editor: waveform drawn once; the caption line wraps to 2 lines, not cut to 1');
@@ -360,6 +360,9 @@ finish('start-flow-checks', 157, () => checks, async () => {
     ok(ed.includes('poster={near ? REEL.cover : undefined}') && ed.includes('backgroundImage: near ? `url(${REEL.strip})` : undefined'), 'Easy editor: no picture is fetched before the row is near the screen (Codex 2026-12-27)');
     // Behaviour, not just words: the timing helpers themselves.
     const clock = load('src/lib/mini-editor-clock.ts');
+    { const a = clock.headAt(0, 16.09), b = clock.headAt(16.083, 16.09), c = clock.headAt(20, 16.09), d = clock.headAt(8.045, 16.09);
+      ok(a.left === '0%' && a.transform === 'translateX(-0%)' && c.left === '100%' && c.transform === 'translateX(-100%)' && Math.abs(parseFloat(b.left) - parseFloat(b.transform.slice(12))) < 1e-9 && parseFloat(b.left) > 99.9 && parseFloat(d.left) === 50, 'Easy editor: playhead line stays inside the timeline, its right edge lands on the end at the last frame (founder 2026-12-27)'); }
+    ok(/overflow-x-clip[^"]*"[\s\S]{0,80}ref=\{head\}[^>]*style=\{headAt\(t, TOTAL\)\}/.test(ed) && !/ref=\{head\}[^>]*-translate-x-1\/2/.test(ed), 'Easy editor: playhead knob never shows past the timeline ends (founder 2026-12-27)');
     const marks = [0, 2.6, 5.6, 7.1, 8.73, 11.5, 13.63, 14.95];
     ok(clock.markAt(marks, 2.599) === 0 && clock.markAt(marks, 2.6) === 2.6 && clock.markAt(marks, 8.7299) === 7.1 && clock.markAt(marks, 8.73) === 8.73 && clock.markAt(marks, 16) === 14.95, 'Easy editor: the caption switches on the exact frame its clip starts');
     {
