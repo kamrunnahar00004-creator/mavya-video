@@ -33,6 +33,9 @@ that is reference only, never permission to call them.
    New user-facing copy is discussed with the founder before it ships.
 7. **Marketing follows `docs/marketing-brain/playbook.md`** (hard rule): read `start-here.md` first; every belief is a
    hypothesis logged in `log.md` before the test; save what worked and what failed.
+   **Every major change is logged permanently in `docs/marketing-brain/log.md`** (founder 2026-12-28) and pushed:
+   anything that changes what a visitor, user or buyer sees or receives (landing, /start, card screen, checkout,
+   emails, prices, ads, budget). One line: date, commit, what changed, why, and how it will be judged.
 8. Don't commit local demo pages (`src/app/design-demo`, `public/design-demo`, `public/phone-demo`) or `founder/`.
 9. Hooks stay on Kling via fal. Never Higgsfield, never another video model without the founder's yes.
 11. Never save or print raw browser console output, logs or page dumps without masking emails and tokens.
