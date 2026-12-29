@@ -60,7 +60,7 @@ for (const [name, src] of [['proof', proof], ['lazy', lazy], ['walk', walk], ['c
 // Founder 2026-12-29 desktop/phone layout fixes
 ok(/<span className="whitespace-nowrap">Make your app<\/span><br \/>/.test(landing) && !/<br className="max-sm:hidden" \/>/.test(landing), 'hero: always "Make your app" on line 1, "go viral on Instagram." from line 2');
 ok(/lg:grid-cols-\[minmax\(0,1\.1fr\)_minmax\(0,1fr\)\]/.test(landing) && /lg:text-\[clamp\(40px,3\.9vw,46px\)\]/.test(landing), 'hero: wider text column and scaled desktop size so line 2 fits from 1024px');
-ok(/text-balance text-\[14\.5px\] sm:text-wrap/.test(proof) && !/went viral for <br/.test(proof), 'proof row: subline one line wherever it fits, balanced only on phones (founder 2026-12-29)');
+ok(/text-balance text-\[14\.5px\] sm:text-wrap/.test(proof) && /on reels for <span/.test(proof) && !proof.includes('went viral for'), 'proof row: simple subline "on reels for Replit, OpenArt, Figma and more", one line wherever it fits (founder 2026-12-29)');
 ok(/el\.getBoundingClientRect\(\)\.left - b\.getBoundingClientRect\(\)\.left/.test(walk) && !/el\.offsetLeft/.test(walk), 'walkthrough: open tab centred by measuring against the bar, not offsetLeft');
 ok(/grid-cols-3 min-\[360px\]:grid-cols-4 sm:grid-cols-6"/.test(walk) && /truncate px-1\.5/.test(walk), 'hook and face steps: 3/4/6 a row, 4 on phones, 6 on desktop (founder 2026-12-29) so names and the own photo tile fit');
 ok(/GRID_PICKS = .*slice\(1, 39\)/.test(walk) && /START_FACES\.slice\(1\), \.\.\.START_FACES\.slice\(1, 9\)/.test(walk) && walk.includes('<div className={`h-[640px] overflow-hidden ') && !/grid-cols-(7|8)"/.test(walk.split('PickStep')[1] || ''), 'hook and face steps: more tiles than fit, so a row is cut at the bottom on desktop too');

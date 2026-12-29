@@ -41,7 +41,7 @@ export function ProofRow() {
           <span className="whitespace-nowrap"><span className="text-accent">155M+</span> views</span>
         </p>
         <p className="mt-1.5 text-balance text-[14.5px] sm:text-wrap leading-[1.4] text-muted">
-          on hooks that went viral for <span className="font-semibold text-ink">Replit</span>, <span className="font-semibold text-ink">OpenArt</span>, <span className="whitespace-nowrap"><span className="font-semibold text-ink">Figma</span> and more</span>
+          on reels for <span className="font-semibold text-ink">Replit</span>, <span className="font-semibold text-ink">OpenArt</span>, <span className="whitespace-nowrap"><span className="font-semibold text-ink">Figma</span> and more</span>
         </p>
       </div>
     </div>
