@@ -59,7 +59,7 @@ for (const [name, src] of [['proof', proof], ['lazy', lazy], ['walk', walk], ['c
 
 // Founder 2026-12-29 desktop/phone layout fixes
 ok(/<span className="whitespace-nowrap">Make your app<\/span><br \/>/.test(landing) && !/<br className="max-sm:hidden" \/>/.test(landing), 'hero: always "Make your app" on line 1, "go viral on Instagram." from line 2');
-ok(/lg:grid-cols-\[minmax\(0,1\.1fr\)_minmax\(0,1fr\)\]/.test(landing) && /lg:text-\[clamp\(42px,4\.3vw,52px\)\]/.test(landing), 'hero: wider text column and scaled desktop size so line 2 fits from 1024px');
+ok(/lg:grid-cols-\[minmax\(0,1\.1fr\)_minmax\(0,1fr\)\]/.test(landing) && /lg:text-\[clamp\(40px,3\.9vw,46px\)\]/.test(landing), 'hero: wider text column and scaled desktop size so line 2 fits from 1024px');
 ok(/text-balance text-\[14\.5px\] sm:text-wrap/.test(proof) && !/went viral for <br/.test(proof), 'proof row: subline one line wherever it fits, balanced only on phones (founder 2026-12-29)');
 ok(/el\.getBoundingClientRect\(\)\.left - b\.getBoundingClientRect\(\)\.left/.test(walk) && !/el\.offsetLeft/.test(walk), 'walkthrough: open tab centred by measuring against the bar, not offsetLeft');
 ok(/grid-cols-3 min-\[360px\]:grid-cols-4 sm:grid-cols-6 md:grid-cols-8/.test(walk) && /truncate px-1\.5/.test(walk), 'face step: 3/4/6/8 a row so names and the own photo tile fit');

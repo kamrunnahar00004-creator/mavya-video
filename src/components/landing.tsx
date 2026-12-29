@@ -59,7 +59,7 @@ export function Landing() {
         {/* Top-aligned: the tabs change the right side's height, and the headline must not move when they do (founder 2026-12-02). */}
         <div className="relative mx-auto grid max-w-[1160px] items-start gap-12 px-5 pb-24 pt-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-10 lg:pt-24">
           {/* Founder 2026-12-29: the text starts level with the hero card (was 96px lower); the left column is a bit wider and
-              the headline size scales from 1024px so "go viral on Instagram." stays one line on desktop. */}
+              the headline size scales from 1024px so "go viral on Instagram." stays one line on desktop; 46px max (founder 2026-12-29: 52px ran almost into the card). */}
           <div className="lg:pt-4">
             {/* Founder 2026-12-29 (H-hero, docs/marketing-brain/log.md): the pain line stays small, so the page still matches
                 the "no views" ad, and the big line says what they get again ("Remake any viral reel for your app", the hero
@@ -67,7 +67,7 @@ export function Landing() {
                 (pain, then product), card screen (product, price). Layout unchanged (founder pick "B", impeccable): one
                 heading, the pain its quiet first line, only "viral reel" in blue. Size back to the pre 12-24 hero (38px phone,
                 52px desktop): 64px was set for the shorter "Start with a viral hook." (founder 2026-12-29: "too big"). */}
-            <h1 className="text-[clamp(30px,8.6vw,38px)] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px] lg:text-[clamp(42px,4.3vw,52px)]">
+            <h1 className="text-[clamp(30px,8.6vw,38px)] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px] lg:text-[clamp(40px,3.9vw,46px)]">
               {/* Founder 2026-12-29 (impeccable bolder): the pain line as a reel caption (white on ink, slightly turned), like the first
                   frame of a viral hook; the headline under it is the answer. */}
               <span className="mb-5 ml-[3px] block w-fit origin-left -rotate-2 bg-ink px-3.5 pb-[9px] pt-2 text-[19px] font-bold leading-none tracking-[-0.02em] text-white shadow-[0_10px_20px_-10px_rgba(28,38,51,0.6)] sm:px-4 sm:pb-[10px] sm:pt-[9px] sm:text-[25px]">No views?</span>
