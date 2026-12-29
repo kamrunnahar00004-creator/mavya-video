@@ -418,7 +418,7 @@ function AuthModal({ initialMode, next, autoGoogle, sure, error: initialError, o
           )
         ) : (
         <>
-        {/* Founder 2026-12-29: Google first (one tap, no password), email below the "or". */}
+        {/* Founder 2026-12-29: Google first (one tap, no password) and the one solid button (Google's dark style); email below the "or", quieter. */}
         <div className="mt-6">
         {googleFailed && inApp && !jumpFailed && (
           <div role="status" className="mb-3 rounded-lg bg-raised px-3 py-2.5 text-[13px] leading-relaxed">
@@ -434,7 +434,7 @@ function AuthModal({ initialMode, next, autoGoogle, sure, error: initialError, o
           ref={googleRef}
           onClick={() => void handleGoogle()}
           disabled={loading}
-          className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-line bg-panel px-4 py-3 text-[14.5px] font-semibold transition-colors hover:bg-raised disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-[#8e918f] bg-[#131314] px-4 py-3.5 text-[15px] font-semibold text-white transition-colors hover:bg-[#2a2b2e] disabled:opacity-60"
         >
           <GoogleIcon />
           Continue with Google
@@ -493,10 +493,10 @@ function AuthModal({ initialMode, next, autoGoogle, sure, error: initialError, o
           <button
             type="submit"
             disabled={loading}
-            className="mt-1 inline-flex items-center justify-center gap-2 rounded-lg bg-accent px-5 py-3 text-[15px] font-semibold text-white transition-all hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-70"
+            className="mt-1 inline-flex items-center justify-center gap-2 rounded-lg border border-[#848f9e] bg-panel px-5 py-3 text-[15px] font-semibold text-text transition-colors hover:bg-raised disabled:cursor-not-allowed disabled:opacity-70"
           >
             {loading && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-            {isSignup ? "Start free trial" : "Log in"}
+            {isSignup ? "Create account" : "Log in"}
           </button>
         </form>
 

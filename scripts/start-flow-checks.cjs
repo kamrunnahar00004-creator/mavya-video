@@ -69,7 +69,7 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   return { mod, users, runs, jobs, calls };
 }
 
-finish('start-flow-checks', 161, () => checks, async () => {
+finish('start-flow-checks', 155, () => checks, async () => {
   // The hooks: the whole library, same rule as the app's library (founder 2026-12-12), most viewed first.
   {
     const lib = [{ id: 'a', owner: 'curated', mediaId: 'a.mp4', views: 10 }, { id: 'b', owner: 'curated', mediaId: 'b.mp4', views: 900 }, { id: 'c', mediaId: 'c.mp4', views: 50 }, ...Object.values(REFS)];
@@ -326,24 +326,21 @@ finish('start-flow-checks', 161, () => checks, async () => {
   ok(/c\.toBlob[\s\S]{0,80}"image\/jpeg", 0\.9/.test(flow), 'input capped; photos shrunk to JPEG before upload');
   ok(!/<TrialButton viewer=\{viewer\} cycle=\{cycle\} className="mt-6" \/>/.test(read('src/components/pricing-page.tsx')), 'Pricing: no trial button at the top');
   ok(/robots: \{ index: false \}/.test(read('src/app/start/page.tsx')), '/start is not indexed');
-  // Founder 2026-12-21: "What you get" shows the main thing (a hook remade with AI), as card 2, in the same row style,
-  // titles lined up (same picture column width), the landing's real pair, no "Mavya" word on the clip, less motion = stills.
+  // Founder 2026-12-29: the card screen is one calm screen (Cal AI pattern): their saved hook, the trial timeline, no
+  // payment today, the button pinned at the bottom on phones. No "What you get" list (the landing and "Ready to make your
+  // hook" already sell). Edge cases: no app link ("your app"), their own photo ("Starring you"), no picture yet.
   {
-    const list = flow.slice(flow.indexOf('title="Viral hook library"'), flow.indexOf('title="Easy editor"'));
-    ok(list.indexOf('title="Remade with AI"') > 0 && list.indexOf('title="Remade with AI"') < list.indexOf('title="Viral demo scripts"'), 'What you get: Remade with AI is card 2');
-    ok(/<Perk tall title="Remade with AI" sub="Same hook, AI face, made for your app\.">/.test(flow), 'Remade with AI: approved words');
-    ok(/\["\/landing\/pair3-before", "443K", false\], \["\/landing\/pair3-after", "20\.2K", true\]/.test(flow) && fs.existsSync('public/landing/pair3-before.mp4') && fs.existsSync('public/landing/pair3-after.webp'), 'Remade with AI: the landing pair and its numbers');
-    ok(flow.includes('{motion ? <video src={`${src}.mp4`} poster={`${src}.webp`} muted loop playsInline autoPlay preload="metadata"') && flow.includes(': <img src={`${src}.webp`}'), 'Remade with AI: less motion = a still picture, no video element at all (Codex 2026-12-21)');
-    ok(/\{ours && <span aria-hidden className="pointer-events-none absolute inset-0 ring-2 ring-accent ring-inset" \/>\}/.test(flow) && !/lg:max-w-\[120px\] \$\{ours/.test(flow), 'Remade with AI: the blue frame is inside the clip, never cut off (Codex 2026-12-21)');
-    ok(/flex w-\[52%\] shrink-0 items-center justify-center overflow-hidden lg:w-\[45%\] lg:max-w-\[280px\] \$\{tall \? "" : "h-\[110px\] lg:h-\[130px\]"\}/.test(flow), 'every card keeps the same picture column, so titles line up');
-    ok(!/Mavya \$\{views\}|>Mavya</.test(list), 'no "Mavya" label on the clip');
-    ok(flow.includes('<span className="sr-only">{ours ? `Remade with AI: ${views} views` : `Original: ${views} views`}</span>'), 'Remade with AI: screen readers hear which clip is which (Codex 2026-12-21)');
+    const card = flow.slice(flow.indexOf('export function Trial('), flow.indexOf('/** Laptop only: one finished reel'));
+    ok(card.includes('Your hook is saved') && card.includes('{starring}, for {site}') && !/What you get|<Perk|LazyEditor|Remade with AI|one tap away/.test(card), 'card screen: saved hook + timeline only, no feature list');
+    ok(card.includes('const starring = faceName === "You" ? "Starring you" : `Starring ${faceName}`;') && /<Trial hook=\{picked\} faceSrc=\{faceSrc\} faceName=\{faceName\} site=\{site\}/.test(flow) && /const site = safeSite\(link\) \|\| "your app";/.test(flow), 'card screen: own photo says Starring you; no app link says your app');
+    ok((card.match(/\{faceSrc && <img src=\{faceSrc\}/g) || []).length === 2, 'card screen: no broken face picture when there is none yet');
+    ok(/\$\{FOOTER\} mt-6 lg:static/.test(card) && card.includes('No payment due today') && card.includes('"Start my free trial"'), 'card screen: button pinned at the bottom on phones, with No payment due today');
+    ok(card.includes('lg:block') && card.includes('lg:hidden') && card.includes('{known && <h1') && card.includes('{free ? "How your free trial works" : "How your plan works"}') && !card.includes('free || !known'), 'card screen: laptop shows the big hook, phones the small saved card; paid offer says How your plan works');
   }
   // Founder 2026-12-22: the trial's Today step says "Free." (felt faster than "Pay $0").
-  // Founder 2026-12-27: Easy editor shows a real working editor playing the founder's real reel, not a computer drawing.
+  // Founder 2026-12-27: the mini editor (now only on the landing) plays the founder's real reel, not a computer drawing.
   {
     const ed = read('src/components/mini-editor.tsx');
-    ok(/<Perk tall title="Easy editor" sub="Add your app demo, text and music\.">\s*<LazyEditor motion=\{motion\} \/>/.test(flow) && !flow.includes('viewBox="0 0 320 190"'), 'Easy editor: the live mini editor, the old drawing is gone');
     ok(['editor-reel.mp4', 'editor-reel.webp', 'editor-strip.webp'].every((f) => ed.includes(`/landing/${f}`) && fs.existsSync(`public/landing/${f}`)), 'Easy editor: the reel, its still and its frame strip ship with the site');
     ok(fs.statSync('public/landing/editor-reel.mp4').size < 600_000, 'Easy editor: the reel stays small (under 600 KB)');
     ok(ed.includes('const load = shouldLoad({ motion, near, idle });') && ed.includes('src={load ? REEL.clip : undefined}') && ed.includes('new IntersectionObserver') && ed.includes('useEffect(() => afterLoadIdle(() => setIdle(true)), []);') && ed.includes('preload="none"'), 'Easy editor: the reel loads only on screen, after the page has loaded and the browser is idle; less motion = the still (founder 2026-12-27: no slowness)');
@@ -372,9 +369,7 @@ finish('start-flow-checks', 161, () => checks, async () => {
     }
     ok(!clock.shouldPlay({ motion: true, near: false, idle: true, want: true }) && !clock.shouldPlay({ motion: true, near: true, idle: false, want: true }) && !clock.shouldPlay({ motion: false, near: true, idle: true, want: true }) && !clock.shouldPlay({ motion: true, near: true, idle: true, want: false }) && clock.shouldPlay({ motion: true, near: true, idle: true, want: true }), 'Easy editor: plays only on screen, after load, with motion allowed and not paused');
     ok(clock.playRefused({ name: 'NotAllowedError' }, true) && !clock.playRefused({ name: 'AbortError' }, true) && !clock.playRefused({ name: 'NotAllowedError' }, false), 'Easy editor: a play cut short by scrolling away never stops autoplay for later (Codex 2026-12-27)');
-    ok(/const MiniEditor = dynamic\(\(\) => import\("@\/components\/mini-editor"\)[^\n]*ssr: false, loading: \(\) => <div aria-hidden className=\{EDITOR_BOX\} \/>/.test(flow) && !/^import \{ MiniEditor \}/m.test(flow) && flow.includes('return near ? <MiniEditor motion={motion} /> : <div ref={box} aria-hidden className={EDITOR_BOX} />;'), 'Easy editor: its code loads only when the row is near the screen; a same-size empty box holds its place');
     ok(ed.includes('className={EDITOR_BOX}') && /h-\[288px\][^"]*lg:h-\[356px\]/.test(clock.EDITOR_BOX) && ed.includes('flex h-[30px] shrink-0') && !ed.includes('min-h-[26px]'), 'Easy editor: one fixed size, so nothing moves when it appears or a caption wraps');
-    ok(/function LazyEditor[\s\S]*useEffect\(\(\) => afterLoadIdle\(\(\) => setIdle\(true\)\), \[\]\);[\s\S]*if \(!idle \|\| !el\) return;/.test(flow) && clock.afterLoadIdle.toString().includes('requestIdleCallback') && clock.afterLoadIdle.toString().includes('"load"'), 'Easy editor: none of its code or pictures load before the page has loaded and the browser is idle');
     ok(ed.includes('new IntersectionObserver(([e]) => setNear(e.isIntersecting));') && !clock.afterLoadIdle.toString().includes('timeout:') && ed.includes('disabled={!motion}'), 'Easy editor: reel only when really on screen, idle never forced by a time limit, play button off under less motion (Codex 2026-12-27)');
     ok(ed.includes('aria-label={playing ? "Pause video" : "Play video"}') && !ed.includes('tabIndex={-1}') && !ed.includes('<div ref={box} aria-hidden'), 'Easy editor: keyboard and screen reader users can pause the looping reel (Codex 2026-12-27)');
     ok(!/[\u2013\u2014]/.test(ed), 'Easy editor: no dashes');

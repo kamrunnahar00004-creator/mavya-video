@@ -36,7 +36,7 @@ const modal = fs.readFileSync('src/components/auth-modal.tsx', 'utf8');
 ok(!/Confirm password/.test(modal) && !/setConfirm|password !== confirm/.test(modal), 'no Confirm password field (the eye button checks typos)');
 ok(!/Name \(optional\)/.test(modal) && !/full_name/.test(modal), 'no Name field');
 ok(/supabase\.auth\.signUp\(\{ email: email\.trim\(\), password \}\)/.test(modal), 'signup sends only email and password, signed in at once');
-ok(/\{isSignup \? "Start free trial" : "Log in"\}/.test(modal), 'the signup button says Start free trial');
+ok(/\{isSignup \? "Create account" : "Log in"\}/.test(modal) && !modal.includes('"Start free trial"'), 'the signup button says Create account (the trial starts on the card screen, founder 2026-12-29)');
 const form = modal.indexOf('<form data-clarity-mask="true" onSubmit={handleSubmit} className="mt-6');
 const google = modal.indexOf('onClick={() => void handleGoogle()}');
 ok(form > 0 && google > form, 'email and password come first, Google below');
@@ -70,5 +70,6 @@ ok(!/[—–]/.test(modal + fs.readFileSync('src/lib/email-typo.ts', 'utf8')), '
 ok(/const known = Date\.now\(\) - knownOut < 5 \* 60_000;\s*queueMicrotask\(\(\) => \{ if \(active\) \{ setSignedOut\(known\); setSure\(false\); \} \}\);\s*void Promise\.resolve\(\)\.then\(sessionState\)/.test(modal), 'a reopened popup always runs a fresh session check (no stale answer); /start shows it at once meanwhile, and sure comes only from the real check');
 // Founder 2026-12-29: Google first, email form below the "or"; phones do not focus the email box (keyboard would cover Google).
 ok(modal.indexOf('Continue with Google') < modal.indexOf('<Field label="Password">') && modal.indexOf('>or</span>') < modal.indexOf('<Field label="Password">') && modal.indexOf('Continue with Google') < modal.indexOf('>or</span>') && /Use your email below/.test(modal) && !/email above/.test(modal) && /window\.matchMedia\("\(pointer: fine\)"\)\.matches\) emailRef\.current\?\.focus\(\);\s*else googleRef\.current\?\.focus/.test(modal), 'sign-up popup: Google on top, email below the or, no keyboard pop-up on phones');
-assert.equal(checks, 53);
+ok(/border-\[#8e918f\] bg-\[#131314\][^"]*text-white/.test(modal) && /rounded-lg border border-\[#848f9e\] bg-panel px-5 py-3[^"]*text-text/.test(modal), 'Google is the one solid (dark) button, the email button is the quiet outlined one (founder 2026-12-29)');
+assert.equal(checks, 54);
 console.log(`signup-popup-checks: ${checks} checks pass`);

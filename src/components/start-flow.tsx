@@ -7,7 +7,7 @@
    phones); laptop gets a two column layout. Copy rules: plain words, no dashes, never claims a hook exists before it
    is made. Design: the approved mockup (docs/onboarding-phone-final-2026-12-12). */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowRight, Bell, CalendarClock, Camera, Check, Link2, Loader2, LockOpen, MousePointerClick, ShieldCheck, Sparkles, Video, Signal, Wifi, BatteryFull } from "lucide-react";
+import { ArrowLeft, ArrowRight, Bell, CalendarClock, Camera, Check, Link2, Loader2, LockOpen, MousePointerClick, ShieldCheck, Sparkles, Signal, Wifi, BatteryFull } from "lucide-react";
 import { hand } from "@/lib/hand-font";
 import { warmAppFont } from "@/lib/warm-app-font";
 import { MavyaMark } from "@/components/marketing-chrome";
@@ -18,10 +18,7 @@ import { MARK_COOKIE, PENDING, pendingNext, takePending, type Pending } from "@/
 import { startCheckout } from "@/lib/checkout-client";
 import { safeSite } from "@/lib/site-name";
 import { signedOutNow } from "@/components/auth-modal";
-import dynamic from "next/dynamic";
-import { EDITOR_BOX, afterLoadIdle } from "@/lib/mini-editor-clock";
 // Its code is fetched only when the row comes near the screen (founder 2026-12-27: this screen cannot get slower).
-const MiniEditor = dynamic(() => import("@/components/mini-editor").then((m) => m.MiniEditor), { ssr: false, loading: () => <div aria-hidden className={EDITOR_BOX} /> });
 
 const STARTER = PLANS.find((p) => p.id === "starter")!;
 const FACES = ["olivia", "aiko", "amara", "ananya", "andre", "arjun", "ava", "ayo", "bella", "chloe", "clara", "diya", "ella", "emma", "ethan", "eva", "freya", "grace", "hana", "hannah", "harper", "imani", "isha", "isla", "jada", "jake", "jiwoo", "jordan", "josie", "jun", "kate", "kayla", "kenji", "kim", "leah", "liam", "lily", "linh", "maddie", "malik", "marcus", "max", "meera", "mei", "mia", "mina", "minho", "molly", "nala", "nia", "noah", "nora", "owen", "piper", "priya", "quinn", "riya", "ruby", "ryan", "sienna", "simone", "sophie", "sora", "summer", "tala", "tess", "tiana", "xiao", "yuna", "zoe", "zuri"] as const;
@@ -429,7 +426,7 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
 
         {step === "setup" && saving && <Setup own={face === "you"} saving={saving} onDone={(ok) => go(ok ? "trial" : "generate")} />}
 
-        {step === "trial" && picked && lib && face && <Trial hook={picked} strip={lib.slice(0, 10)} faceSrc={faceSrc} trial={trial} savedAt={savedAt} motion={motion} onTrial={setTrial} retry={() => { setTrial(null); setLoadKey((k) => k + 1); }} onPicksChanged={() => { reload.current = true; setStep(null); setLoadKey((k) => k + 1); }} />}
+        {step === "trial" && picked && lib && face && <Trial hook={picked} faceSrc={faceSrc} faceName={faceName} site={site} trial={trial} savedAt={savedAt} motion={motion} onTrial={setTrial} retry={() => { setTrial(null); setLoadKey((k) => k + 1); }} onPicksChanged={() => { reload.current = true; setStep(null); setLoadKey((k) => k + 1); }} />}
         </div>
         {/* Laptop only: the form steps get a wall of viral hooks beside them, so the page never looks like a phone. */}
         {laptop && (step === "app" || step === "analyze" || step === "setup") && <ReelPanel motion={motion} />}
@@ -539,7 +536,7 @@ function Setup({ own, saving, onDone }: { own: boolean; saving: Promise<boolean>
   );
 }
 
-export function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, retry, onPicksChanged }: { hook: StartHook; strip: StartHook[]; faceSrc: string; trial: boolean | null | "error"; savedAt: string | null; motion: boolean; onTrial: (t: boolean) => void; retry: () => void; onPicksChanged: () => void }) {
+export function Trial({ hook, faceSrc, faceName, site, trial, savedAt, motion, onTrial, retry, onPicksChanged }: { hook: StartHook; faceSrc: string; faceName: string; site: string; trial: boolean | null | "error"; savedAt: string | null; motion: boolean; onTrial: (t: boolean) => void; retry: () => void; onPicksChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Starter, monthly: the free trial when the account can still start one (the server decides; Stripe shows the terms).
@@ -576,155 +573,76 @@ export function Trial({ hook, strip, faceSrc, trial, savedAt, motion, onTrial, r
     const end = new Date(Date.now() + TRIAL.days * 864e5);
     return new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   });
+  // Founder 2026-12-29 (Cal AI pattern): one calm screen. The selling was done on the landing and on "Ready to make your
+  // hook"; this screen only makes the tap feel safe: their saved hook, how the trial works, no payment today.
+  const starring = faceName === "You" ? "Starring you" : `Starring ${faceName}`;
   return (
-    <section className="flex flex-1 flex-col pt-5 lg:grid lg:grid-cols-[1.2fr_1fr] lg:items-start lg:gap-12 lg:pt-10">
-      <div className="flex min-w-0 flex-col">
-      {/* Hero: the hook they picked, playing, with their face, waiting behind one tap. */}
-      <div className="relative overflow-hidden rounded-2xl bg-ink p-4 text-white lg:p-6">
-        <img src={coverOf(hook)} alt="" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-md" />
-        <div className="relative flex items-center gap-4">
-          <div className="relative shrink-0">
-            <div className="aspect-[9/16] w-[104px] overflow-hidden rounded-xl bg-black ring-2 ring-white/80 lg:w-[150px]">
-              <video src={motion ? videoOf(hook) : undefined} poster={coverOf(hook)} muted loop playsInline autoPlay={motion} className="h-full w-full scale-[1.01] object-cover" />
-            </div>
-            <img src={faceSrc} alt="" className="absolute -right-3 -bottom-3 h-12 w-12 rounded-full border-[3px] border-accent object-cover" />
-          </div>
-          <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 bg-done-bright/20 px-2.5 py-1 text-[12.5px] font-bold text-done-bright"><span className="h-2 w-2 animate-pulse rounded-full bg-done-bright" />Ready to make</span>
-            <h1 className="mt-2.5 text-[26px] leading-[1.1] font-semibold tracking-[-0.02em] !text-white lg:text-[38px]">Your hook is one tap away</h1>
-            <p className="mt-1.5 text-[14.5px] leading-snug text-white/75 lg:text-[17px]">{free ? "$0 today. Tap start and we make it right away." : "Tap start and we make it right away."}</p>
-          </div>
+    <section className="flex flex-1 flex-col pt-4 lg:flex-row lg:items-center lg:justify-center lg:gap-16 lg:pt-10">
+      {/* Laptop: their hook, big, with their face. */}
+      <div className="relative hidden aspect-[9/16] w-[300px] shrink-0 overflow-hidden bg-black shadow-[0_30px_60px_-30px_rgba(15,23,42,0.6)] lg:block">
+        <video src={motion ? videoOf(hook) : undefined} poster={coverOf(hook)} muted loop playsInline autoPlay={motion} className="absolute inset-0 h-full w-full scale-[1.01] object-cover" />
+        <div className="absolute inset-x-0 bottom-0 flex items-center gap-2.5 bg-gradient-to-t from-black/85 to-transparent px-3 pt-12 pb-3">
+          {faceSrc && <img src={faceSrc} alt="" className="keep-round h-10 w-10 rounded-full border-2 border-white object-cover" />}
+          <p className="text-[15px] font-semibold text-white">{starring}</p>
         </div>
       </div>
 
-      {/* What you get: one row each, picture left, words right (founder 2026-12-12). */}
-      <p className="mt-6 text-[13px] font-bold tracking-wide text-accent uppercase">What you get</p>
-      <div className="mt-3 flex flex-col gap-2.5">
-        <Perk title="Viral hook library" sub="Hooks with millions of views.">
-          {/* An endless strip that drifts sideways: reads as "a huge library", not "a few videos". Uses the landing's
-              marquee keyframes (list doubled, -50% loops seamlessly); stops for reduced motion. */}
-          <div className="h-full w-full overflow-hidden" style={{ maskImage: "linear-gradient(to right, transparent, #000 14%, #000 86%, transparent)", WebkitMaskImage: "linear-gradient(to right, transparent, #000 14%, #000 86%, transparent)" }}>
-            <div className="flex h-full w-max animate-[marquee_28s_linear_infinite] items-center gap-1.5 motion-reduce:animate-none">
-              {[...strip, ...strip].map((r, k) => (
-                <div key={k} className="relative aspect-[9/16] h-[100px] shrink-0 overflow-hidden bg-raised">
-                  <img src={coverOf(r)} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent pt-3 pb-0.5 text-center text-[9.5px] font-bold text-white tabular-nums">{fmtViews(r.views ?? null)}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </Perk>
-        {/* Founder 2026-12-21: the main thing Mavya does (a viral hook remade with an AI face) was missing from this
-            list. One real before/after, the landing page's first pair and numbers; the remade one has the blue frame. */}
-        <Perk tall title="Remade with AI" sub="Same hook, AI face, made for your app.">
-          <div className="flex w-full items-center gap-1.5 lg:justify-center">
-            {([["/landing/pair3-before", "443K", false], ["/landing/pair3-after", "20.2K", true]] as const).map(([src, views, ours]) => (
-              <div key={src} className="relative aspect-[9/16] min-w-0 flex-1 overflow-hidden bg-black lg:max-w-[120px]">
-                {/* Less motion (even if switched on while it plays): a still picture, never a video element. */}
-                {motion ? <video src={`${src}.mp4`} poster={`${src}.webp`} muted loop playsInline autoPlay preload="metadata" className="h-full w-full object-cover" /> : <img src={`${src}.webp`} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />}
-                <span aria-hidden className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent pt-4 pb-1 text-center text-[11px] font-bold text-white tabular-nums">{views}</span>
-                <span className="sr-only">{ours ? `Remade with AI: ${views} views` : `Original: ${views} views`}</span>
-                {/* The blue frame is drawn inside the clip, so the card's picture column never cuts it off. */}
-                {ours && <span aria-hidden className="pointer-events-none absolute inset-0 ring-2 ring-accent ring-inset" />}
+      <div className="flex min-w-0 flex-1 flex-col lg:max-w-[440px] lg:flex-none">
+        {/* Phone: their hook as one object, the clip playing with their face pinned to it, on the blurred clip. */}
+        <div className="relative mt-1 overflow-hidden bg-ink p-3 pb-4 text-white shadow-[0_18px_40px_-24px_rgba(15,23,42,0.7)] lg:hidden">
+          <img src={coverOf(hook)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-125 object-cover opacity-35 blur-xl" />
+          <div className="relative flex items-center gap-4">
+            <div className="relative shrink-0">
+              <div className="aspect-[9/16] w-[60px] overflow-hidden bg-black ring-2 ring-white/85">
+                <video src={motion ? videoOf(hook) : undefined} poster={coverOf(hook)} muted loop playsInline autoPlay={motion} className="h-full w-full scale-[1.01] object-cover" />
               </div>
-            ))}
-          </div>
-        </Perk>
-        <Perk title="Viral demo scripts" sub="We write it and show you how to film it.">
-          <div className="flex h-full w-full items-center gap-2.5 pl-1">
-            <div className="flex min-w-0 flex-1 flex-col gap-2 text-[11px] leading-tight">
-              {([["Hook", "w-[85%]"], ["Demo", "w-[70%]"], ["Payoff", "w-[60%]"]] as const).map(([k, w]) => (
-                <div key={k}>
-                  <p className="font-bold text-accent">{k}</p>
-                  <div className={`mt-0.5 h-1.5 bg-line-strong ${w}`} />
-                </div>
-              ))}
+              {faceSrc && <img src={faceSrc} alt="" className="keep-round absolute -right-2.5 -bottom-2.5 h-9 w-9 rounded-full border-[2.5px] border-accent object-cover" />}
             </div>
-            <div className="flex shrink-0 flex-col items-center gap-1">
-              <div className="aspect-[9/16] h-[82px] overflow-hidden border-2 border-white shadow-md">
-                <video src={motion ? "/landing/mx-demo-0.mp4" : undefined} poster="/landing/mx-demo-0.webp" muted loop playsInline autoPlay={motion} preload="metadata" className="h-full w-full scale-[1.01] object-cover" />
-              </div>
-              <span className="flex items-center gap-1 bg-accent px-1.5 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-white"><Video className="h-3 w-3" />Film like this</span>
+            <div className="min-w-0 flex-1 pl-1">
+              <p className="flex items-center gap-2 text-[17px] leading-tight font-semibold !text-white">
+                <span className="keep-round grid h-5 w-5 shrink-0 place-items-center rounded-full bg-done-bright text-ink"><Check className="h-3 w-3" strokeWidth={3.5} /></span>
+                Your hook is saved
+              </p>
+              <p className="mt-1 truncate text-[14px] text-white/75">{starring}, for {site}</p>
             </div>
           </div>
-        </Perk>
-        {/* Founder 2026-12-27: a real editor playing a real reel, not a drawing of a computer. */}
-        <Perk tall title="Easy editor" sub="Add your app demo, text and music.">
-          <LazyEditor motion={motion} />
-        </Perk>
-      </div>
+        </div>
 
-      </div>
+        {/* Only once the server says which offer it is: never promise a free trial before that (Codex 2026-12-29). */}
+        {known && <h1 className="mt-6 text-[30px] leading-[1.08] font-semibold tracking-[-0.02em] lg:mt-0 lg:text-[46px]">{free ? "How your free trial works" : "How your plan works"}</h1>}
+        {known && <ol className="mt-7 flex flex-col">
+          {(free ? [
+            [LockOpen, "Today", `Free. Make your ${TRIAL.hooks} hooks now.`, true],
+            // Founder 2026-12-28: a reminder before the plan starts (proven paywall pattern), in place of "Anytime".
+            [Bell, mailDay, "We email you before your plan starts.", false],
+            [CalendarClock, payDay, `$${STARTER.price}/mo starts. Cancel before and pay nothing.`, false],
+          ] as const : [
+            [LockOpen, "Today", `$${STARTER.price}/mo. Make ${STARTER.hooks} hooks a month.`, true],
+            [MousePointerClick, "Anytime", "Cancel in 1 click in Billing.", false],
+          ] as const).map(([Icon, d, t, on], k, all) => (
+            <li key={d} className="flex gap-3.5">
+              <span className="flex flex-col items-center">
+                <span className={`keep-round grid h-11 w-11 shrink-0 place-items-center rounded-full ${on ? "bg-accent text-white" : "bg-line text-muted"}`}><Icon className="h-5 w-5" /></span>
+                {k < all.length - 1 && <span className={`keep-round my-1 w-1 flex-1 rounded-full ${on ? "bg-gradient-to-b from-accent to-line" : "bg-line"}`} />}
+              </span>
+              <span className="pt-2 pb-7 text-[16.5px] leading-snug"><b>{d}</b><br /><span className="text-muted">{t}</span></span>
+            </li>
+          ))}
+        </ol>}
 
-      <div className="mx-1 my-5 h-px bg-line lg:hidden" />
-
-      {/* Laptop: the timeline and the button live in one pinned box on the right. */}
-      <div className="contents lg:sticky lg:top-28 lg:flex lg:flex-col lg:border lg:border-line lg:bg-panel lg:p-7">
-      <p className="mb-5 hidden text-[22px] leading-tight font-semibold tracking-[-0.02em] lg:block">{free ? "How your free trial works" : "How your plan works"}</p>
-      {known && <ol className="flex flex-col px-1">
-        {(free ? [
-          [LockOpen, "Today", `Free. Make your ${TRIAL.hooks} hooks now.`, true],
-          // Founder 2026-12-28: a reminder before the plan starts (proven paywall pattern), in place of "Anytime".
-          [Bell, mailDay, "We email you before your plan starts.", false],
-          [CalendarClock, payDay, `$${STARTER.price}/mo starts. Cancel before and pay nothing.`, false],
-        ] as const : [
-          [LockOpen, "Today", `$${STARTER.price}/mo. Make ${STARTER.hooks} hooks a month.`, true],
-          [MousePointerClick, "Anytime", "Cancel in 1 click in Billing.", false],
-        ] as const).map(([Icon, d, t, on], k, all) => (
-          <li key={d} className="flex gap-3.5">
-            <span className="flex flex-col items-center">
-              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${on ? "bg-accent text-white" : "bg-line text-muted"}`}><Icon className="h-5 w-5" /></span>
-              {k < all.length - 1 && <span className={`my-1 w-1 flex-1 rounded-full ${on ? "bg-gradient-to-b from-accent to-line" : "bg-line"}`} />}
-            </span>
-            <span className="pt-2 pb-5 text-[15.5px] leading-snug"><b>{d}</b><br /><span className="text-muted">{t}</span></span>
-          </li>
-        ))}
-      </ol>}
-
-      <div className={`${FOOTER} mt-6 lg:static lg:mx-0 lg:mt-2 lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0`}>
-        {error && <p role="alert" className="mb-2 text-center text-[14px] font-semibold text-red-700">{error}</p>}
-        {known && free && <p className="mb-2.5 flex items-center justify-center gap-1.5 text-[14.5px] font-semibold text-done"><ShieldCheck className="h-[18px] w-[18px]" />No payment due today</p>}
-        {trial === "error" ? (
-          <button type="button" onClick={retry} className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-accent text-[17px] font-semibold text-white hover:bg-accent-hover">Couldn&apos;t load. Try again</button>
-        ) : <button type="button" disabled={busy || trial === null} onClick={() => void start()} className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-accent text-[17px] font-semibold text-white shadow-[0_8px_24px_-8px_var(--accent)] hover:bg-accent-hover disabled:opacity-70">
-          {busy || trial === null ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Opening checkout" /> : <>{free ? "Start my free trial" : `Start for $${STARTER.price}/mo`}<ArrowRight className="h-5 w-5" /></>}
-        </button>}
-        {known && <p className="mt-2 text-center text-[13px] text-muted">{free ? `${TRIAL.days} days free, then $${STARTER.price}/mo from ${payDay}.` : "Cancel anytime in Billing."}</p>}
-      </div>
+        {/* Phone: the button stays pinned at the bottom (same footer as every step); laptop: right under the timeline. */}
+        <div className={`${FOOTER} mt-6 lg:static lg:mx-0 lg:mt-2 lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0`}>
+          {error && <p role="alert" className="mb-2 text-center text-[14px] font-semibold text-red-700 lg:text-left">{error}</p>}
+          {known && free && <p className="mb-2.5 flex items-center justify-center gap-1.5 text-[14.5px] font-semibold text-done lg:justify-start"><ShieldCheck className="h-[18px] w-[18px]" />No payment due today</p>}
+          {trial === "error" ? (
+            <button type="button" onClick={retry} className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-accent text-[17px] font-semibold text-white hover:bg-accent-hover">Couldn&apos;t load. Try again</button>
+          ) : <button type="button" disabled={busy || trial === null} onClick={() => void start()} className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-accent text-[17px] font-semibold text-white shadow-[0_8px_24px_-8px_var(--accent)] hover:bg-accent-hover disabled:opacity-70">
+            {busy || trial === null ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Opening checkout" /> : <>{free ? "Start my free trial" : `Start for $${STARTER.price}/mo`}<ArrowRight className="h-5 w-5" /></>}
+          </button>}
+          {known && <p className="mt-2 text-center text-[13px] text-muted lg:text-left">{free ? `${TRIAL.days} days free, then $${STARTER.price}/mo from ${payDay}.` : "Cancel anytime in Billing."}</p>}
+        </div>
       </div>
     </section>
-  );
-}
-
-/** The mini editor, mounted only once its row is near the screen; until then an empty box of the very same size. */
-function LazyEditor({ motion }: { motion: boolean }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [near, setNear] = useState(false);
-  // Nothing of it is fetched during the first load: only after the page has loaded and the browser is idle.
-  const [idle, setIdle] = useState(false);
-  useEffect(() => afterLoadIdle(() => setIdle(true)), []);
-  useEffect(() => {
-    const el = box.current;
-    if (!idle || !el) return;
-    if (typeof IntersectionObserver === "undefined") { const t = window.setTimeout(() => setNear(true)); return () => window.clearTimeout(t); }
-    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setNear(true); io.disconnect(); } }, { rootMargin: "300px" });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [idle]);
-  return near ? <MiniEditor motion={motion} /> : <div ref={box} aria-hidden className={EDITOR_BOX} />;
-}
-
-/** One "What you get" row. `tall`: the picture column keeps the same width (so every title lines up) but grows with
-    what is inside it, for the before/after clips. */
-function Perk({ title, sub, tall, children }: { title: string; sub: string; tall?: boolean; children: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 items-center gap-3 border border-line bg-panel p-3 lg:gap-6 lg:p-4">
-      <div className={`flex w-[52%] shrink-0 items-center justify-center overflow-hidden lg:w-[45%] lg:max-w-[280px] ${tall ? "" : "h-[110px] lg:h-[130px]"}`}>{children}</div>
-      <div>
-        <p className="text-[14.5px] leading-tight font-semibold lg:text-[17px]">{title}</p>
-        <p className="mt-0.5 text-[12.5px] leading-snug text-muted lg:text-[15px]">{sub}</p>
-      </div>
-    </div>
   );
 }
 
