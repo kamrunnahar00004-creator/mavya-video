@@ -94,10 +94,10 @@ export function LibraryStrip() {
   }, [near]);
   const row = near ? [...HOOKS, ...HOOKS] : []; // twice, so the loop has no seam
   return (
-    <section ref={band} className="group/band overflow-hidden border-y border-line bg-panel py-16 sm:py-24">
+    <section ref={band} className="group/band overflow-hidden border-y border-line bg-panel py-20 sm:py-24">
       <div className="mx-auto flex max-w-[1160px] flex-wrap items-end justify-between gap-x-8 gap-y-3 px-5">
-        <h2 className="text-balance text-[30px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[44px]">Pick a hook that already went viral.</h2>
-        <Link href="/studio" className="group/link inline-flex items-center gap-1.5 pb-1 text-[15px] font-bold text-accent underline decoration-accent/30 underline-offset-[5px] transition-colors hover:decoration-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
+        <h2 className="text-balance text-[34px] font-semibold leading-[1.06] tracking-[-0.03em] sm:text-[48px]">Pick a hook that already went viral.</h2>
+        <Link href="/studio" className="group/link -my-3 inline-flex items-center gap-1.5 py-3 text-[15px] font-bold text-accent underline decoration-accent/30 underline-offset-[5px] transition-colors hover:decoration-accent focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent">
           Browse hooks
           <svg viewBox="0 0 24 24" className="h-4 w-4 transition-transform group-hover/link:translate-x-0.5" aria-hidden><path d="M5 12h14m-5-5 5 5-5 5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </Link>

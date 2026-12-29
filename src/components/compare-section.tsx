@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { MavyaMark } from "@/components/marketing-chrome";
 
 /* Founder 12-29: replaces the "what a hook + demo is" explainer.
@@ -42,7 +43,7 @@ function Plain({ title, pick, edge }: { title: string; pick: "diy" | "creator"; 
 
 export function CompareSection() {
   return (
-    <section id="compare" className="mx-auto max-w-[1120px] scroll-mt-20 px-5 py-20 sm:py-24">
+    <section id="compare" className="mx-auto max-w-[1160px] scroll-mt-20 px-5 py-20 sm:py-24">
       <h2 className="mx-auto max-w-[760px] text-balance text-center text-[34px] font-semibold leading-[1.06] tracking-[-0.03em] sm:text-[48px]">
         Why pay $200 for a <span className="text-accent">guess?</span>
       </h2>
@@ -65,7 +66,8 @@ export function CompareSection() {
           <div className="col-span-3" />
           <div className="bg-ink pb-1" />
         </div>
-        <Link href="/start" className="btn-primary mt-6 h-12 w-full text-[16px]">Make my viral reel</Link>
+        <Link href="/start" className="btn-primary mt-6 h-[52px] w-full text-[16px]">Make my viral reel<ArrowRight className="h-4 w-4" /></Link>
+        <p className="mt-3 text-center text-[13.5px] font-semibold text-soft">$0 today. 3 days free. Cancel anytime.</p>
       </div>
 
       <div className="mt-14 hidden md:grid md:grid-cols-3 md:items-start">
@@ -86,7 +88,8 @@ export function CompareSection() {
               </div>
             ))}
           </dl>
-          <Link href="/start" className="btn-primary mt-6 h-12 w-full text-[16px]">Make my viral reel</Link>
+          <Link href="/start" className="btn-primary mt-6 h-[52px] w-full text-[16px]">Make my viral reel<ArrowRight className="h-4 w-4" /></Link>
+          <p className="mt-3 text-center text-[13.5px] font-semibold text-white/70">$0 today. 3 days free. Cancel anytime.</p>
         </div>
       </div>
     </section>

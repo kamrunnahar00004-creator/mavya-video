@@ -33,7 +33,7 @@ ok(/a: "Yes\. The viral sound comes with your hook as a 30 second preview/.test(
   ok(JSON.stringify(qs.slice(0, 6)) === JSON.stringify(["Will people see it's AI?", "Do I have to show my face?", "Why do you need my card if it's free?", "I'm not a marketer. Will I know what to film?", "Will this work for my app?", "How much does one video cost?"]) && qs.length === 10, 'FAQ: the fears first (AI look, face, card, filming, fit, cost), 10 questions (founder 2026-12-29)'); }
 ok(/one of the most realistic face swaps out there/.test(s) && /Every hook costs us real money to make, so the card stops people from making fake accounts for free hooks\./.test(s) && /less than \$0\.63\. A UGC creator charges about \$200\./.test(s), 'FAQ: founder wording for the AI look, the card and the cost (2026-12-29)');
 ok(/<div className="mx-auto w-\[250px\] max-w-full">/.test(x) && /grid grid-cols-\[minmax\(0,1fr\)\] items-center/.test(x), "explainer phone shrinks to fit, so it stays centered on 320 px phones (founder 2026-12-14)");
-{ const h = fs.readFileSync("src/components/header-auth.tsx", "utf8"); ok(/whitespace-nowrap text-\[14px\][^"]*">\s*Log in/.test(h) && /btn-primary whitespace-nowrap[^"]*">\s*Sign up/.test(h), "Log in and Sign up never wrap to two lines on small phones"); }
+{ const h = fs.readFileSync("src/components/header-auth.tsx", "utf8"); ok(/whitespace-nowrap py-3 text-\[14px\][^"]*">\s*Log in/.test(h) && /btn-primary whitespace-nowrap[^"]*">\s*Sign up/.test(h), "Log in and Sign up never wrap to two lines on small phones"); }
 const EXPECTED = 22;
 assert.equal(checks, EXPECTED, `landing-cta-checks: ${checks} of ${EXPECTED}`);
 console.log(`landing-cta-checks: ${checks} checks pass`);

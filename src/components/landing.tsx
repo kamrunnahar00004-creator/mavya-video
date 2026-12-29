@@ -72,7 +72,7 @@ export function Landing() {
             <h1 className="text-[clamp(24px,calc(9vw-4px),38px)] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px] lg:text-[clamp(40px,3.9vw,46px)]">
               {/* Founder 2026-12-29 (impeccable bolder): the pain line as a reel caption (white on ink, slightly turned), like the first
                   frame of a viral hook; the headline under it is the answer. */}
-              <span className="mb-5 ml-[3px] block w-fit origin-left -rotate-2 bg-ink px-3.5 pb-[9px] pt-2 text-[19px] font-bold leading-none tracking-[-0.02em] text-white shadow-[0_10px_20px_-10px_rgba(28,38,51,0.6)] sm:px-4 sm:pb-[10px] sm:pt-[9px] sm:text-[25px]">No views?</span>
+              <span className="mb-5 ml-[3px] block w-fit origin-left -rotate-2 bg-ink px-3.5 pb-[9px] pt-2 text-[19px] font-bold leading-none tracking-[-0.02em] text-white shadow-[0_10px_20px_-10px_rgba(28,38,51,0.6)] sm:px-4 sm:pb-[10px] sm:pt-[9px] sm:text-[25px]">No users?</span>
               {/* Founder 2026-12-29: always "Make your app" on line 1 and "go viral on Instagram." on line 2, on every screen. Phones: the size follows the
                   screen width (line 2 is 10.8x the font size and the text is 100vw - 40px wide), so line 2 fits from 311px up. */}
               <span className="block"><span className="whitespace-nowrap">Make your app</span><br /><span className="whitespace-nowrap text-accent">go viral</span>{" "}
@@ -125,12 +125,12 @@ export function Landing() {
         <h2 className="text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[44px]">Questions</h2>
         <div className="mt-8 divide-y divide-line rounded-2xl border border-line bg-panel">
           {FAQ.map((f) => (
-            <details key={f.q} className="group px-5 py-4">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[16px] font-bold">
+            <details key={f.q} className="group px-5">
+              <summary className="flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-4 py-4 text-[16px] font-bold">
                 {f.q}
                 <span className="text-[20px] font-medium text-soft transition-transform group-open:rotate-45">+</span>
               </summary>
-              <p className="mt-2 text-[15px] leading-relaxed text-muted">{f.a}</p>
+              <p className="-mt-2 pb-4 text-[15px] leading-relaxed text-muted">{f.a}</p>
             </details>
           ))}
         </div>
@@ -141,7 +141,7 @@ export function Landing() {
         <div className="relative mx-auto flex max-w-[1120px] flex-col items-center overflow-hidden rounded-[28px] bg-[#1c2633] px-6 py-20 text-center">
           <div aria-hidden className="pointer-events-none absolute left-1/2 top-0 h-[460px] w-[760px] -translate-x-1/2 -translate-y-1/3 rounded-full bg-[radial-gradient(closest-side,rgba(74,168,224,0.38),transparent)]" />
           <h2 className="relative max-w-[640px] text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[44px] text-white!">Start with a hook that already went viral.</h2>
-          <Link href="/start" className="btn-primary relative mt-8 h-12 px-7 text-[16px]">
+          <Link href="/start" className="btn-primary relative mt-8 h-[52px] px-5 text-[16px] sm:px-7">
             Make my viral reel
             <ArrowRight className="h-4 w-4" />
           </Link>

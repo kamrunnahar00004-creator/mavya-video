@@ -20,7 +20,7 @@ export function HookSlides({ pairs }: { pairs: HookPairData[] }) {
   return (
     <div className="flex w-full flex-col items-center gap-5">
       <HookPair key={index} {...pair} onDone={() => setIndex((i) => (i + 1) % pairs.length)} />
-      <div className="flex gap-2.5" role="group" aria-label="Examples">
+      <div className="flex gap-5" role="group" aria-label="Examples">
         {pairs.map((p, i) => (
           <button
             key={p.after.src}
@@ -28,7 +28,7 @@ export function HookSlides({ pairs }: { pairs: HookPairData[] }) {
             onClick={() => setIndex(i)}
             aria-label={`Example ${i + 1}: ${p.before.label}`}
             aria-current={i === index}
-            className={`h-3 w-3 border-2 border-ink transition-colors ${i === index ? "bg-accent" : "bg-panel hover:bg-line"}`}
+            className={`relative h-3 w-3 border-2 border-ink transition-colors before:absolute before:-inset-x-3 before:-inset-y-[18px] before:content-[''] ${i === index ? "bg-accent" : "bg-panel hover:bg-line"}`}
           />
         ))}
       </div>
@@ -119,7 +119,7 @@ function HookPair({ before, after, onDone }: HookPairData & { onDone: () => void
       {[{ side: before, ref: a }, { side: after, ref: b }].map(({ side, ref }, i) => (
         <figure key={side.src} className="relative aspect-[9/16] bg-black">
           <video ref={ref} data-src={side.src} poster={side.poster} muted playsInline preload="none" aria-hidden className="absolute inset-0 h-full w-full object-cover" />
-          <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-3 pb-3 pt-10 text-[12px] font-semibold text-white sm:text-[13px]">
+          <figcaption className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 to-transparent px-2 pb-2.5 pt-10 text-[11px] font-semibold text-white sm:px-3 sm:pb-3 sm:text-[13px]">
             <span className={i === 1 ? "text-[#8fd0ff]" : "text-white/70"}>{i === 0 ? "Before" : "After"}</span>
             <span className="block text-white">{side.label}</span>
           </figcaption>

@@ -7,7 +7,7 @@ let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 // Founder 2026-12-05: clearer headline and subhead (what it does, for whom, no filming).
 // Founder 2026-12-24: the "no views" angle for everyone (marketing brain H-landing). Both lines may wrap, balanced.
-ok(/<span className="mb-5 ml-\[3px\] block w-fit origin-left -rotate-2 bg-ink[^"]*font-bold[^"]*text-white[^"]*">No views\?<\/span>/.test(landing), "hero: the pain is a short reel-caption sticker above the headline: No views? (founder 2026-12-29)");
+ok(/<span className="mb-5 ml-\[3px\] block w-fit origin-left -rotate-2 bg-ink[^"]*font-bold[^"]*text-white[^"]*">No users\?<\/span>/.test(landing), "hero: the pain is a short reel-caption sticker above the headline: No views? (founder 2026-12-29)");
 // Founder 2026-12-29 (H-hero, docs/marketing-brain/log.md): the big line says what they get again (the pre 12-24 hero: 79% of signups opened Stripe vs 44% after).
 ok(/<h1 className="text-\[clamp\(24px,calc\(9vw-4px\),38px\)\] font-semibold leading-\[1\.06\] tracking-\[-0\.02em\] sm:text-\[52px\] lg:text-\[clamp\(40px,3\.9vw,46px\)\]"/.test(landing), "hero size: phones scale up to 38px so the headline is 2 lines (founder 2026-12-29), 52px tablet, 46px max desktop: 64px was too big for the longer line (founder 2026-12-29)");
 ok(landing.includes('<p className="mt-6 w-0 min-w-full text-balance'), "subhead no wider than the headline, even lines (founder 2026-12-29: not in line looked weird; now exactly the headline width)");

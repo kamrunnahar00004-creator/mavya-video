@@ -84,9 +84,9 @@ export function MarketingFooter() {
         {/* One group: on a phone it moves to its own line as a whole (Privacy used to wrap alone). */}
         <div className="flex w-full flex-wrap items-center gap-4 sm:ml-auto sm:w-auto">
           <span>© 2026 Mavya</span>
-          <Link href="/pricing" className="hover:text-text">Pricing</Link>
-          <Link href="/terms" className="hover:text-text">Terms</Link>
-          <Link href="/privacy" className="hover:text-text">Privacy</Link>
+          <Link href="/pricing" className="-my-3 py-3 hover:text-text">Pricing</Link>
+          <Link href="/terms" className="-my-3 py-3 hover:text-text">Terms</Link>
+          <Link href="/privacy" className="-my-3 py-3 hover:text-text">Privacy</Link>
         </div>
       </div>
     </footer>

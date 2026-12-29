@@ -22,7 +22,7 @@ function Shell({ children }: { children?: React.ReactNode }) {
         <div className="mt-12">
           {children ?? <div className="keep-round h-[759px] rounded-[12px] bg-panel shadow-[0_0_0_1px_rgba(15,23,42,0.10),0_2px_4px_rgba(15,23,42,0.04),0_28px_70px_-22px_rgba(15,23,42,0.38)] sm:h-[767px]" />}
         </div>
-        <p className="mt-5 flex items-center justify-center gap-2 text-center text-[14.5px] font-semibold text-muted"><MavyaMark className="h-5 w-5" />We market Mavya only with reels made in Mavya.</p>
+        <p className="mt-5 text-balance text-center text-[14.5px] font-semibold text-muted"><MavyaMark className="mr-2 inline-block h-5 w-5 align-[-5px]" />We market Mavya only with reels made in Mavya.</p>
         <div className="mt-9 flex flex-col items-center gap-3">
           <Link href="/start" className="btn-primary h-[52px] px-6 text-[16px] sm:px-8">Make my viral reel<ArrowRight className="h-4 w-4" /></Link>
           <p className="text-[13.5px] font-semibold text-soft">$0 today. 3 days free. Cancel anytime.</p>

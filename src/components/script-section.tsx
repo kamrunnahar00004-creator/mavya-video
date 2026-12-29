@@ -424,7 +424,7 @@ function PickStep({ kind, next: onNext, ready }: { kind: "hook" | "face"; next: 
         {/* 6px of room so the picked tile's ring is not cut off at the top or left. */}
         {/* Faces: 3 a row under 360px, 4 on phones, 6 from sm, 8 from md, so names and "Use your own photo" fit their tile (6 a row on a phone
             cut the names and made the photo tile taller than its row, founder 2026-12-29). Hooks are tall, so 6 a row fits. */}
-        <div className={`grid gap-2 p-[6px] pr-0 ${hook ? "grid-cols-6 sm:grid-cols-8" : "grid-cols-3 min-[360px]:grid-cols-4 sm:grid-cols-6 md:grid-cols-8"}`}>
+        <div className={`grid gap-2 p-[6px] pr-0 ${hook ? "grid-cols-4 min-[360px]:grid-cols-6 sm:grid-cols-8" : "grid-cols-3 min-[360px]:grid-cols-4 sm:grid-cols-6 md:grid-cols-8"}`}>
           {hook ? GRID_PICKS.map(([id, views]) => {
             const on = id === "DaBzNCqtACr";
             return (
@@ -854,7 +854,7 @@ export function ScriptSection() {
             </div>
           </MacWindow>
         </div>
-        <p className="mt-5 flex items-center justify-center gap-2 text-center text-[14.5px] font-semibold text-muted"><MavyaMark className="h-5 w-5" />We market Mavya only with reels made in Mavya.</p>
+        <p className="mt-5 text-balance text-center text-[14.5px] font-semibold text-muted"><MavyaMark className="mr-2 inline-block h-5 w-5 align-[-5px]" />We market Mavya only with reels made in Mavya.</p>
 
         <div className="mt-9 flex flex-col items-center gap-3">
           <Link href="/start" className="btn-primary h-[52px] px-6 text-[16px] sm:px-8">Make my viral reel<ArrowRight className="h-4 w-4" /></Link>

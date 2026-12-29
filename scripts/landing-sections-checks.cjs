@@ -68,6 +68,19 @@ ok(/bottom-\[224px\] h-auto w-full object-contain object-top sm:bottom-0 sm:h-fu
 
 ok(/<div className="w-fit max-w-full">\s*<h1 /.test(landing) && /<p className="mt-6 w-0 min-w-full text-balance/.test(landing), 'hero: subhead exactly as wide as the headline (founder 2026-12-29)');
 ok(/text-\[clamp\(24px,calc\(9vw-4px\),38px\)\]/.test(landing), 'hero: phone size follows the screen so the headline is 2 lines (founder 2026-12-29)');
-const EXPECTED = 39;
+{ const pair = read('src/components/hook-pair.tsx'), lib = read('src/components/library-strip.tsx'), hdr = read('src/components/header-auth.tsx'), chrome = read('src/components/marketing-chrome.tsx'), css = read('src/app/globals.css');
+// Founder 2026-12-29 "brutally check every layout": one CTA style everywhere, tap areas, rhythm, contrast
+ok((compare.match(/btn-primary mt-6 h-\[52px\] w-full text-\[16px\]">Make my viral reel<ArrowRight/g) || []).length === 2 && (compare.match(/\$0 today\. 3 days free\. Cancel anytime\./g) || []).length === 2, 'compare: both CTAs 52px with the arrow and the trial note, like every other CTA');
+ok(/btn-primary relative mt-8 h-\[52px\]/.test(landing), 'last call CTA 52px like the hero');
+ok(/min-h-\[56px\] cursor-pointer list-none/.test(landing) && /<details key=\{f\.q\} className="group px-5">/.test(landing), 'FAQ: the whole row is the tap target');
+ok(/sm:text-\[48px\]">Pick a hook/.test(lib) && /bg-panel py-20 sm:py-24/.test(lib) && /-my-3 inline-flex items-center gap-1\.5 py-3/.test(lib), 'library: heading size and padding like the other sections, 44px link');
+ok(/max-w-\[1160px\] scroll-mt-20 px-5 py-20/.test(compare), 'compare: as wide as the other sections');
+ok(/before:-inset-x-3 before:-inset-y-\[18px\]/.test(pair) && /px-2 pb-2\.5 pt-10 text-\[11px\] font-semibold text-white sm:px-3/.test(pair) && /flex gap-5" role="group"/.test(pair), 'hero dots: 44px tall tap area (8px box + 2x18px); hero captions smaller on phones so they fit');
+ok(/-my-3 whitespace-nowrap py-3/.test(hdr) && (chrome.match(/-my-3 py-3 hover:text-text/g) || []).length === 3, 'Log in and footer links: 44px tap area');
+ok(/--soft: #646f7e;/.test(css), 'text-soft passes 4.5:1 on the page background');
+ok(/grid-cols-4 min-\[360px\]:grid-cols-6 sm:grid-cols-8/.test(walk) && /mr-2 inline-block h-5 w-5 align-\[-5px\]" \/>We market Mavya only/.test(walk) && /mr-2 inline-block h-5 w-5 align-\[-5px\]" \/>We market Mavya only/.test(lazy), 'walkthrough: 4 hooks a row under 360px; the Mavya mark stays with its line');
+ok(/>No users\?<\/span>/.test(landing), 'hero sticker says No users? (founder 2026-12-29)');
+}
+const EXPECTED = 49;
 assert.equal(checks, EXPECTED, `landing-sections-checks: ${checks} of ${EXPECTED}`);
 console.log(`landing-sections-checks: ${checks} checks pass`);
