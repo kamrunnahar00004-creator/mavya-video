@@ -9,7 +9,7 @@ let checks = 0;
 const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
 const s = fs.readFileSync('src/components/landing.tsx', 'utf8');
 
-ok(/An AI face \(or yours\) says the viral hook\. Mavya rewrites the script and shows you what to film\./.test(s), 'subtitle: AI face says the hook, Mavya rewrites the script and shows what to film (founder 2026-12-29)');
+ok(/An AI face \(or yours\) copies a viral hook\. Then we show you exactly what to film for your app demo\./.test(s), 'subtitle: AI face copies a viral hook, then we show what to film for the demo (founder 2026-12-30)');
 ok(!/For your app<\/span>/.test(s) && !/My sister is actually nuts/.test(s), 'no script card: the video on the right explains it');
 ok((s.match(/>\s*Make my viral reel\s*</g) || []).length === 2 && !/>\s*Make my hook\s*</.test(s) && !/>\s*Start free trial\s*</.test(s) && !/>\s*Sign up\s*</.test(s), 'hero and last call say Make my viral reel: the outcome, not the step (founder 2026-12-29, was Make my hook)');
 ok((s.match(/free hooks/g) || []).length === 1 && /fake accounts for free hooks/.test(s), 'free hooks only in the card answer, about people abusing the trial; never offered (founder 2026-12-29)');

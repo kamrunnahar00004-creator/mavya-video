@@ -14,7 +14,7 @@ ok(landing.includes('<p className="mt-6 w-0 min-w-full text-balance'), "subhead 
 ok(/<span className="block"><span className="whitespace-nowrap">Make your app<\/span><br \/><span className="whitespace-nowrap text-accent">go viral<\/span>/.test(landing) && /<\/svg>Instagram\.\s*<\/span>/.test(landing) && /id="ig-h1"/.test(landing), "hero: Make your app go viral on [Instagram glyph] Instagram., only go viral in blue, the glyph in its own gradient (founder 2026-12-29)");
 ok(!landing.includes("Remake any <span"), "12-29 morning headline gone");
 ok(!landing.includes("Start with a <span"), "12-24 headline gone");
-ok(landing.includes("An AI face (or yours) says the viral hook. Mavya rewrites the script and shows you what to film."), "subhead: founder wording 2026-12-29 (sells the script feature), shorter");
+ok(landing.includes("An AI face (or yours) copies a viral hook. Then we show you exactly what to film for your app demo.") && !landing.includes("says the viral hook"), "subhead: founder wording 2026-12-30 (copies a viral hook, then we show what to film for the demo)");
 ok(!landing.includes("Ready in 2 minutes.") && !landing.includes("Mavya writes your demo"), "old subheads gone");
 ok(!landing.includes("The reel that started Mavya"), "no proof line under the button: the Result card beside it shows 20.2K (founder 2026-12-24: too much text)");
 ok(!landing.includes("Turn your app demo") && !landing.includes("into a viral reel"), "old headline gone");

@@ -88,7 +88,7 @@ export function Landing() {
               </span>
             </h1>
             <p className="mt-6 w-0 min-w-full text-balance text-[18px] leading-[1.6] text-muted">
-              An AI face (or yours) says the viral hook. Mavya rewrites the script and shows you what to film.
+              An AI face (or yours) copies a viral hook. Then we show you exactly what to film for your app demo.
             </p>
             </div>
 
