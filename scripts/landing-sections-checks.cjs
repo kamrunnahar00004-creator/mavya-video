@@ -1,0 +1,62 @@
+// Landing sections shipped 2026-12-29 (founder): proof row, walkthrough (lazy), comparison, phone sticky button.
+// Speed numbers behind these rules: Lighthouse on a production build, phone and desktop both 100 (live was 80 / 99).
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+process.chdir(path.join(__dirname, '..'));
+
+let checks = 0;
+const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
+const read = (f) => fs.readFileSync(f, 'utf8');
+const landing = read('src/components/landing.tsx');
+const proof = read('src/components/proof-row.tsx');
+const lazy = read('src/components/script-section-lazy.tsx');
+const walk = read('src/components/script-section.tsx');
+const compare = read('src/components/compare-section.tsx');
+const sticky = read('src/components/sticky-cta.tsx');
+
+// Page order: hero (with proof row), walkthrough, library, comparison, FAQ, last call, sticky button.
+const order = ['<ProofRow />', '<LazyScriptSection />', '<LibraryStrip />', '<CompareSection />', 'id="faq"', '<StickyCta />'].map((x) => landing.indexOf(x));
+ok(order.every((i) => i > 0) && order.every((i, k) => k === 0 || i > order[k - 1]), 'landing order: proof row, walkthrough, library, comparison, FAQ, sticky button');
+ok(!/<HowItWorks \/>|<HookDemoExplainer/.test(landing), 'old How it works and explainer sections are off the landing');
+
+// Proof row: the fan is a move plus a turn around each card's own centre. A turning point far below the cards
+// (transform-origin 50% 260%) cost ~0.6 s of first paint on desktop and ~1.2 s of blocking time on phones.
+ok(!/transformOrigin/.test(proof) && /const FAN = \["translate\(-26\.4px, 2\.6px\) rotate\(-11deg\)", "none", "translate\(26\.4px, 2\.6px\) rotate\(11deg\)"\]/.test(proof), 'proof row fan: no far transform-origin (speed, 2026-12-29)');
+ok(/155M\+/.test(proof) && /Replit/.test(proof) && /OpenArt/.test(proof) && /Figma/.test(proof), 'proof row: 155M+ views, Replit, OpenArt, Figma');
+
+// Walkthrough: never part of the first load. Client only, loaded on first scroll / touch within a screen, or when the
+// page is quiet if it peeks above the fold. The shell has the walkthrough's exact height so nothing moves.
+ok(/dynamic\(\(\) => import\("@\/components\/script-section"\)/.test(lazy) && /ssr: false/.test(lazy), 'walkthrough is loaded client only, after the page');
+ok(/\["scroll", "pointerdown", "touchstart", "keydown", "wheel"\]/.test(lazy) && /rootMargin: "100% 0px"/.test(lazy), 'walkthrough loads after the first scroll or touch, within a screen of it');
+ok(/requestIdleCallback\(load/.test(lazy) && /2500\)/.test(lazy) && /cancelIdleCallback/.test(lazy) && /removeEventListener\("load", later\)/.test(lazy), 'above the fold: loads once the page is quiet; timers and listeners cleaned up');
+ok(/h-\[759px\][^"]*sm:h-\[767px\]/.test(lazy) && /h-\[640px\] overflow-hidden/.test(walk) && /grid h-\[52px\]/.test(walk), 'shell height = the real window (52 px bar + step bar + 640 px panel: 759 phone, 767 from 640 px)');
+ok(lazy.includes('We market Mavya only with reels made in Mavya.') && walk.includes('We market Mavya only with reels made in Mavya.'), 'the made-in-Mavya line is in the shell and the walkthrough (founder 2026-12-29)');
+ok(/btn\.focus\(\)/.test(lazy) && /onFocusCapture/.test(lazy), 'keyboard focus on the shell button carries to the real button');
+
+// Walkthrough behaviour.
+ok(/: 1; \}\);/.test(walk) && /Math\.min\(STEPS\.length - 1, Math\.max\(0, Number\(m\[1\]\) - 1\)\)/.test(walk), 'opens on the Hook step (founder 2026-12-29); ?stepN is clamped, ?step0 / ?step9 do not crash');
+ok(!/design-demo/.test(walk) && ['h03.mp4', 'h03.jpg', 'copy-link2.mp4', 'orig.mp4', 'made-hook-v2.mp4', 'viral-hook-v2.mp4', 'h03-shot-0.jpg', 'h03-shot-5.jpg'].every((f) => fs.existsSync('public/landing/walkthrough/' + f)), 'walkthrough files are in public/landing/walkthrough, never public/design-demo');
+ok(/el\.addEventListener\("play", onPlay, true\)/.test(walk) && /v\.dataset\.offscreen = "1"/.test(walk), 'off screen nothing plays, even a video a step timer starts');
+ok(/later\.current\.push\(window\.setTimeout\(\(\) => \{ setState\("done"\); ready\(\); \}, GEN_MS\)\)/.test(walk), 'Generate: its finish timer dies with the step');
+ok(/hidden w-\[64px\] shrink-0 lg:flex/.test(walk) && /lg:aspect-\[9\/16\]/.test(walk) && /relative w-\[54%\] shrink-0 sm:w-\[300px\] lg:w-\[330px\]/.test(walk), 'Post step fits phones and tablets: no icon rail below 1024 px, reel and insights share the width');
+ok(/hidden border border-line bg-panel p-4 sm:block/.test(walk) && /flex-col items-center gap-5 sm:flex-row/.test(walk), 'Generate step fits phones: the video, then the button');
+
+// Comparison: "Why pay $200 for a guess?", 3 columns on desktop, one table on phones (each row side by side).
+ok(/Why pay \$200 for a <span className="text-accent">guess\?<\/span>/.test(compare), 'comparison headline (founder 2026-12-29)');
+ok((compare.match(/label: "/g) || []).length === 5 && ['Cost', 'Ready in', 'Hook', 'Face', 'Demo'].every((l) => compare.includes(`label: "${l}"`)), 'five rows: Cost, Ready in, Hook, Face, Demo');
+ok(/mavya: \["\$0\.63 or less", "per video: 10 hooks x 10 app demos = 100 unique videos"\]/.test(compare) && /mavya: \["4 minutes", "no back and forth"\]/.test(compare) && /mavya: \["Viral script", "every shot, caption and sound from a reel that already went viral"\]/.test(compare), 'founder wording for cost, time and demo');
+ok(/md:hidden/.test(compare) && /r\.phone\[0\]/.test(compare) && /hidden md:grid md:grid-cols-3/.test(compare), 'phones get the side-by-side table, desktop the three cards');
+ok(/href="\/start"[^>]*>Make my viral reel</.test(compare), 'the Mavya card ends in the main button');
+
+// Sticky button: phones only, only when no other main button is on screen, keeps watching new buttons.
+ok(/md:hidden/.test(sticky) && /data-sticky/.test(sticky) && /visible\.size === 0/.test(sticky), 'sticky button: phones only, hidden while another Make my viral reel is on screen');
+ok(/new MutationObserver/.test(sticky) && /requestAnimationFrame\(\(\) => \{ raf = 0; scan\(\); \}\)/.test(sticky) && /matchMedia\("\(max-width: 767\.98px\)"\)/.test(sticky) && /mq\.addEventListener\("change", follow\)/.test(sticky) && /\}, \[phone\]\);/.test(sticky), 'new buttons are watched (batched per frame); nothing runs on desktop; a phone turned to portrait gets the bar (Codex 2026-12-29)');
+ok(/\.blur\(\)/.test(sticky) && /tabIndex=\{on \? 0 : -1\}/.test(sticky), 'hidden bar never keeps keyboard focus');
+
+// Copy rules on every new file.
+for (const [name, src] of [['proof', proof], ['lazy', lazy], ['walk', walk], ['compare', compare], ['sticky', sticky], ['landing', landing]]) ok(!/[–—]/.test(src) && !/publish-ready/i.test(src), `${name}: no em or en dashes, never publish-ready`);
+
+const EXPECTED = 30;
+assert.equal(checks, EXPECTED, `landing-sections-checks: ${checks} of ${EXPECTED}`);
+console.log(`landing-sections-checks: ${checks} checks pass`);

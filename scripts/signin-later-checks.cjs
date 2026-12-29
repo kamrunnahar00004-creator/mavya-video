@@ -118,7 +118,7 @@ finish('signin-later-checks', 48, () => checks, async () => {
   ok(/pendingNext\(\{ \.\.\.p, site: safeSite\(p\.site\), n \}\)/.test(flow), 'only the safe host or name goes in the link, never a pasted link');
   ok(/<AuthModalHost \/>/.test(read('src/app/start/page.tsx')) && /window\.history\.replaceState\(null, "", `\/start\?auth=signup&next=\$\{encodeURIComponent\(pendingNext/.test(flow) && !/router\.(replace|push)/.test(flow), 'the same sign-in popup as the landing page, coming back to /start');
   ok(!/href="\/studio" className="btn-primary/.test(read('src/components/landing.tsx')) && (read('src/components/landing.tsx').match(/<Link href="\/start" className="btn-primary/g) ?? []).length === 2, 'landing: both main buttons open /start');
-  ok((read('src/components/landing.tsx').match(/Make my hook/g) ?? []).length >= 2, 'landing buttons say Make my hook (founder 2026-12-16)');
+  ok((read('src/components/landing.tsx').match(/Make my viral reel/g) ?? []).length >= 2, 'landing buttons say Make my viral reel (founder 2026-12-29, was Make my hook)');
   ok(!/auth=signup&next=%2Fstart/.test(read('src/components/pricing-page.tsx')), 'pricing, signed out: /start too');
   // Founder 2026-12-13: back from sign-in, step 1 flashed before the ticks.
   ok(/resume=\{sp\.resume !== undefined \|\| sp\.picks !== undefined \|\| signedIn\}/.test(read('src/app/start/page.tsx')) && /if \(!step \|\| \(autoing && step === "generate"\)\) return <StartLoading \/>;/.test(flow) && /go\("setup"\); setAutoing\(false\);/.test(flow), 'back from sign-in: a loading screen, then straight to the ticks (no flash of step 1 or the Ready screen)');

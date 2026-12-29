@@ -7,13 +7,14 @@ let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 // Founder 2026-12-05: clearer headline and subhead (what it does, for whom, no filming).
 // Founder 2026-12-24: the "no views" angle for everyone (marketing brain H-landing). Both lines may wrap, balanced.
-ok(/<span className="mb-4 block text-\[19px\] font-semibold[^"]*text-muted sm:text-\[21px\]">Your app demo gets no views\?<\/span>/.test(landing), "hero: the pain is the heading's small first line (founder 2026-12-24, option B)");
+ok(/<span className="mb-5 ml-\[3px\] block w-fit origin-left -rotate-2 bg-ink[^"]*font-bold[^"]*text-white[^"]*">No views\?<\/span>/.test(landing), "hero: the pain is a short reel-caption sticker above the headline: No views? (founder 2026-12-29)");
 // Founder 2026-12-29 (H-hero, docs/marketing-brain/log.md): the big line says what they get again (the pre 12-24 hero: 79% of signups opened Stripe vs 44% after).
 ok(/<h1 className="text-\[clamp\(30px,8\.6vw,38px\)\] font-semibold leading-\[1\.06\] tracking-\[-0\.02em\] sm:text-\[52px\]"/.test(landing), "hero size back to the pre 12-24 one (38px phone, 52px desktop): 64px was too big for the longer line (founder 2026-12-29)");
 ok(landing.includes('<p className="mt-6 max-w-[410px] text-balance'), "subhead no wider than the headline, even lines (founder 2026-12-29: not in line looked weird)");
-ok(landing.includes('<span className="block text-balance">Remake any <span className="text-accent">viral reel</span> for your app.</span>'), "hero: the answer is the big part, only viral reel in blue (founder 2026-12-29)");
+ok(/<span className="block">Make your app <br className="max-sm:hidden" \/><span className="whitespace-nowrap text-accent">go viral<\/span>/.test(landing) && /<\/svg>Instagram\.\s*<\/span>/.test(landing) && /id="ig-h1"/.test(landing), "hero: Make your app go viral on [Instagram glyph] Instagram., only go viral in blue, the glyph in its own gradient (founder 2026-12-29)");
+ok(!landing.includes("Remake any <span"), "12-29 morning headline gone");
 ok(!landing.includes("Start with a <span"), "12-24 headline gone");
-ok(landing.includes("An AI face (or yours) says the viral hook. Mavya rewrites the script for your app and shows you exactly what to film."), "subhead: founder wording 2026-12-29 (sells the script feature)");
+ok(landing.includes("An AI face (or yours) says the viral hook. Mavya rewrites the script and shows you what to film."), "subhead: founder wording 2026-12-29 (sells the script feature), shorter");
 ok(!landing.includes("Ready in 2 minutes.") && !landing.includes("Mavya writes your demo"), "old subheads gone");
 ok(!landing.includes("The reel that started Mavya"), "no proof line under the button: the Result card beside it shows 20.2K (founder 2026-12-24: too much text)");
 ok(!landing.includes("Turn your app demo") && !landing.includes("into a viral reel"), "old headline gone");
@@ -72,7 +73,7 @@ ok(/CAST_MORE\.slice\(0, 40\)\.map/.test(hiw) && /characters\/mini\/\$\{c\}\.web
 ok(/>Edit video<\/h3>/.test(hiw) && /<Scissors className="h-3\.5 w-3\.5" \/>Cut/.test(hiw) && /bg-texttrack-tint/.test(hiw) && /the clips as film strips; the gaps are the cuts/.test(hiw) && [0,1,2,3,4,5].every((i) => fs.existsSync(`public/landing/demo-shot-${i}.webp`)), "step 3 looks like the real editor: clips, the whole video, timeline with text, cuts and sound (founder 2026-12-14)");
 ok(hiw.includes('{ key: "demo", title: "Viral script + easy editor",'), "step 3 is named Viral script + easy editor (founder 2026-12-14)");
 ok(/<span ref=\{head\} className="pointer-events-none absolute/.test(hiw) && /setSec\(Math\.floor\(v\.currentTime\)\)/.test(hiw) && !/setT\(v\.currentTime\)/.test(hiw), "editor playhead moves by ref; React redraws about once a second, not every frame (Codex 2026-12-14)");
-ok(/aria-label="Video time" className="peer sr-only"/.test(hiw) && /aria-label=\{playing \? "Pause" : "Play"\}/.test(hiw) && /src=\{armed \? DEMO\.src : undefined\}/.test(hiw) && /if \(!live \|\| paused\) v\.pause\(\);/.test(hiw) && /peer-focus-visible:outline-accent/.test(hiw), "editor works by keyboard: a real play button and a time slider (Codex 2026-12-14)");
+ok(/aria-label="Video time" className="peer sr-only"/.test(hiw) && /aria-label=\{playing \? "Pause" : "Play"\}/.test(hiw) && /src=\{armed \? (DEMO|reel)\.src : undefined\}/.test(hiw) && /if \(!live \|\| paused\) v\.pause\(\);/.test(hiw) && /peer-focus-visible:outline-accent/.test(hiw), "editor works by keyboard: a real play button and a time slider (Codex 2026-12-14)");
 ok(/text-left sm:h-\[640px\]">/.test(hiw) && /min-h-\[560px\] sm:h-\[640px\]/.test(hiw), "tablet: stacked screens have a fixed height, so nothing grows or shifts when they load (Codex 2026-12-14)");
 ok(/LIBRARY\.slice\(0, 15\)/.test(hiw) && /CAST_MORE\.slice\(0, 40\)/.test(hiw) && (hiw.match(/aria-pressed=\{i === sel\}/g) ?? []).length >= 2, "only the thumbnails that show under the fade load; picked tiles say so to screen readers");
 ok(/<span className="flex min-w-0 flex-1 items-center justify-between">\s*\{WAVE\.map/.test(hiw), "editor sound track runs to the end of the video (founder 2026-12-14)");

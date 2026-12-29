@@ -8,7 +8,8 @@ const landing = fs.readFileSync('src/components/landing.tsx', 'utf8');
 const pair = fs.readFileSync('src/components/hook-pair.tsx', 'utf8');
 
 ok(/<HeroTabs pairs=\{PAIRS\} \/>/.test(landing) && !/<HookSlides/.test(landing), 'the landing hero shows the three tabs');
-ok(/\{ id: "hook", label: "Hook" \},\s*\{ id: "demo", label: "App demo", hidden: true \},\s*\{ id: "result", label: "Result" \}/.test(ht) && /useState<Tab>\("hook"\)/.test(ht), 'Hook, App demo, Result in that order; Hook open by default (founder 2026-12-14: 4 of 109 Meta visitors tapped a tab)');
+ok(/\{ id: "hook", label: "Hook" \},\s*\{ id: "demo", label: "App demo", hidden: true \},\s*\{ id: "result", label: "Result", hidden: true \}/.test(ht) && /useState<Tab>\("hook"\)/.test(ht), 'Hook only: App demo and Result hidden, not deleted (founder 2026-12-29: almost nobody opened Result); Hook open by default');
+ok(/SHOWN\.length === 1 && \(/.test(ht) && /this UGC ad cost <span className="text-accent">\$0\.63<\/span>/.test(ht) && /SHOWN\.length > 1 && <div role="group"/.test(ht), 'with one tab: no tab bar, the hand note says this UGC ad cost $0.63 (founder 2026-12-29)');
 ok(/const SHOWN = TABS\.filter\(\(t\) => !t\.hidden\)/.test(ht) && /\{SHOWN\.map\(/.test(ht) && !/\{TABS\.map\(/.test(ht) && /SHOWN\.length === 3 \? "grid-cols-3" : "grid-cols-2"/.test(ht) && /function ScriptDemo\(/.test(ht), 'App demo hidden, not deleted: only Hook and Result show, two columns (founder 2026-12-03)');
 ok(/aria-pressed=\{tab === t\.id\}/.test(ht) && /bg-accent text-white/.test(ht), 'the open tab is Mavya blue, the others white');
 ok(/\{tab === "demo" && <ScriptDemo \/>\}/.test(ht) && /\{tab === "result" && <Result \/>\}/.test(ht), 'App demo and Result mount only when open, so only their videos load');
@@ -48,9 +49,9 @@ ok(/bottom-0 h-\[72px\] bg-gradient-to-t from-black\/85/.test(ht), 'a dark fade 
 ok(/h-\[5px\] bg-\[#5c5c5c\]/.test(ht) && !/h-\[5px\] bg-white\/30/.test(ht), 'the part bars are solid, so the moving video never flickers through them');
 ok(!/setT\(/.test(ht) && /hookBar\.current\.style\.transform = `scaleX\(/.test(ht) && /el\.addEventListener\("play", onPlay\)/.test(ht) && /const onPause = \(\) => \{ cancelAnimationFrame\(raf\); draw\(\); \}/.test(ht), 'speed: the part bars move without a React redraw every frame, and only while the reel plays (was about 4 s of blocking on phones)');
 ok(/aria-label="A reel made with Mavya: an AI-face hook, then the app demo" className="absolute inset-0 h-full w-full object-contain sm:object-cover"/.test(ht), 'phones: the Result reel shows whole on black, never cropped or squeezed (founder 2026-12-05)');
-assert.equal(checks, 39);
+assert.equal(checks, 40);
 ok(/import \{ hand \} from "@\/lib\/hand-font";/.test(ht) && !/Caveat\(/.test(ht) && />see the result<\/span>/.test(ht), 'hand-drawn "see the result" note in the same hand font /start uses (founder 2026-12-14: plain, not baity)');
-ok(/\{tab !== "result" && \(\s*<button type="button" onClick=\{\(\) => \{ setTab\("result"\); requestAnimationFrame\(\(\) => resultTab\.current\?\.focus\(\)\); \}\} className="absolute bottom-\[calc\(100%\+2px\)\]/.test(ht) && /<div className="relative flex w-full max-w-\[560px\]/.test(ht), 'the note floats above the tabs (absolute, so the layout never moves), opens Result, and is gone once Result is open');
+ok(/\{SHOWN\.length > 1 && tab !== "result" && \(\s*<button type="button" onClick=\{\(\) => \{ setTab\("result"\); requestAnimationFrame\(\(\) => resultTab\.current\?\.focus\(\)\); \}\} className="absolute bottom-\[calc\(100%\+2px\)\]/.test(ht) && /<div className="relative flex w-full max-w-\[560px\]/.test(ht), 'the note floats above the tabs (absolute, so the layout never moves), opens Result, and is gone once Result is open');
 ok(/text-soft transition-colors hover:text-accent/.test(ht) && /strokeWidth="1\.6"/.test(ht), 'subtle: soft grey, thin arrow');
 ok(/display: "swap", preload: false \}\)/.test(fs.readFileSync('src/lib/hand-font.ts', 'utf8')), 'the note font never preloads, so it does not compete with the hero (Codex 2026-12-14)');
 ok(/ref=\{t\.id === "result" \? resultTab : undefined\}/.test(ht) && /min-h-\[44px\]/.test(ht), 'note: 44 px tap target; keyboard focus moves to the Result tab (Codex 2026-12-14)');

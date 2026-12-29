@@ -2,9 +2,11 @@ import Link from "@/components/pending-link";
 import { ArrowRight } from "lucide-react";
 import { MarketingFooter, MarketingHeader } from "@/components/marketing-chrome";
 import { HeroTabs } from "@/components/hero-tabs";
-import { HookDemoExplainer } from "@/components/hook-demo-explainer";
-import { HowItWorks } from "@/components/how-it-works";
 import { LibraryStrip } from "@/components/library-strip";
+import { LazyScriptSection } from "@/components/script-section-lazy";
+import { CompareSection } from "@/components/compare-section";
+import { ProofRow } from "@/components/proof-row";
+import { StickyCta } from "@/components/sticky-cta";
 
 
 /*
@@ -28,16 +30,19 @@ const PAIRS = [
   { before: { src: "/landing/pair2-before.mp4", poster: "/landing/pair2-before.webp", label: "Viral hook, 1.6M views" }, after: { src: "/landing/pair2-after.mp4", poster: "/landing/pair2-after.webp", label: MAVYA } },
 ];
 
-/** The explainer plays this one whole; its hook ends at the first cut. */
-const EXPLAIN = { code: "Dd--YQOqo16", hookEnd: 5.93, length: 20 };
 // Every answer opens on a yes (founder 2026-12-14: the old ones read a little negative).
+// Founder 12-29: objection questions first (AI look, card, demo, fit); the rest kept as they were.
 const FAQ = [
-  { q: "Do I need to be on camera?", a: "Never. Pick from 70 AI characters, or use your own photo." },
-  { q: "Where do the hooks come from?", a: "Reels that already went viral. Pick one, and Mavya makes it about your app." },
-  { q: "Can I use the songs?", a: "Yes. You get a 30 second preview of the song, enough for most reels. Want the full track? Add it in Instagram or TikTok when you post, or upload your own." },
-  { q: "Which platforms?", a: "All the big ones: Instagram Reels, TikTok and YouTube Shorts." },
-  { q: "Who owns the videos?", a: "You do, 100%. Download them and post them anywhere." },
-  { q: "Can I cancel anytime?", a: "Yes, anytime from Billing. Cancel during your 3 free days and you pay $0. After that, your plan runs to the end of the month you paid for." },
+  { q: "Will people see it's AI?", a: "Mavya uses one of the most realistic face swaps out there, on a hook real people already watched millions of times. You watch it before you post. Not happy? Pick another face or use your own photo." },
+  { q: "Do I have to show my face?", a: "No. Pick an AI face, and every hook uses that same face, so your page feels like one person. Want it to be you? Upload one photo." },
+  { q: "Why do you need my card if it's free?", a: "Every hook costs us real money to make, so the card stops people from making fake accounts for free hooks. You pay $0 today, and we email you the day before the first charge. Cancel before then and you pay nothing." },
+  { q: "I'm not a marketer. Will I know what to film?", a: "Yes. The viral script lists every shot: what to show on screen, the caption and the sound. You just record your app on your phone or laptop." },
+  { q: "Will this work for my app?", a: "If you can record your app on a screen, yes. These hooks went viral for apps like Replit, OpenArt and Figma, and Mavya rewrites the script around what your app does." },
+  { q: "How much does one video cost?", a: "$29 a month gets you 20 hooks. One hook works with every demo you film, so a video can cost less than $0.63. A UGC creator charges about $200." },
+  { q: "Where do the hooks come from?", a: "Reels that already went viral, with 155M+ views between them. Pick one, and Mavya makes it about your app." },
+  { q: "Can I cancel anytime?", a: "Yes, any time from Billing. Cancel during your 3 free days and you pay $0. After that, your plan runs to the end of the month you paid for." },
+  { q: "Can I use the songs?", a: "Yes. The viral sound comes with your hook as a 30 second preview, enough for most reels. Want the full track? Add it in Instagram or TikTok when you post, or upload your own." },
+  { q: "Who owns the videos?", a: "You do, 100%. Post them on Instagram, TikTok and YouTube, or run them as ads." },
 ];
 
 export function Landing() {
@@ -61,37 +66,52 @@ export function Landing() {
                 heading, the pain its quiet first line, only "viral reel" in blue. Size back to the pre 12-24 hero (38px phone,
                 52px desktop): 64px was set for the shorter "Start with a viral hook." (founder 2026-12-29: "too big"). */}
             <h1 className="text-[clamp(30px,8.6vw,38px)] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px]">
-              <span className="mb-4 block text-[19px] font-semibold leading-snug tracking-[-0.01em] text-muted sm:text-[21px]">Your app demo gets no views?</span>
-              <span className="block text-balance">Remake any <span className="text-accent">viral reel</span> for your app.</span>
+              {/* Founder 2026-12-29 (impeccable bolder): the pain line as a reel caption (white on ink, slightly turned), like the first
+                  frame of a viral hook; the headline under it is the answer. */}
+              <span className="mb-5 ml-[3px] block w-fit origin-left -rotate-2 bg-ink px-3.5 pb-[9px] pt-2 text-[19px] font-bold leading-none tracking-[-0.02em] text-white shadow-[0_10px_20px_-10px_rgba(28,38,51,0.6)] sm:px-4 sm:pb-[10px] sm:pt-[9px] sm:text-[25px]">No views?</span>
+              <span className="block">Make your app <br className="max-sm:hidden" /><span className="whitespace-nowrap text-accent">go viral</span>{" "}
+                <span className="whitespace-nowrap">on{" "}
+                  {/* Instagram's glyph in its own gradient (an icon, so the word stays ink) */}
+                  <svg viewBox="0 0 24 24" aria-hidden className="mr-[0.14em] inline-block h-[0.8em] w-[0.8em] align-[-0.07em]">
+                    <defs><linearGradient id="ig-h1" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="#feda75" /><stop offset=".35" stopColor="#fa7e1e" /><stop offset=".6" stopColor="#d62976" /><stop offset="1" stopColor="#4f5bd5" /></linearGradient></defs>
+                    <rect x="2.2" y="2.2" width="19.6" height="19.6" rx="5.8" fill="none" stroke="url(#ig-h1)" strokeWidth="2.6" />
+                    <circle cx="12" cy="12" r="4.4" fill="none" stroke="url(#ig-h1)" strokeWidth="2.6" />
+                    <circle cx="17.5" cy="6.5" r="1.45" fill="url(#ig-h1)" />
+                  </svg>Instagram.
+                </span>
+              </span>
             </h1>
             <p className="mt-6 max-w-[410px] text-balance text-[18px] leading-[1.6] text-muted">
-              An AI face (or yours) says the viral hook. Mavya rewrites the script for your app and shows you exactly what to film.
+              An AI face (or yours) says the viral hook. Mavya rewrites the script and shows you what to film.
             </p>
 
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <Link href="/start" className="btn-primary h-[52px] px-5 text-[16px] sm:px-7">
-                Make my hook
+                Make my viral reel
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
             {/* Founder 2026-12-03 (Hormozi): name the result on the button, the risk under it. "$0 today" signals the card.
                 Founder 2026-12-16: "Make my hook" (the next page picks a hook; top converters name the outcome, not the trial). */}
             <p className="mt-4 text-[13.5px] font-semibold text-soft">$0 today. 3 days free. Cancel anytime.</p>
+            {/* proof row */}
+            <ProofRow />
           </div>
-          <div className="flex justify-center py-4">
+          <div className="flex justify-center pb-4 pt-14 lg:py-4">
             <HeroTabs pairs={PAIRS} />
           </div>
         </div>
       </section>
 
+      <LazyScriptSection />
+
       <LibraryStrip />
 
       {/* What a hook + demo video is, shown with a real one */}
-      <section className="mx-auto max-w-[1160px] px-5 py-20">
-        <HookDemoExplainer src={`/landing/lib-${EXPLAIN.code}-full.mp4`} poster={`/landing/lib-${EXPLAIN.code}.webp`} strip="/landing/explain-strip.webp" hookEnd={EXPLAIN.hookEnd} length={EXPLAIN.length} />
-      </section>
+{/* the hook + demo explainer replaced by a comparison (founder 12-29: "cheap screen and not needed") */}
+      <CompareSection />
 
-      <HowItWorks />
+      {/* How it works replaced by ScriptSection */}
 
       {/* FAQ */}
       <section id="faq" className="mx-auto max-w-[820px] scroll-mt-20 px-5 py-20">
@@ -115,13 +135,15 @@ export function Landing() {
           <div aria-hidden className="pointer-events-none absolute left-1/2 top-0 h-[460px] w-[760px] -translate-x-1/2 -translate-y-1/3 rounded-full bg-[radial-gradient(closest-side,rgba(74,168,224,0.38),transparent)]" />
           <h2 className="relative max-w-[640px] text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[44px] text-white!">Start with a hook that already went viral.</h2>
           <Link href="/start" className="btn-primary relative mt-8 h-12 px-7 text-[16px]">
-            Make my hook
+            Make my viral reel
             <ArrowRight className="h-4 w-4" />
           </Link>
           <p className="relative mt-4 text-balance text-[13.5px] font-semibold text-white/70">$0 today. 3 days free. Cancel anytime.</p>
         </div>
       </section>
 
+      {/* phone sticky button */}
+      <StickyCta />
       <MarketingFooter />
     </div>
   );

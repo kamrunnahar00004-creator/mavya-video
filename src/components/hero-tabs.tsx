@@ -18,7 +18,7 @@ type Tab = "hook" | "demo" | "result";
 const TABS: { id: Tab; label: string; hidden?: true }[] = [
   { id: "hook", label: "Hook" },
   { id: "demo", label: "App demo", hidden: true },
-  { id: "result", label: "Result" },
+  { id: "result", label: "Result", hidden: true }, // founder 2026-12-29: almost nobody opened Result
 ];
 const SHOWN = TABS.filter((t) => !t.hidden);
 
@@ -33,7 +33,16 @@ export function HeroTabs({ pairs }: { pairs: HookPairData[] }) {
     <div className="relative flex w-full max-w-[560px] flex-col items-center gap-4">
       {/* Hand-drawn note in the empty space above the tabs, pointing at Result. Absolute, so the layout never moves
           (founder 2026-12-14 sketch). Gone once Result is open. */}
-      {tab !== "result" && (
+      {/* Founder 2026-12-29: the note names an outcome and stays the same on every example. */}
+      {SHOWN.length === 1 && (
+        <span className="pointer-events-none absolute bottom-[calc(100%+4px)] right-[10%] flex items-end gap-1.5 text-ink">
+          <span className={`${hand.className} mb-4 -rotate-[4deg] whitespace-nowrap text-[24px] leading-none`}>this UGC ad cost <span className="text-accent">$0.63</span></span>
+          <svg aria-hidden viewBox="0 0 48 48" className="h-[44px] w-[44px] shrink-0 text-ink/80" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 10c18-6 32 4 28 30" /><path d="M25 34l7 7 6-9" />
+          </svg>
+        </span>
+      )}
+      {SHOWN.length > 1 && tab !== "result" && (
         <button type="button" onClick={() => { setTab("result"); requestAnimationFrame(() => resultTab.current?.focus()); }} className="absolute bottom-[calc(100%+2px)] right-[15%] flex min-h-[44px] items-end gap-1 text-soft transition-colors hover:text-accent">
           <span className={`${hand.className} mb-3 -rotate-3 text-[19px] leading-none`}>see the result</span>
           <svg aria-hidden viewBox="0 0 40 40" className="h-[34px] w-[34px] shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -41,14 +50,14 @@ export function HeroTabs({ pairs }: { pairs: HookPairData[] }) {
           </svg>
         </button>
       )}
-      <div role="group" aria-label="What Mavya makes" className={`grid w-full ${SHOWN.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-[3px] border border-line bg-panel p-1`}>
+      {SHOWN.length > 1 && <div role="group" aria-label="What Mavya makes" className={`grid w-full ${SHOWN.length === 3 ? "grid-cols-3" : "grid-cols-2"} gap-[3px] border border-line bg-panel p-1`}>
         {SHOWN.map((t) => (
           <button key={t.id} ref={t.id === "result" ? resultTab : undefined} type="button" aria-pressed={tab === t.id} onClick={() => setTab(t.id)}
             className={`py-2.5 text-[14.5px] font-bold transition-colors ${tab === t.id ? "bg-accent text-white" : "text-muted hover:text-text"}`}>
             {t.label}
           </button>
         ))}
-      </div>
+      </div>}
       {/* Kept mounted while hidden: a picked example survives a look at the other tabs; hidden, it is paused. */}
       <div className={tab === "hook" ? "contents" : "hidden"}><HookSlides pairs={pairs} /></div>
       {tab === "demo" && <ScriptDemo />}
@@ -339,7 +348,7 @@ const SUBS = [0, 3, 8, 15, 23, 33, 44, 57, 70, 85, 100, 117, 134, 153, 172, 192,
 const subDay = (i: number) => new Date(2026, 10, 26 + i).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 /* Like Stripe's card: the chart fills the card under the number, 5 grid lines, y labels on the right; hover, tap or
    arrow keys show a day's date and count. */
-function StripeCard() {
+export function StripeCard() {
   const [at, setAt] = useState<number | null>(null);
   const plot = useRef<HTMLDivElement>(null);
   const max = 600, last = SUBS.length - 1;

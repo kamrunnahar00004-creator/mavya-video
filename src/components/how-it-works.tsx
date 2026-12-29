@@ -13,7 +13,7 @@ import { ArrowRight, Check, Film, Lock, Music, Plus, Play, Scissors, Search, Typ
  */
 const ROTATE_MS = 7000;
 /** True while the section is on screen and the tab is visible: timers and videos inside run only then. */
-const Live = createContext(true);
+export const Live = createContext(true);
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 function useLiveSection(ref: RefObject<HTMLElement | null>) {
   const [onScreen, setOnScreen] = useState(false);
@@ -181,7 +181,7 @@ function PhoneStep({ step, n }: { step: (typeof STEPS)[number]; n: number }) {
   );
 }
 
-function AppWindow({ url, children }: { url: string; children: React.ReactNode }) {
+export function AppWindow({ url, children }: { url: string; children: React.ReactNode }) {
   return (
     <div className="overflow-hidden rounded-[18px] border border-line bg-panel">
       <div className="flex items-center gap-3 border-b border-line bg-raised/80 px-4 py-3">
@@ -211,7 +211,7 @@ const HOOKS = [
   { code: "DdLjyNctVi9", line: "im so dead look what my sister just sent out to the WHOLE family", app: "Figma", format: "Voiceover", views: "3.6M", likes: "198K", comments: "523" },
   { code: "DbHo7QFIvD4", line: "pov: he airdrops you THIS", app: "Figma", format: "Text + music", views: "3.3M", likes: "29.8K", comments: "202" },
 ];
-function LibraryPanel() {
+export function LibraryPanel() {
   const live = useContext(Live);
   const [sel, pick] = useState(0);
   const video = useLivePlay();
@@ -301,7 +301,7 @@ const CAST = ["olivia", "ella", "jake", "sienna", "liam", "freya", "ava", "marcu
 // The rest of the cast, fading out under the first rows (founder 2026-12-14: fill the panel). 96 px stills, about 3 KB each.
 const CAST_MORE = ["andre", "priya", "kenji", "bella", "malik", "yuna", "ryan", "grace", "arjun", "lily", "jordan", "hana", "max", "imani", "ethan", "sophie", "minho", "tiana", "kate", "ayo", "clara", "jun", "nora", "quinn", "aiko", "amara", "ananya", "diya", "eva", "hannah", "isha", "jada", "jiwoo", "josie", "kayla", "kim", "leah", "linh", "maddie", "meera", "mia", "mina", "molly", "nala", "nia", "piper", "riya", "ruby", "simone", "sora", "summer", "tala", "tess", "xiao", "zoe"];
 const CAST_TOTAL = 70;
-function CharacterPanel() {
+export function CharacterPanel() {
   const [sel, pick] = useState(0);
   const id = CAST[sel];
   const name = id[0].toUpperCase() + id.slice(1);
@@ -361,8 +361,8 @@ function CharacterPanel() {
  * track, the clips as film strips with their cuts, and the sound. The playhead follows the video; click anywhere on
  * the timeline (or a clip) to jump there. Times are this video's own scenes.
  */
-const DEMO = { src: "/landing/lib-DbHo7QFIvD4.mp4", poster: "/landing/lib-DbHo7QFIvD4.webp" };
-const SHOTS = [
+export const DEMO = { src: "/landing/lib-DbHo7QFIvD4.mp4", poster: "/landing/lib-DbHo7QFIvD4.webp" };
+export const SHOTS = [
   { from: 0, to: 3, title: "The hook", text: "Your character reacts to the hook. Mavya makes this part.", camera: "Selfie", onScreen: "pov: you’ve been flirting with the guy at your cafe for weeks now and today he airdrops you THIS" },
   { from: 3, to: 6, title: "The AirDrop arrives", text: "Film your laptop over your shoulder as the link pops up in the corner.", camera: "Over the shoulder", onScreen: "pov: you’ve been flirting with the guy at your cafe for weeks now and today he airdrops you THIS" },
   { from: 6, to: 10, title: "The question", text: "The site opens on “wanna go on a date?”. Go for the no: it runs away.", camera: "Close on the screen", onScreen: "the hidden “no”" },
@@ -378,8 +378,13 @@ const TEXTS = [
   { from: 16, to: 20, text: "it goes straight to his calendar" },
 ];
 const WAVE = Array.from({ length: 90 }, (_, i) => 4 + Math.round(Math.abs(Math.sin(i * 0.9) * 8 + Math.sin(i * 0.23) * 6)));
-function DemoPanel() {
-  const [paused, setPaused] = useState(false);
+// `side` fills the right column (script-section.tsx chat); without it the panel is unchanged.
+export type DemoReel = { src: string; poster: string; shots: readonly { from: number; to: number; title: string }[]; texts: readonly { from: number; to: number; text: string }[]; thumb: (i: number) => string };
+const OWN: DemoReel = { src: DEMO.src, poster: DEMO.poster, shots: SHOTS, texts: TEXTS, thumb: (i) => `/landing/demo-shot-${i}.webp` };
+// `captions`: the final page's look (mini-editor.tsx): plain blocks on the text track, the caption in its own box below.
+export function DemoPanel({ side, reel = OWN, captions = false, startPaused = false }: { side?: () => React.ReactNode; reel?: DemoReel; captions?: boolean; startPaused?: boolean } = {}) {
+  const { shots: SHOTS, texts: TEXTS } = reel;
+  const [paused, setPaused] = useState(startPaused);
   const [playing, setPlaying] = useState(false);
   const ref = useLivePlay(paused);
   const live = useContext(Live);
@@ -392,6 +397,8 @@ function DemoPanel() {
   // shown second or the clip on screen changes, about once a second. The loop runs only while the video plays.
   const head = useRef<HTMLSpanElement>(null);
   const [sec, setSec] = useState(0);
+  const [cap, setCap] = useState(0); // the caption under the playhead, exact (not rounded to the second)
+  const [shot, setShot] = useState(0); // the clip under the playhead, exact
   useEffect(() => {
     const v = ref.current;
     if (!v || !armed) return;
@@ -399,6 +406,8 @@ function DemoPanel() {
     const draw = () => {
       if (head.current) head.current.style.left = `${(Math.min(v.currentTime, total) / total) * 100}%`;
       setSec(Math.floor(v.currentTime));
+      setCap(Math.max(0, reel.texts.findIndex((x) => v.currentTime >= x.from && v.currentTime < x.to)));
+      setShot(Math.max(0, reel.shots.findIndex((x) => v.currentTime >= x.from && v.currentTime < x.to)));
     };
     const tick = () => { draw(); raf = v.paused ? 0 : requestAnimationFrame(tick); };
     const start = () => { setPlaying(true); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick); };
@@ -410,7 +419,7 @@ function DemoPanel() {
     if (!v.paused) start();
     return () => { cancelAnimationFrame(raf); v.removeEventListener("play", start); v.removeEventListener("pause", stop); v.removeEventListener("seeked", seeked); };
   }, [ref, armed, total]);
-  const at = Math.max(0, SHOTS.findIndex((x) => sec >= x.from && sec < x.to));
+  const at = shot;
   const pct = (x: number) => `${(Math.min(x, total) / total) * 100}%`;
   const jump = (to: number) => {
     const v = ref.current;
@@ -430,21 +439,21 @@ function DemoPanel() {
       </div>
 
       {/* the clips and the whole video */}
-      <div className="flex min-h-0 flex-1 justify-center gap-5 px-5 pt-4">
+      <div className={`flex min-h-0 flex-1 pt-4 ${side ? "gap-3 px-4 sm:justify-center sm:gap-5 sm:px-5" : "justify-center gap-5 px-5"}`}>
         <div className="hidden w-[92px] shrink-0 flex-col gap-1.5 sm:flex">
           <p className="text-[12px] font-semibold text-soft">Clips</p>
           {SHOTS.map((x, i) => (
             <button key={x.title} type="button" onClick={() => jump(x.from + 0.05)} aria-label={x.title} className={`flex cursor-pointer items-center gap-2 rounded-lg p-1 transition-colors ${i === at ? "bg-accent-tint shadow-[inset_0_0_0_1.5px_var(--accent)]" : "hover:bg-raised"}`}>
-              <span className="h-[34px] w-[19px] shrink-0 rounded-[3px] bg-ink bg-cover bg-center" style={{ backgroundImage: `url(/landing/demo-shot-${i}.webp)` }} />
+              <span className="h-[34px] w-[19px] shrink-0 rounded-[3px] bg-ink bg-cover bg-center" style={{ backgroundImage: `url(${reel.thumb(i)})` }} />
               <span className={`text-[12px] tabular-nums ${i === at ? "font-semibold text-text" : "text-muted"}`}>{i === 0 ? "Hook" : `Clip ${i}`}</span>
             </button>
           ))}
         </div>
-        <div className="relative aspect-[9/16] w-[190px] shrink-0 overflow-hidden rounded-xl bg-ink ring-1 ring-black/5 sm:h-full sm:w-auto">
-          <video ref={ref} src={armed ? DEMO.src : undefined} preload="none" poster={DEMO.poster} muted loop playsInline aria-label="A demo" className="absolute inset-0 h-full w-full object-cover" />
+        <div className={`relative aspect-[9/16] shrink-0 self-start overflow-hidden rounded-xl bg-ink ring-1 ring-black/5 sm:h-full sm:w-auto sm:self-auto ${side ? "w-[44%] max-w-[190px]" : "w-[190px]"}`}>
+          <video ref={ref} src={armed ? reel.src : undefined} preload="none" poster={reel.poster} muted loop playsInline aria-label="A demo" className="absolute inset-0 h-full w-full object-cover" />
         </div>
         {/* keeps the video centred between the clips and this */}
-        <div aria-hidden className="hidden w-[92px] shrink-0 sm:block" />
+        {side ? side() : <div aria-hidden className="hidden w-[92px] shrink-0 sm:block" />}
       </div>
 
       {/* the timeline */}
@@ -474,8 +483,10 @@ function DemoPanel() {
           <input type="range" min={0} max={total - 1} step={1} value={Math.min(sec, total - 1)} onChange={(e) => jump(Number(e.target.value))} aria-label="Video time" className="peer sr-only" />
           <div aria-hidden className="relative cursor-pointer space-y-1 rounded-md peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-accent" onClick={seek}>
             {/* text */}
-            <div className="relative h-6 overflow-hidden rounded-md text-[10px] font-semibold">
-              {TEXTS.map((x) => (
+            <div className={`relative overflow-hidden rounded-md text-[10px] font-semibold ${captions ? "h-3.5" : "h-6"}`}>
+              {TEXTS.map((x, i) => captions ? (
+                <span key={x.text} className={`absolute inset-y-0 transition-colors duration-150 ${i === cap ? "bg-accent" : "bg-accent/20"}`} style={{ left: `calc(${pct(x.from)} + 1px)`, width: `calc(${pct(x.to - x.from)} - 2px)` }} />
+              ) : (
                 <span key={x.text} className="absolute inset-y-0 flex items-center overflow-hidden rounded-md bg-texttrack-tint px-1.5 text-texttrack" style={{ left: `calc(${pct(x.from)} + 1px)`, width: `calc(${pct(x.to - x.from)} - 2px)` }}>
                   <span className="truncate">{x.text}</span>
                 </span>
@@ -484,7 +495,7 @@ function DemoPanel() {
             {/* the clips as film strips; the gaps are the cuts */}
             <div className="relative h-12">
               {SHOTS.map((x, i) => (
-                <span key={x.title} className={`absolute inset-y-0 overflow-hidden rounded-md bg-ink bg-repeat-x [background-size:auto_100%] ${i === at ? "ring-2 ring-inset ring-accent" : ""}`} style={{ left: `calc(${pct(x.from)} + 1px)`, width: `calc(${pct(x.to - x.from)} - 2px)`, backgroundImage: `url(/landing/demo-shot-${i}.webp)` }} />
+                <span key={x.title} className={`absolute inset-y-0 overflow-hidden rounded-md bg-ink bg-repeat-x [background-size:auto_100%] ${i === at ? "ring-2 ring-inset ring-accent" : ""}`} style={{ left: `calc(${pct(x.from)} + 1px)`, width: `calc(${pct(x.to - x.from)} - 2px)`, backgroundImage: `url(${reel.thumb(i)})` }} />
               ))}
             </div>
             {/* the sound */}
@@ -497,6 +508,12 @@ function DemoPanel() {
             </div>
             <span ref={head} className="pointer-events-none absolute -bottom-1 -top-1 left-0 w-[2px] -translate-x-1/2 rounded-full bg-ink" />
           </div>
+          {captions && (
+            <div className="mt-2 flex h-9 items-center gap-2 border border-line bg-bg px-2.5">
+              <Type className="h-3.5 w-3.5 shrink-0 text-accent" />
+              <span className="truncate text-[13px] font-semibold">{TEXTS[cap]?.text}</span>
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -514,7 +531,7 @@ const SOUNDS = [
   { title: "Die With A Smile", by: "Lady Gaga & Bruno Mars", type: "Trending", art: "linear-gradient(135deg,#1f7abb,#8fd0f5)" },
   { title: "Your own sound", by: "Any audio or video file", type: "Upload", art: "linear-gradient(135deg,#4b5767,#9aa5b3)" },
 ];
-function SoundPanel() {
+export function SoundPanel() {
   const [sel, pick] = useCycle(SOUNDS.length, 3200);
   const x = SOUNDS[sel];
   const wave = Array.from({ length: 48 }, (_, i) => 6 + Math.round(Math.abs(Math.sin(i * 1.3 + sel) * 14 + Math.sin(i * 0.37) * 8)));
