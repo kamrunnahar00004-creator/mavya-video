@@ -3,8 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/pending-link";
-import { ArrowRight } from "lucide-react";
-import { MavyaMark } from "@/components/marketing-chrome";
+import { ArrowRight, ArrowDown } from "lucide-react";
 
 /* Founder 12-29: "nothing here should slow anything down"). The walkthrough is the heaviest part of the page,
    so it is not part of the first load: this shell has the same heading, window size (759px on phones, 767px from 640px,
@@ -15,14 +14,16 @@ function Shell({ children }: { children?: React.ReactNode }) {
   return (
     <section id="how" className="relative scroll-mt-24 border-y border-line bg-panel">
       <div className="mx-auto max-w-[1160px] px-5 py-20 sm:py-24">
-        <h2 className="mx-auto max-w-[720px] text-center text-balance text-[34px] font-semibold leading-[1.06] tracking-[-0.03em] sm:text-[48px]">
-          <span className="block">Paste your app link.</span>
-          <span className="block">Post a <span className="text-accent">viral reel.</span></span>
+        <h2 className="mx-auto max-w-[720px] text-center text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] min-[360px]:text-[34px] sm:text-[48px]">
+          <span className="block">We market Mavya</span>
+          <span className="block">with only <span className="text-accent">Mavya.</span></span>
         </h2>
+        <p className="mt-3 flex items-center justify-center gap-1 text-[14px] font-semibold text-muted sm:text-[15px]">
+          {"Here's how"}<ArrowDown className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
+        </p>
         <div className="mt-12">
           {children ?? <div className="keep-round h-[759px] rounded-[12px] bg-panel shadow-[0_0_0_1px_rgba(15,23,42,0.10),0_2px_4px_rgba(15,23,42,0.04),0_28px_70px_-22px_rgba(15,23,42,0.38)] sm:h-[767px]" />}
         </div>
-        <p className="mt-5 text-balance text-center text-[14.5px] font-semibold text-muted"><MavyaMark className="mr-2 inline-block h-5 w-5 align-[-5px]" />We market Mavya only with reels made in Mavya.</p>
         <div className="mt-9 flex flex-col items-center gap-3">
           <Link href="/start" className="btn-primary h-[52px] px-6 text-[16px] sm:px-8">Make my viral reel<ArrowRight className="h-4 w-4" /></Link>
           <p className="text-[13.5px] font-semibold text-soft">$0 today. 3 days free. Cancel anytime.</p>

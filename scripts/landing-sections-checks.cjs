@@ -31,7 +31,7 @@ ok(/dynamic\(\(\) => import\("@\/components\/script-section"\)/.test(lazy) && /s
 ok(/\["scroll", "pointerdown", "touchstart", "keydown", "wheel"\]/.test(lazy) && /rootMargin: "100% 0px"/.test(lazy), 'walkthrough loads after the first scroll or touch, within a screen of it');
 ok(/requestIdleCallback\(load/.test(lazy) && /2500\)/.test(lazy) && /cancelIdleCallback/.test(lazy) && /removeEventListener\("load", later\)/.test(lazy), 'above the fold: loads once the page is quiet; timers and listeners cleaned up');
 ok(/h-\[759px\][^"]*sm:h-\[767px\]/.test(lazy) && /h-\[640px\] overflow-hidden/.test(walk) && /grid h-\[52px\]/.test(walk), 'shell height = the real window (52 px bar + step bar + 640 px panel: 759 phone, 767 from 640 px)');
-ok(lazy.includes('We market Mavya only with reels made in Mavya.') && walk.includes('We market Mavya only with reels made in Mavya.'), 'the made-in-Mavya line is in the shell and the walkthrough (founder 2026-12-29)');
+ok([lazy, walk].every((f) => f.includes('<span className="block">We market Mavya</span>') && f.includes('<span className="block">with only <span className="text-accent">Mavya.</span></span>') && f.includes(`<p className="mt-3 flex items-center justify-center gap-1 text-[14px] font-semibold text-muted sm:text-[15px]">`) && f.includes(`{"Here's how"}<ArrowDown className="h-3.5 w-3.5"`) && !f.includes('↓') && !f.includes('Paste your app link.') && !f.includes('We market Mavya only with reels made in Mavya.')), 'walkthrough heading is only the made-in-Mavya proof in 2 lines everywhere, last Mavya blue (founder 2026-12-30), small grey Here\'s how with a down arrow under it, small line cut, shell matches');
 ok(/btn\.focus\(\)/.test(lazy) && /onFocusCapture/.test(lazy), 'keyboard focus on the shell button carries to the real button');
 
 // Walkthrough behaviour.
@@ -78,7 +78,7 @@ ok(/max-w-\[1160px\] scroll-mt-20 px-5 py-20/.test(compare), 'compare: as wide a
 ok(/before:-inset-x-3 before:-inset-y-\[18px\]/.test(pair) && /px-2 pb-2\.5 pt-10 text-\[11px\] font-semibold text-white sm:px-3/.test(pair) && /flex gap-5" role="group"/.test(pair), 'hero dots: 44px tall tap area (8px box + 2x18px); hero captions smaller on phones so they fit');
 ok(/-my-3 whitespace-nowrap py-3/.test(hdr) && (chrome.match(/-my-3 py-3 hover:text-text/g) || []).length === 3, 'Log in and footer links: 44px tap area');
 ok(/--soft: #646f7e;/.test(css), 'text-soft passes 4.5:1 on the page background');
-ok(walk.includes('\"grid gap-2 p-[6px] pr-0 grid-cols-3 min-[360px]:grid-cols-4 sm:grid-cols-6\"') && !walk.includes('min-[360px]:grid-cols-6') && /mr-2 inline-block h-5 w-5 align-\[-5px\]" \/>We market Mavya only/.test(walk) && /mr-2 inline-block h-5 w-5 align-\[-5px\]" \/>We market Mavya only/.test(lazy), 'walkthrough: hook tiles as big as face tiles, one shared grid (founder 2026-12-29); the Mavya mark stays with its line');
+ok(walk.includes('\"grid gap-2 p-[6px] pr-0 grid-cols-3 min-[360px]:grid-cols-4 sm:grid-cols-6\"') && !walk.includes('min-[360px]:grid-cols-6'), 'walkthrough: hook tiles as big as face tiles, one shared grid (founder 2026-12-29)');
 ok(/>No users\?<\/span>/.test(landing), 'hero sticker says No users? (founder 2026-12-29)');
 ok(landing.includes('>Your next reel could bring your first users.</h2>') && !landing.includes('Start with a hook that already went viral'), 'last call ends on the outcome, not a repeat of the hook line (founder 2026-12-29)');
 }

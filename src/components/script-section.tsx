@@ -7,7 +7,7 @@
    plays through the 4 shots, then the editor. Script and clips: the hidden hero "App demo" tab (hero-tabs.tsx). */
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/pending-link";
-import { ArrowRight, X, Info, Bookmark, Camera, Check, Clapperboard, Compass, Heart, Home, PlusSquare, Search, MessageCircle, MoreHorizontal, Send, ChevronLeft, ChevronRight, Copy, Link2, Loader2, Lock, Plus, Scissors, Share, Sparkles, Smartphone, Type, Music } from "lucide-react";
+import { ArrowRight, X, Info, Bookmark, Camera, Check, Clapperboard, Compass, Heart, Home, PlusSquare, Search, MessageCircle, MoreHorizontal, Send, ChevronLeft, ChevronRight, Copy, Link2, Loader2, Lock, Plus, Scissors, Share, Sparkles, Smartphone, Type, Music, ArrowDown } from "lucide-react";
 import { DemoPanel, type DemoReel } from "@/components/how-it-works";
 import { MavyaMark } from "@/components/marketing-chrome";
 import { StripeCard } from "@/components/hero-tabs";
@@ -814,10 +814,13 @@ export function ScriptSection() {
   return (
     <section id="how" className="relative scroll-mt-24 border-y border-line bg-panel">
       <div className="mx-auto max-w-[1160px] px-5 py-20 sm:py-24">
-        <h2 className="mx-auto max-w-[720px] text-center text-balance text-[34px] font-semibold leading-[1.06] tracking-[-0.03em] sm:text-[48px]">
-          <span className="block">Paste your app link.</span>
-          <span className="block">Post a <span className="text-accent">viral reel.</span></span>
+        <h2 className="mx-auto max-w-[720px] text-center text-[30px] font-semibold leading-[1.08] tracking-[-0.03em] min-[360px]:text-[34px] sm:text-[48px]">
+          <span className="block">We market Mavya</span>
+          <span className="block">with only <span className="text-accent">Mavya.</span></span>
         </h2>
+        <p className="mt-3 flex items-center justify-center gap-1 text-[14px] font-semibold text-muted sm:text-[15px]">
+          {"Here's how"}<ArrowDown className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
+        </p>
 
         <div ref={box} className="mt-12">
           <MacWindow url={editing ? "mavya.app/studio/new/edit" : URLS[cur.key]}>
@@ -854,7 +857,6 @@ export function ScriptSection() {
             </div>
           </MacWindow>
         </div>
-        <p className="mt-5 text-balance text-center text-[14.5px] font-semibold text-muted"><MavyaMark className="mr-2 inline-block h-5 w-5 align-[-5px]" />We market Mavya only with reels made in Mavya.</p>
 
         <div className="mt-9 flex flex-col items-center gap-3">
           <Link href="/start" className="btn-primary h-[52px] px-6 text-[16px] sm:px-8">Make my viral reel<ArrowRight className="h-4 w-4" /></Link>
