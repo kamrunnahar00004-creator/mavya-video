@@ -53,7 +53,7 @@ ok(/error\.name === "AuthSessionMissingError" \? false : null/.test(modal) && /c
 ok(/if \(!document\.hidden && leftForGoogle\.current\) \{ leftForGoogle\.current = false; void cameBack\(\); \}/.test(modal) && /leftForGoogle\.current = Boolean\(env\);/.test(modal), 'Google closed in the app\'s own sheet (page never left): checked when it shows again (Codex)');
 ok(/sessionStorage\.removeItem\(GOOGLE_TRY\); \} catch \{\} \/\/ signed in/.test(modal), 'a signed-in visitor\'s record is cleared, so no note later');
 ok(/const failed = sure \? googleTried\(\) : null;/.test(modal), 'Back from a refused Google (page reloaded): the note shows');
-ok(/Google didn&apos;t work here\.<\/b> Use your email above, or/.test(modal) && /open Mavya in \{inApp\.os === "android" \? "Chrome" : "Safari"\}/.test(modal) && /to use Google\./.test(modal), 'the note: use email, or open Mavya in Safari / Chrome');
+ok(/Google didn&apos;t work here\.<\/b> Use your email below, or/.test(modal) && /open Mavya in \{inApp\.os === "android" \? "Chrome" : "Safari"\}/.test(modal) && /to use Google\./.test(modal), 'the note: use email, or open Mavya in Safari / Chrome');
 ok(/googleFailed && inApp && !jumpFailed &&/.test(modal) && /setJumpFailed\(false\);\s*setGoogleFailed\(true\);/.test(modal), 'the note hides once the menu tip shows (never two notes); a new refusal brings the note back');
 ok(/if \(left \|\| document\.hidden\) return;/.test(modal) && /document\.removeEventListener\("visibilitychange", hide\);/.test(modal), 'the jump worked (page hid): no "blocked" tip afterwards (Codex)');
 ok(/setJumpFailed\(false\);\s*stopJump\.current\(\); \/\/ a pending jump/.test(modal), 'a Google retry cancels a pending jump (no tip or google=1 coming back)');
@@ -68,5 +68,7 @@ ok(!/[—–]/.test(modal + fs.readFileSync('src/lib/email-typo.ts', 'utf8')), '
 
 // Founder 2026-12-13: /start's own fresh 401 (signedOutNow, 5 minutes) shows the popup at once; the real check still runs.
 ok(/const known = Date\.now\(\) - knownOut < 5 \* 60_000;\s*queueMicrotask\(\(\) => \{ if \(active\) \{ setSignedOut\(known\); setSure\(false\); \} \}\);\s*void Promise\.resolve\(\)\.then\(sessionState\)/.test(modal), 'a reopened popup always runs a fresh session check (no stale answer); /start shows it at once meanwhile, and sure comes only from the real check');
-assert.equal(checks, 52);
+// Founder 2026-12-29: Google first, email form below the "or"; phones do not focus the email box (keyboard would cover Google).
+ok(modal.indexOf('Continue with Google') < modal.indexOf('<Field label="Password">') && modal.indexOf('>or</span>') < modal.indexOf('<Field label="Password">') && modal.indexOf('Continue with Google') < modal.indexOf('>or</span>') && /Use your email below/.test(modal) && !/email above/.test(modal) && /window\.matchMedia\("\(pointer: fine\)"\)\.matches\) emailRef\.current\?\.focus\(\);\s*else googleRef\.current\?\.focus/.test(modal), 'sign-up popup: Google on top, email below the or, no keyboard pop-up on phones');
+assert.equal(checks, 53);
 console.log(`signup-popup-checks: ${checks} checks pass`);

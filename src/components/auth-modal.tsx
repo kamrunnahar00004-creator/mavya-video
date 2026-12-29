@@ -150,6 +150,7 @@ function AuthModal({ initialMode, next, autoGoogle, sure, error: initialError, o
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const emailRef = useRef<HTMLInputElement>(null);
+  const googleRef = useRef<HTMLButtonElement>(null);
   const [sent, setSent] = useState(false);
   // Founder 2026-12-01: Google opens right here, in every browser (like Notion and Hireline). Tests on iPhone opened
   // Google inside Messenger and Instagram; the old jump to Safari first was blocked by Facebook and lost ad visitors.
@@ -205,8 +206,10 @@ function AuthModal({ initialMode, next, autoGoogle, sure, error: initialError, o
   const suggestion = suggestEmail(email);
   const callback = (to: string) => `${window.location.origin}/auth/callback?next=${encodeURIComponent(to)}`;
 
+  // Desktop only: on a phone the keyboard would pop up over the Google button (founder 2026-12-29: Google first).
   useEffect(() => {
-    emailRef.current?.focus();
+    if (mode === "forgot" || window.matchMedia("(pointer: fine)").matches) emailRef.current?.focus();
+    else googleRef.current?.focus({ preventScroll: true });
   }, [mode]);
   useEffect(() => {
     // Read on the device only (the server never sees it), so the page renders the same everywhere.
@@ -415,7 +418,41 @@ function AuthModal({ initialMode, next, autoGoogle, sure, error: initialError, o
           )
         ) : (
         <>
-        <form data-clarity-mask="true" onSubmit={handleSubmit} className="mt-6 flex flex-col gap-3.5">
+        {/* Founder 2026-12-29: Google first (one tap, no password), email below the "or". */}
+        <div className="mt-6">
+        {googleFailed && inApp && !jumpFailed && (
+          <div role="status" className="mb-3 rounded-lg bg-raised px-3 py-2.5 text-[13px] leading-relaxed">
+            <b>Google didn&apos;t work here.</b> Use your email below, or{" "}
+            <button type="button" disabled={loading} onClick={() => { track("google_open_browser"); googleInBrowser(inApp); }} className="font-semibold text-accent underline underline-offset-2 disabled:opacity-60">
+              open Mavya in {inApp.os === "android" ? "Chrome" : "Safari"}
+            </button>{" "}
+            to use Google.
+          </div>
+        )}
+        <button
+          type="button"
+          ref={googleRef}
+          onClick={() => void handleGoogle()}
+          disabled={loading}
+          className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-line bg-panel px-4 py-3 text-[14.5px] font-semibold transition-colors hover:bg-raised disabled:opacity-60"
+        >
+          <GoogleIcon />
+          Continue with Google
+        </button>
+        {jumpFailed && inApp && (
+          <p role="status" className="mt-2 rounded-lg bg-raised px-3 py-2 text-[13px] leading-relaxed">
+            To open it, tap <b>⋯</b> at the top right, then <b>{inApp.os === "android" ? "Open in Chrome" : "Open in external browser"}</b>{inApp.os === "android" ? " (or your browser)" : ""}. Or sign up with email below.
+          </p>
+        )}
+        </div>
+
+        <div className="my-5 flex items-center gap-3">
+          <span className="h-px flex-1 bg-line" />
+          <span className="text-[11px] font-semibold uppercase tracking-wide text-soft">or</span>
+          <span className="h-px flex-1 bg-line" />
+        </div>
+
+        <form data-clarity-mask="true" onSubmit={handleSubmit} className="flex flex-col gap-3.5">
           <Field label="Email">
             <input ref={emailRef} type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} required className={inputClass} placeholder="you@example.com" />
           </Field>
@@ -463,35 +500,6 @@ function AuthModal({ initialMode, next, autoGoogle, sure, error: initialError, o
           </button>
         </form>
 
-        <div className="my-5 flex items-center gap-3">
-          <span className="h-px flex-1 bg-line" />
-          <span className="text-[11px] font-semibold uppercase tracking-wide text-soft">or</span>
-          <span className="h-px flex-1 bg-line" />
-        </div>
-
-        {googleFailed && inApp && !jumpFailed && (
-          <div role="status" className="mb-3 rounded-lg bg-raised px-3 py-2.5 text-[13px] leading-relaxed">
-            <b>Google didn&apos;t work here.</b> Use your email above, or{" "}
-            <button type="button" disabled={loading} onClick={() => { track("google_open_browser"); googleInBrowser(inApp); }} className="font-semibold text-accent underline underline-offset-2 disabled:opacity-60">
-              open Mavya in {inApp.os === "android" ? "Chrome" : "Safari"}
-            </button>{" "}
-            to use Google.
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={() => void handleGoogle()}
-          disabled={loading}
-          className="flex w-full items-center justify-center gap-2.5 rounded-lg border border-line bg-panel px-4 py-3 text-[14.5px] font-semibold transition-colors hover:bg-raised disabled:opacity-60"
-        >
-          <GoogleIcon />
-          Continue with Google
-        </button>
-        {jumpFailed && inApp && (
-          <p role="status" className="mt-2 rounded-lg bg-raised px-3 py-2 text-[13px] leading-relaxed">
-            To open it, tap <b>⋯</b> at the top right, then <b>{inApp.os === "android" ? "Open in Chrome" : "Open in external browser"}</b>{inApp.os === "android" ? " (or your browser)" : ""}. Or sign up with email above.
-          </p>
-        )}
         </>
         )}
 
