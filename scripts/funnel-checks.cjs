@@ -58,3 +58,12 @@ check("table: header and one line per row", () => assert.equal(table(rows).split
 }
 
 console.log(`funnel checks: ${n} passed`);
+// Count reset 2026-12-29 12:00 UTC (founder: "start counting everything from zero again"): default since has a time, accounts before it are left out.
+{
+  const src = require("fs").readFileSync(require("path").join(__dirname, "funnel.mjs"), "utf8");
+  if (!src.includes('arg("--since") ?? "2026-12-29T12:00"')) { console.error("FAIL: funnel default since is the 2026-12-29 12:00 UTC reset"); process.exit(1); }
+  const r = funnel({ users: [{ id: "a", created_at: "2026-12-29T01:58:53Z", user_metadata: {} }, { id: "b", created_at: "2026-12-29T12:30:00Z", user_metadata: {} }], sessions: [], subs: [], since: "2026-12-29T12:00" });
+  const total = r.at(-1).signups;
+  if (total !== 1) { console.error("FAIL: sign-up before the reset time still counted, got " + total); process.exit(1); }
+  console.log("PASS: funnel counts from the 2026-12-29 12:00 UTC reset");
+}

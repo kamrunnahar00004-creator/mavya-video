@@ -1,13 +1,13 @@
 // Funnel table (founder 2026-12-24): signups by source, then checkout, trial, paid, failed, cancelled. Read-only:
 // Supabase auth users + Stripe checkout sessions and subscriptions, no writes, nothing paid. Visits come from Clarity.
-//   node --env-file=.env.local scripts/funnel.mjs [--since 2026-12-16] [--exclude id1,id2]
+//   node --env-file=.env.local scripts/funnel.mjs [--since 2026-12-29T12:00] [--exclude id1,id2]
 // MAVYA_FUNNEL_EXCLUDE (comma user ids) also leaves accounts out, for the founder's own test signups.
 import { createRequire } from "node:module";
 const { funnel, table } = createRequire(import.meta.url)("./lib/funnel-core.cjs");
 
 const arg = (name) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
-const since = arg("--since") ?? "2026-12-16"; // funnel hold start (039ff6b)
-if (!/^\d{4}-\d{2}-\d{2}$/.test(since)) throw new Error("--since must be YYYY-MM-DD");
+const since = arg("--since") ?? "2026-12-29T12:00"; // count reset: new sign-up popup, card screen, fast /start all live (e56d6d9); was 2026-12-16 (039ff6b)
+if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(since)) throw new Error("--since must be YYYY-MM-DD or YYYY-MM-DDTHH:MM (UTC)");
 const exclude = [arg("--exclude"), process.env.MAVYA_FUNNEL_EXCLUDE].filter(Boolean).join(",").split(",").filter(Boolean);
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL ?? process.env.SUPABASE_URL;
@@ -37,7 +37,7 @@ async function stripeAll(path, params) {
     after = body.data.at(-1).id;
   }
 }
-const sinceUnix = String(Math.floor(Date.parse(`${since}T00:00:00Z`) / 1000));
+const sinceUnix = String(Math.floor(Date.parse(since.includes("T") ? `${since}:00Z` : `${since}T00:00:00Z`) / 1000));
 const sessions = await stripeAll("checkout/sessions", { "created[gte]": sinceUnix });
 const subs = await stripeAll("subscriptions", { status: "all", "created[gte]": sinceUnix });
 const paidInvoices = await stripeAll("invoices", { status: "paid", "created[gte]": sinceUnix });
