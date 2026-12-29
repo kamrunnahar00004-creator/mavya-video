@@ -67,11 +67,14 @@ export function Landing() {
                 (pain, then product), card screen (product, price). Layout unchanged (founder pick "B", impeccable): one
                 heading, the pain its quiet first line, only "viral reel" in blue. Size back to the pre 12-24 hero (38px phone,
                 52px desktop): 64px was set for the shorter "Start with a viral hook." (founder 2026-12-29: "too big"). */}
-            <h1 className="text-[clamp(30px,8.6vw,38px)] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px] lg:text-[clamp(40px,3.9vw,46px)]">
+            {/* Founder 2026-12-29: the subhead is exactly as wide as the headline (w-fit box sized by the h1; the p takes that width, w-0 min-w-full). */}
+            <div className="w-fit max-w-full">
+            <h1 className="text-[clamp(24px,calc(9vw-4px),38px)] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px] lg:text-[clamp(40px,3.9vw,46px)]">
               {/* Founder 2026-12-29 (impeccable bolder): the pain line as a reel caption (white on ink, slightly turned), like the first
                   frame of a viral hook; the headline under it is the answer. */}
               <span className="mb-5 ml-[3px] block w-fit origin-left -rotate-2 bg-ink px-3.5 pb-[9px] pt-2 text-[19px] font-bold leading-none tracking-[-0.02em] text-white shadow-[0_10px_20px_-10px_rgba(28,38,51,0.6)] sm:px-4 sm:pb-[10px] sm:pt-[9px] sm:text-[25px]">No views?</span>
-              {/* Founder 2026-12-29: always "Make your app" on line 1 and "go viral on Instagram." from line 2 (it may wrap), on every screen. */}
+              {/* Founder 2026-12-29: always "Make your app" on line 1 and "go viral on Instagram." on line 2, on every screen. Phones: the size follows the
+                  screen width (line 2 is 10.8x the font size and the text is 100vw - 40px wide), so line 2 fits from 311px up. */}
               <span className="block"><span className="whitespace-nowrap">Make your app</span><br /><span className="whitespace-nowrap text-accent">go viral</span>{" "}
                 <span className="whitespace-nowrap">on{" "}
                   {/* Instagram's glyph in its own gradient (an icon, so the word stays ink) */}
@@ -84,9 +87,10 @@ export function Landing() {
                 </span>
               </span>
             </h1>
-            <p className="mt-6 max-w-[410px] text-balance text-[18px] leading-[1.6] text-muted">
+            <p className="mt-6 w-0 min-w-full text-balance text-[18px] leading-[1.6] text-muted">
               An AI face (or yours) says the viral hook. Mavya rewrites the script and shows you what to film.
             </p>
+            </div>
 
             <div className="mt-9 flex flex-wrap items-center gap-3">
               <Link href="/start" className="btn-primary h-[52px] px-5 text-[16px] sm:px-7">

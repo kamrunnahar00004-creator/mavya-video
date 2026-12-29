@@ -66,6 +66,8 @@ ok(/grid-cols-3 min-\[360px\]:grid-cols-4 sm:grid-cols-6 md:grid-cols-8/.test(wa
 ok(/GRID_PICKS = .*slice\(1, 39\)/.test(walk) && /START_FACES\.slice\(1\), \.\.\.START_FACES\.slice\(1, 9\)/.test(walk), 'hook and face steps: more tiles than fit, so a row is cut at the bottom on desktop too');
 ok(/bottom-\[224px\] h-auto w-full object-contain object-top sm:bottom-0 sm:h-full sm:object-center lg:object-cover/.test(walk) && /bottom-0 hidden h-36 bg-gradient-to-t from-black\/60 to-transparent sm:block/.test(walk) && /bottom-0 hidden px-4 pb-4 sm:block/.test(walk), 'post step: whole reel shown below lg, never cut at the sides; under sm it ends above the Stripe window and has no caption');
 
-const EXPECTED = 37;
+ok(/<div className="w-fit max-w-full">\s*<h1 /.test(landing) && /<p className="mt-6 w-0 min-w-full text-balance/.test(landing), 'hero: subhead exactly as wide as the headline (founder 2026-12-29)');
+ok(/text-\[clamp\(24px,calc\(9vw-4px\),38px\)\]/.test(landing), 'hero: phone size follows the screen so the headline is 2 lines (founder 2026-12-29)');
+const EXPECTED = 39;
 assert.equal(checks, EXPECTED, `landing-sections-checks: ${checks} of ${EXPECTED}`);
 console.log(`landing-sections-checks: ${checks} checks pass`);
