@@ -6,7 +6,7 @@
    from these picks (src/lib/server/onboarding.ts) and they land in it. Phone first (94% of ad visitors are on
    phones); laptop gets a two column layout. Copy rules: plain words, no dashes, never claims a hook exists before it
    is made. Design: the approved mockup (docs/onboarding-phone-final-2026-12-12). */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowRight, Bell, CalendarClock, Camera, Check, Link2, Loader2, LockOpen, MousePointerClick, ShieldCheck, Sparkles, Signal, Wifi, BatteryFull } from "lucide-react";
 import { hand } from "@/lib/hand-font";
 import { warmAppFont } from "@/lib/warm-app-font";
@@ -17,6 +17,7 @@ import { fmtViews } from "@/lib/types";
 import { MARK_COOKIE, PENDING, pendingNext, takePending, type Pending } from "@/lib/start-pending";
 import { startCheckout } from "@/lib/checkout-client";
 import { safeSite } from "@/lib/site-name";
+import { isAuthCookie } from "@/lib/auth-cookie";
 import { signedOutNow } from "@/components/auth-modal";
 // Its code is fetched only when the row comes near the screen (founder 2026-12-27: this screen cannot get slower).
 
@@ -122,9 +123,23 @@ export function StartLoading() {
   );
 }
 
+/** Signed in (a Supabase sign-in cookie) or back from Stripe / sign-in (?resume, ?picks): the saved picks decide the
+    screen, so the spinner shows until they load, never step 1 for a moment (founder 2026-12-13, 12-28). */
+function startWaits() {
+  return /[?&](resume|picks)(=|&|$)/.test(window.location.search) || document.cookie.split("; ").some((c) => isAuthCookie(c.split("=")[0]));
+}
+
 export function StartFlow({ resume = false }: { resume?: boolean }) {
   // ?resume=1 (back from Stripe): wait for the saved picks instead of showing the first screen for a moment.
   const [step, setStep] = useState<Step | null>(resume ? null : "app");
+  // The page is static (step 1 in the HTML, speed 2026-12-29): decided here on the device, before the first paint.
+  // The inline check in the page hid step 1 until now; this takes over and lifts it.
+  // The first "app" render is never reported to Clarity when it is hidden here (Codex 2026-12-29).
+  const hiddenApp = useRef(false);
+  useLayoutEffect(() => {
+    if (startWaits()) { hiddenApp.current = true; setStep((s) => (s === "app" ? null : s)); }
+    document.documentElement.classList.remove("start-wait");
+  }, []);
   const [link, setLink] = useState("");
   /** The hook's library id. */
   const [hook, setHook] = useState<string | null>(null);
@@ -223,7 +238,10 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
     void load();
     return () => { alive = false; };
   }, [loadKey]);
-  useEffect(() => { if (step) track(step); }, [step]);
+  useEffect(() => {
+    if (step === "app" && hiddenApp.current) { hiddenApp.current = false; return; }
+    if (step) track(step);
+  }, [step]);
   // The hook library: the same cached list the app's library reads (the page preloads it with the HTML).
   useEffect(() => {
     let alive = true;
@@ -576,11 +594,13 @@ export function Trial({ hook, faceSrc, faceName, site, trial, savedAt, motion, o
   // Founder 2026-12-29 (Cal AI pattern): one calm screen. The selling was done on the landing and on "Ready to make your
   // hook"; this screen only makes the tap feel safe: their saved hook, how the trial works, no payment today.
   const starring = faceName === "You" ? "Starring you" : `Starring ${faceName}`;
+  // Only the copy for this screen size plays (one video, not a hidden second one: Codex 2026-12-29).
+  const laptop = useMedia("(min-width: 1024px)");
   return (
     <section className="flex flex-1 flex-col pt-4 lg:flex-row lg:items-center lg:justify-center lg:gap-16 lg:pt-10">
       {/* Laptop: their hook, big, with their face. */}
       <div className="relative hidden aspect-[9/16] w-[300px] shrink-0 overflow-hidden bg-black shadow-[0_30px_60px_-30px_rgba(15,23,42,0.6)] lg:block">
-        <video src={motion ? videoOf(hook) : undefined} poster={coverOf(hook)} muted loop playsInline autoPlay={motion} className="absolute inset-0 h-full w-full scale-[1.01] object-cover" />
+        <video src={motion && laptop ? videoOf(hook) : undefined} poster={coverOf(hook)} muted loop playsInline autoPlay={motion && laptop} className="absolute inset-0 h-full w-full scale-[1.01] object-cover" />
         <div className="absolute inset-x-0 bottom-0 flex items-center gap-2.5 bg-gradient-to-t from-black/85 to-transparent px-3 pt-12 pb-3">
           {faceSrc && <img src={faceSrc} alt="" className="keep-round h-10 w-10 rounded-full border-2 border-white object-cover" />}
           <p className="text-[15px] font-semibold text-white">{starring}</p>
@@ -594,7 +614,7 @@ export function Trial({ hook, faceSrc, faceName, site, trial, savedAt, motion, o
           <div className="relative flex items-center gap-4">
             <div className="relative shrink-0">
               <div className="aspect-[9/16] w-[60px] overflow-hidden bg-black ring-2 ring-white/85">
-                <video src={motion ? videoOf(hook) : undefined} poster={coverOf(hook)} muted loop playsInline autoPlay={motion} className="h-full w-full scale-[1.01] object-cover" />
+                <video src={motion && !laptop ? videoOf(hook) : undefined} poster={coverOf(hook)} muted loop playsInline autoPlay={motion && !laptop} className="h-full w-full scale-[1.01] object-cover" />
               </div>
               {faceSrc && <img src={faceSrc} alt="" className="keep-round absolute -right-2.5 -bottom-2.5 h-9 w-9 rounded-full border-[2.5px] border-accent object-cover" />}
             </div>

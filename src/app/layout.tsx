@@ -44,7 +44,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   const fonts = [satoshi, geistSans, geistMono].map((f) => f.variable).join(" ");
   return (
-    <html lang="en" className={`${fonts} h-full antialiased`}>
+    <html lang="en" className={`${fonts} h-full antialiased`} suppressHydrationWarning>
       <body className="h-full">
         {children}
         {/* The thin loading bar on every move between pages (founder 2026-12-07). Its own Suspense: it reads the URL. */}

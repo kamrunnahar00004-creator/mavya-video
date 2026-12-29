@@ -12,16 +12,16 @@ const ok = (c, m) => { checks++; assert.ok(c, m); };
 const eq = (a, b, m) => { checks++; assert.equal(JSON.stringify(a), JSON.stringify(b), m); };
 const read = (f) => fs.readFileSync(f, 'utf8');
 
-finish('signin-later-checks', 48, () => checks, async () => {
+finish('signin-later-checks', 51, () => checks, async () => {
   // 1. Picks waiting through the sign-in.
   const { takePending, pendingNext, PENDING_MS } = load('src/lib/start-pending.ts');
   { const { isAuthCookie } = load('src/lib/auth-cookie.ts');
     ok(isAuthCookie('sb-abcd1234-auth-token') && isAuthCookie('sb-abcd1234-auth-token.0') && isAuthCookie('sb-abcd1234-auth-token.12') && !isAuthCookie('sb-abcd1234-auth-token-code-verifier') && !isAuthCookie('_clck') && !isAuthCookie('xsb-a-auth-token'), 'refresh while signed in: only the Supabase sign-in cookie counts');
     const page = read('src/app/start/page.tsx');
-    ok(/const signedIn = jar\.getAll\(\)\.some\(\(c\) => isAuthCookie\(c\.name\)\);/.test(page) && /Promise\.all\(\[searchParams, cookies\(\)\]\)/.test(page), 'refresh while signed in: loading screen until the saved picks, never a flash of step 1 (founder 2026-12-28)');
+    ok(!page.includes('cookies()') && read('src/components/start-flow.tsx').includes('document.cookie.split("; ").some((c) => isAuthCookie(c.split("=")[0]))') && page.includes('sb-[a-z0-9]+-auth-token'), 'refresh while signed in: loading screen until the saved picks, never a flash of step 1 (founder 2026-12-28)');
     const sf = read('src/components/start-flow.tsx');
     ok(sf.includes('useState<Step | null>(resume ? null : "app")') && sf.includes('} else setStep((s) => s ?? "app");') && sf.includes('setStep((s) => (s === null || s === "app" ? "trial" : s));'), 'refresh while signed in: waits on a loading screen; saved picks go to the card screen, no picks go to step 1');
-    ok(/if \(signedIn\) preload\("\/api\/onboarding", \{ as: "fetch", crossOrigin: "anonymous" \}\);/.test(page) && sf.includes('fetch("/api/onboarding", { cache: "no-store", signal: AbortSignal.timeout(10_000) })'), 'refresh while signed in: the saved picks start loading with the page (founder 2026-12-28)');
+    ok(page.includes('l.href="/api/onboarding"') && page.includes('l.rel="preload"') && sf.includes('fetch("/api/onboarding", { cache: "no-store", signal: AbortSignal.timeout(10_000) })'), 'refresh while signed in: the saved picks start loading with the page (founder 2026-12-28)');
     const ob = read('src/app/api/onboarding/route.ts');
     ok(/Promise\.allSettled\(\[who === "local" \? false : accountClosing\(who\), readPicks\(who\), trialEligible\(who\), billingRow\(who\)\]\)/.test(ob) && !/export async function GET\(\) \{(?:(?!export async function POST)[\s\S])*await currentUser\(\)/.test(ob), 'saved picks: the closing-account check runs beside the reads, and a closing account still gets 401 with no data');
     const obGet = async ({ closing = false, failRead = false, failClosing = false, cloudOn = true, user = 'u1' } = {}) => {
@@ -121,7 +121,14 @@ finish('signin-later-checks', 48, () => checks, async () => {
   ok((read('src/components/landing.tsx').match(/Make my viral reel/g) ?? []).length >= 2, 'landing buttons say Make my viral reel (founder 2026-12-29, was Make my hook)');
   ok(!/auth=signup&next=%2Fstart/.test(read('src/components/pricing-page.tsx')), 'pricing, signed out: /start too');
   // Founder 2026-12-13: back from sign-in, step 1 flashed before the ticks.
-  ok(/resume=\{sp\.resume !== undefined \|\| sp\.picks !== undefined \|\| signedIn\}/.test(read('src/app/start/page.tsx')) && /if \(!step \|\| \(autoing && step === "generate"\)\) return <StartLoading \/>;/.test(flow) && /go\("setup"\); setAutoing\(false\);/.test(flow), 'back from sign-in: a loading screen, then straight to the ticks (no flash of step 1 or the Ready screen)');
+  // Founder 2026-12-29 ("make my viral reel doesn't work on the first tap", "has to be super fast"): the instant part of
+  // /start is step 1 itself, not a spinner, so a tap from the landing opens it at once (it no longer waits for the server),
+  // and a phone sees the first question with the HTML. Signed-in / back from Stripe: an inline check shows the spinner.
+  { const pg = read('src/app/start/page.tsx'); const sf2 = read('src/components/start-flow.tsx');
+    ok(!/<Suspense fallback=\{<StartShell/.test(pg) && !pg.includes('cookies()') && /<div className="\[html\.start-wait_&\]:hidden"><StartFlow \/><\/div>/.test(pg) && /hidden \[html\.start-wait_&\]:block"><StartLoading \/>/.test(pg), '/start: static page, step 1 in the HTML (one flow, no swap), the spinner only for start-wait');
+    ok(pg.includes('[?&](resume|picks)(=|&|$)') && sf2.includes('[?&](resume|picks)(=|&|$)') && /if \(step === "app" && hiddenApp\.current\) \{ hiddenApp\.current = false; return; \}/.test(sf2) && pg.includes('classList.add("start-wait")') && pg.includes('<script dangerouslySetInnerHTML={{ __html: WAIT }} />') && sf2.includes('if (startWaits()) { hiddenApp.current = true; setStep((s) => (s === "app" ? null : s)); }') && sf2.includes('document.documentElement.classList.remove("start-wait");') && /suppressHydrationWarning/.test(read('src/app/layout.tsx')), '/start: signed in or back from Stripe never sees step 1 flash, on a full load (inline check) or a tap from the landing (decided before the first paint)');
+    ok(/preload\(START_HOOKS_URL, \{ as: "fetch", crossOrigin: "anonymous", fetchPriority: "low" \}\)/.test(pg), '/start: the hook list loads at low priority (step 1 needs only the page code)'); }
+  ok(flow.includes('return /[?&](resume|picks)(=|&|$)/.test(window.location.search)') && /if \(!step \|\| \(autoing && step === "generate"\)\) return <StartLoading \/>;/.test(flow) && /go\("setup"\); setAutoing\(false\);/.test(flow), 'back from sign-in: a loading screen, then straight to the ticks (no flash of step 1 or the Ready screen)');
   ok(/fetch\("\/api\/onboarding", \{ cache: "no-store", signal: AbortSignal\.timeout\(10_000\) \}\)/.test(flow), 'a stalled account check times out and retries: the loading screen never waits forever');
   // Founder 2026-12-13: the popup at Generate hook must open as fast as on the landing page.
   ok(/if \(r\?\.status === 401\) \{ signedOutNow\(\);/.test(flow) && /setSignedOut\(known\); setSure\(false\);[\s\S]{0,80}void Promise\.resolve\(\)\.then\(sessionState\)/.test(read('src/components/auth-modal.tsx')), 'popup opens at once: no page request, no second account check when /start already knows they are signed out');

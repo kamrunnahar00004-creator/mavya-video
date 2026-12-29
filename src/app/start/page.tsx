@@ -1,6 +1,4 @@
 import { Suspense } from "react";
-import { cookies } from "next/headers";
-import { isAuthCookie } from "@/lib/auth-cookie";
 import { preload } from "react-dom";
 import { START_HOOKS_URL } from "@/lib/library-hooks";
 import { AuthModalHost } from "@/components/auth-modal";
@@ -12,14 +10,21 @@ import { StartFlow, StartLoading } from "@/components/start-flow";
 // in with the popup at Generate hook; the proxy sends accounts with a plan to the app (src/lib/supabase/session.ts).
 export const metadata: Metadata = { title: "Make your first hook · Mavya", robots: { index: false } };
 
-export default function Start({ searchParams }: { searchParams: Promise<{ resume?: string; picks?: string }> }) {
+export default function Start() {
   // The hook list starts loading with the HTML; the flow's fetch picks this response up.
-  preload(START_HOOKS_URL, { as: "fetch", crossOrigin: "anonymous" });
+  // Low priority: step 1 needs only the page's own code; the list is first used two steps later (speed, 2026-12-29).
+  preload(START_HOOKS_URL, { as: "fetch", crossOrigin: "anonymous", fetchPriority: "low" });
   return (
     <>
-      <Suspense fallback={<StartLoading />}>
-        <Flow searchParams={searchParams} />
-      </Suspense>
+      {/* Speed (founder 2026-12-29: the landing button "doesn't work on the first tap", "has to be super fast"): the page
+          is fully static, step 1 is in the HTML, so a tap from the landing opens it at once and a phone sees the first
+          question with the HTML (it waited 1.5 to 3 s for the server before). One flow, no swap. Signed in, or back from
+          Stripe / sign-in (?resume, ?picks, a Supabase sign-in cookie): the inline check below shows the spinner before the
+          first paint (founder 2026-12-13 and 12-28: step 1 must never flash for them); after a tap from the landing the
+          flow itself decides before it paints (startWaits in start-flow.tsx). */}
+      <script dangerouslySetInnerHTML={{ __html: WAIT }} />
+      <div className="[html.start-wait_&]:hidden"><StartFlow /></div>
+      <div aria-hidden className="hidden [html.start-wait_&]:block"><StartLoading /></div>
       {/* The sign-in popup, opened by ?auth=signup (Generate hook or Use your own photo while signed out). */}
       <Suspense fallback={null}>
         <AuthModalHost />
@@ -28,14 +33,6 @@ export default function Start({ searchParams }: { searchParams: Promise<{ resume
   );
 }
 
-// Back from Stripe (?resume) or from sign-in with picks (?picks): a loading screen until the saved state is read, never
-// a flash of the first step (founder 2026-12-13: step 1 showed for a moment before the ticks).
-// A refresh while signed in (founder 2026-12-28: step 1 showed for a split second before the card screen) also waits:
-// only a Supabase sign-in cookie decides it, so signed-out visitors still see step 1 at once with nothing extra loaded.
-async function Flow({ searchParams }: { searchParams: Promise<{ resume?: string; picks?: string }> }) {
-  const [sp, jar] = await Promise.all([searchParams, cookies()]);
-  const signedIn = jar.getAll().some((c) => isAuthCookie(c.name));
-  // Signed in: the saved picks start loading with the page, not after its code runs (founder 2026-12-28).
-  if (signedIn) preload("/api/onboarding", { as: "fetch", crossOrigin: "anonymous" });
-  return <StartFlow resume={sp.resume !== undefined || sp.picks !== undefined || signedIn} />;
-}
+// Same rule as startWaits() in start-flow.tsx, for the moment before the page's code runs. It also starts loading the saved
+// picks with the page, not after its code runs (founder 2026-12-28).
+const WAIT = `if(/[?&](resume|picks)(=|&|$)/.test(location.search)||document.cookie.split("; ").some(function(c){return /^sb-[a-z0-9]+-auth-token(\\.\\d+)?=/.test(c)})){document.documentElement.classList.add("start-wait");var l=document.createElement("link");l.rel="preload";l.as="fetch";l.crossOrigin="anonymous";l.href="/api/onboarding";document.head.appendChild(l)}`;

@@ -69,7 +69,7 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   return { mod, users, runs, jobs, calls };
 }
 
-finish('start-flow-checks', 155, () => checks, async () => {
+finish('start-flow-checks', 157, () => checks, async () => {
   // The hooks: the whole library, same rule as the app's library (founder 2026-12-12), most viewed first.
   {
     const lib = [{ id: 'a', owner: 'curated', mediaId: 'a.mp4', views: 10 }, { id: 'b', owner: 'curated', mediaId: 'b.mp4', views: 900 }, { id: 'c', mediaId: 'c.mp4', views: 50 }, ...Object.values(REFS)];
@@ -334,6 +334,8 @@ finish('start-flow-checks', 155, () => checks, async () => {
     ok(card.includes('Your hook is saved') && card.includes('{starring}, for {site}') && !/What you get|<Perk|LazyEditor|Remade with AI|one tap away/.test(card), 'card screen: saved hook + timeline only, no feature list');
     ok(card.includes('const starring = faceName === "You" ? "Starring you" : `Starring ${faceName}`;') && /<Trial hook=\{picked\} faceSrc=\{faceSrc\} faceName=\{faceName\} site=\{site\}/.test(flow) && /const site = safeSite\(link\) \|\| "your app";/.test(flow), 'card screen: own photo says Starring you; no app link says your app');
     ok((card.match(/\{faceSrc && <img src=\{faceSrc\}/g) || []).length === 2, 'card screen: no broken face picture when there is none yet');
+    ok(!flow.includes('next/dynamic') && !flow.includes('MiniEditor'), 'card screen: the mini editor is no longer loaded on /start');
+    ok(card.includes('src={motion && laptop ? videoOf(hook) : undefined}') && card.includes('src={motion && !laptop ? videoOf(hook) : undefined}'), 'card screen: only the video for this screen size loads (Codex 2026-12-29)');
     ok(/\$\{FOOTER\} mt-6 lg:static/.test(card) && card.includes('No payment due today') && card.includes('"Start my free trial"'), 'card screen: button pinned at the bottom on phones, with No payment due today');
     ok(card.includes('lg:block') && card.includes('lg:hidden') && card.includes('{known && <h1') && card.includes('{free ? "How your free trial works" : "How your plan works"}') && !card.includes('free || !known'), 'card screen: laptop shows the big hook, phones the small saved card; paid offer says How your plan works');
   }
