@@ -62,8 +62,8 @@ ok(/<span className="whitespace-nowrap">Make your app<\/span><br \/>/.test(landi
 ok(/lg:grid-cols-\[minmax\(0,1\.1fr\)_minmax\(0,1fr\)\]/.test(landing) && /lg:text-\[clamp\(40px,3\.9vw,46px\)\]/.test(landing), 'hero: wider text column and scaled desktop size so line 2 fits from 1024px');
 ok(/text-balance text-\[14\.5px\] sm:text-wrap/.test(proof) && !/went viral for <br/.test(proof), 'proof row: subline one line wherever it fits, balanced only on phones (founder 2026-12-29)');
 ok(/el\.getBoundingClientRect\(\)\.left - b\.getBoundingClientRect\(\)\.left/.test(walk) && !/el\.offsetLeft/.test(walk), 'walkthrough: open tab centred by measuring against the bar, not offsetLeft');
-ok(/grid-cols-3 min-\[360px\]:grid-cols-4 sm:grid-cols-6 md:grid-cols-8/.test(walk) && /truncate px-1\.5/.test(walk), 'face step: 3/4/6/8 a row so names and the own photo tile fit');
-ok(/GRID_PICKS = .*slice\(1, 39\)/.test(walk) && /START_FACES\.slice\(1\), \.\.\.START_FACES\.slice\(1, 9\)/.test(walk), 'hook and face steps: more tiles than fit, so a row is cut at the bottom on desktop too');
+ok(/grid-cols-3 min-\[360px\]:grid-cols-4 sm:grid-cols-6"/.test(walk) && /truncate px-1\.5/.test(walk), 'hook and face steps: 3/4/6 a row, 4 on phones, 6 on desktop (founder 2026-12-29) so names and the own photo tile fit');
+ok(/GRID_PICKS = .*slice\(1, 39\)/.test(walk) && /START_FACES\.slice\(1\), \.\.\.START_FACES\.slice\(1, 9\)/.test(walk) && walk.includes('<div className={`h-[640px] overflow-hidden ') && !/grid-cols-(7|8)"/.test(walk.split('PickStep')[1] || ''), 'hook and face steps: more tiles than fit, so a row is cut at the bottom on desktop too');
 ok(/bottom-\[224px\] h-auto w-full object-contain object-top sm:bottom-0 sm:h-full sm:object-center lg:object-cover/.test(walk) && /bottom-0 hidden h-36 bg-gradient-to-t from-black\/60 to-transparent sm:block/.test(walk) && /bottom-0 hidden px-4 pb-4 sm:block/.test(walk), 'post step: whole reel shown below lg, never cut at the sides; under sm it ends above the Stripe window and has no caption');
 
 ok(/<div className="w-fit max-w-full">\s*<h1 /.test(landing) && /<p className="mt-6 w-0 min-w-full text-balance/.test(landing), 'hero: subhead exactly as wide as the headline (founder 2026-12-29)');
@@ -78,9 +78,10 @@ ok(/max-w-\[1160px\] scroll-mt-20 px-5 py-20/.test(compare), 'compare: as wide a
 ok(/before:-inset-x-3 before:-inset-y-\[18px\]/.test(pair) && /px-2 pb-2\.5 pt-10 text-\[11px\] font-semibold text-white sm:px-3/.test(pair) && /flex gap-5" role="group"/.test(pair), 'hero dots: 44px tall tap area (8px box + 2x18px); hero captions smaller on phones so they fit');
 ok(/-my-3 whitespace-nowrap py-3/.test(hdr) && (chrome.match(/-my-3 py-3 hover:text-text/g) || []).length === 3, 'Log in and footer links: 44px tap area');
 ok(/--soft: #646f7e;/.test(css), 'text-soft passes 4.5:1 on the page background');
-ok(/grid-cols-4 min-\[360px\]:grid-cols-6 sm:grid-cols-8/.test(walk) && /mr-2 inline-block h-5 w-5 align-\[-5px\]" \/>We market Mavya only/.test(walk) && /mr-2 inline-block h-5 w-5 align-\[-5px\]" \/>We market Mavya only/.test(lazy), 'walkthrough: 4 hooks a row under 360px; the Mavya mark stays with its line');
+ok(walk.includes('\"grid gap-2 p-[6px] pr-0 grid-cols-3 min-[360px]:grid-cols-4 sm:grid-cols-6\"') && !walk.includes('min-[360px]:grid-cols-6') && /mr-2 inline-block h-5 w-5 align-\[-5px\]" \/>We market Mavya only/.test(walk) && /mr-2 inline-block h-5 w-5 align-\[-5px\]" \/>We market Mavya only/.test(lazy), 'walkthrough: hook tiles as big as face tiles, one shared grid (founder 2026-12-29); the Mavya mark stays with its line');
 ok(/>No users\?<\/span>/.test(landing), 'hero sticker says No users? (founder 2026-12-29)');
+ok(landing.includes('>Your next reel could bring your first users.</h2>') && !landing.includes('Start with a hook that already went viral'), 'last call ends on the outcome, not a repeat of the hook line (founder 2026-12-29)');
 }
-const EXPECTED = 49;
+const EXPECTED = 50;
 assert.equal(checks, EXPECTED, `landing-sections-checks: ${checks} of ${EXPECTED}`);
 console.log(`landing-sections-checks: ${checks} checks pass`);

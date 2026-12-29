@@ -23,9 +23,9 @@ import { StickyCta } from "@/components/sticky-cta";
 // 3: DaBzNCqtACr (@blair.buildsthingss) / IG 18486222580115318 "Insta + App = 🤑", 3.17 s
 const MAVYA = "Made with Mavya";
 // The girl in the black hoodie first: she is the face from the Meta ad, so ad visitors see her again (founder 2026-12-14).
-// Her label carries the 20.2K views shown on the Result tab (founder 2026-12-14, same claim as there).
+// Every After caption says only "Made with Mavya" so it fits one line on phones (founder 2026-12-29).
 const PAIRS = [
-  { before: { src: "/landing/pair3-before.mp4", poster: "/landing/pair3-before.webp", label: "Viral hook, 443K views" }, after: { src: "/landing/pair3-after.mp4", poster: "/landing/pair3-after.webp", label: `${MAVYA}, 20.2K views` } },
+  { before: { src: "/landing/pair3-before.mp4", poster: "/landing/pair3-before.webp", label: "Viral hook, 443K views" }, after: { src: "/landing/pair3-after.mp4", poster: "/landing/pair3-after.webp", label: MAVYA } },
   { before: { src: "/landing/pair1-before.mp4", poster: "/landing/pair1-before.webp", label: "Viral hook, 5M views" }, after: { src: "/landing/pair1-after.mp4", poster: "/landing/pair1-after.webp", label: MAVYA } },
   { before: { src: "/landing/pair2-before.mp4", poster: "/landing/pair2-before.webp", label: "Viral hook, 1.6M views" }, after: { src: "/landing/pair2-after.mp4", poster: "/landing/pair2-after.webp", label: MAVYA } },
 ];
@@ -140,7 +140,7 @@ export function Landing() {
       <section className="px-5 pb-20">
         <div className="relative mx-auto flex max-w-[1120px] flex-col items-center overflow-hidden rounded-[28px] bg-[#1c2633] px-6 py-20 text-center">
           <div aria-hidden className="pointer-events-none absolute left-1/2 top-0 h-[460px] w-[760px] -translate-x-1/2 -translate-y-1/3 rounded-full bg-[radial-gradient(closest-side,rgba(74,168,224,0.38),transparent)]" />
-          <h2 className="relative max-w-[640px] text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[44px] text-white!">Start with a hook that already went viral.</h2>
+          <h2 className="relative max-w-[640px] text-[34px] font-semibold leading-[1.1] tracking-[-0.03em] sm:text-[44px] text-white!">Your next reel could bring your first users.</h2>
           <Link href="/start" className="btn-primary relative mt-8 h-[52px] px-5 text-[16px] sm:px-7">
             Make my viral reel
             <ArrowRight className="h-4 w-4" />

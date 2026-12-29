@@ -424,7 +424,7 @@ function PickStep({ kind, next: onNext, ready }: { kind: "hook" | "face"; next: 
         {/* 6px of room so the picked tile's ring is not cut off at the top or left. */}
         {/* Faces: 3 a row under 360px, 4 on phones, 6 from sm, 8 from md, so names and "Use your own photo" fit their tile (6 a row on a phone
             cut the names and made the photo tile taller than its row, founder 2026-12-29). Hooks are tall, so 6 a row fits. */}
-        <div className={`grid gap-2 p-[6px] pr-0 ${hook ? "grid-cols-4 min-[360px]:grid-cols-6 sm:grid-cols-8" : "grid-cols-3 min-[360px]:grid-cols-4 sm:grid-cols-6 md:grid-cols-8"}`}>
+        <div className="grid gap-2 p-[6px] pr-0 grid-cols-3 min-[360px]:grid-cols-4 sm:grid-cols-6">
           {hook ? GRID_PICKS.map(([id, views]) => {
             const on = id === "DaBzNCqtACr";
             return (
