@@ -3,7 +3,8 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/pending-link";
-import { ArrowRight, ArrowDown } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { hand } from "@/lib/hand-font";
 
 /* Founder 12-29: "nothing here should slow anything down"). The walkthrough is the heaviest part of the page,
    so it is not part of the first load: this shell has the same heading, window size (759px on phones, 767px from 640px,
@@ -18,8 +19,12 @@ function Shell({ children }: { children?: React.ReactNode }) {
           <span className="block">We market Mavya</span>
           <span className="block">with only <span className="text-accent">Mavya.</span></span>
         </h2>
-        <p className="mt-3 flex items-center justify-center gap-1 text-[14px] font-semibold text-muted sm:text-[15px]">
-          {"Here's how"}<ArrowDown className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
+        {/* Same hand-drawn note as the hero's "this UGC ad cost $0.63" (founder 2026-12-30). */}
+        <p className="mt-3 flex items-end justify-center gap-1 text-ink">
+          <span className={`${hand.className} mb-3 -rotate-[4deg] whitespace-nowrap text-[24px] leading-none sm:text-[26px]`}>{"here's how"}</span>
+          <svg aria-hidden viewBox="0 0 48 48" className="h-[40px] w-[40px] shrink-0 translate-y-2 text-ink/80" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 10c18-6 32 4 28 30" /><path d="M25 34l7 7 6-9" />
+          </svg>
         </p>
         <div className="mt-12">
           {children ?? <div className="keep-round h-[759px] rounded-[12px] bg-panel shadow-[0_0_0_1px_rgba(15,23,42,0.10),0_2px_4px_rgba(15,23,42,0.04),0_28px_70px_-22px_rgba(15,23,42,0.38)] sm:h-[767px]" />}

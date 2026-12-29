@@ -7,7 +7,8 @@
    plays through the 4 shots, then the editor. Script and clips: the hidden hero "App demo" tab (hero-tabs.tsx). */
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/pending-link";
-import { ArrowRight, X, Info, Bookmark, Camera, Check, Clapperboard, Compass, Heart, Home, PlusSquare, Search, MessageCircle, MoreHorizontal, Send, ChevronLeft, ChevronRight, Copy, Link2, Loader2, Lock, Plus, Scissors, Share, Sparkles, Smartphone, Type, Music, ArrowDown } from "lucide-react";
+import { ArrowRight, X, Info, Bookmark, Camera, Check, Clapperboard, Compass, Heart, Home, PlusSquare, Search, MessageCircle, MoreHorizontal, Send, ChevronLeft, ChevronRight, Copy, Link2, Loader2, Lock, Plus, Scissors, Share, Sparkles, Smartphone, Type, Music } from "lucide-react";
+import { hand } from "@/lib/hand-font";
 import { DemoPanel, type DemoReel } from "@/components/how-it-works";
 import { MavyaMark } from "@/components/marketing-chrome";
 import { StripeCard } from "@/components/hero-tabs";
@@ -818,8 +819,12 @@ export function ScriptSection() {
           <span className="block">We market Mavya</span>
           <span className="block">with only <span className="text-accent">Mavya.</span></span>
         </h2>
-        <p className="mt-3 flex items-center justify-center gap-1 text-[14px] font-semibold text-muted sm:text-[15px]">
-          {"Here's how"}<ArrowDown className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden />
+        {/* Same hand-drawn note as the hero's "this UGC ad cost $0.63" (founder 2026-12-30). */}
+        <p className="mt-3 flex items-end justify-center gap-1 text-ink">
+          <span className={`${hand.className} mb-3 -rotate-[4deg] whitespace-nowrap text-[24px] leading-none sm:text-[26px]`}>{"here's how"}</span>
+          <svg aria-hidden viewBox="0 0 48 48" className="h-[40px] w-[40px] shrink-0 translate-y-2 text-ink/80" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M4 10c18-6 32 4 28 30" /><path d="M25 34l7 7 6-9" />
+          </svg>
         </p>
 
         <div ref={box} className="mt-12">
