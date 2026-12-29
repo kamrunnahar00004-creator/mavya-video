@@ -82,6 +82,7 @@ ok(walk.includes('\"grid gap-2 p-[6px] pr-0 grid-cols-3 min-[360px]:grid-cols-4 
 ok(/>No users\?<\/span>/.test(landing), 'hero sticker says No users? (founder 2026-12-29)');
 ok(landing.includes('>Your next reel could bring your first users.</h2>') && !landing.includes('Start with a hook that already went viral'), 'last call ends on the outcome, not a repeat of the hook line (founder 2026-12-29)');
 }
-const EXPECTED = 50;
+ok(walk.includes('<span className="truncate text-soft">Paste your website or type its name</span>') && walk.includes('whitespace-nowrap text-[15px] sm:text-[17px]') && walk.includes('w-[104px] shrink-0') && walk.includes('sm:w-[136px]') && walk.includes('caret inline-block h-[22px] shrink-0'), 'app step: placeholder stays on one line and cuts off with dots on phones, never wraps');
+const EXPECTED = 51;
 assert.equal(checks, EXPECTED, `landing-sections-checks: ${checks} of ${EXPECTED}`);
 console.log(`landing-sections-checks: ${checks} checks pass`);

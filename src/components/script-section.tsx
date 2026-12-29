@@ -382,16 +382,16 @@ function AppStep({ next: onNext, ready }: { next: () => void; ready: () => void 
     <div ref={root} className="relative flex h-full flex-col justify-center">
       <StepHead title="What's your app?" sub="We'll write a viral hook and demo script for your app." />
       <div className="mt-7 flex gap-2">
-        <span ref={box} className={`flex h-14 min-w-0 flex-1 items-center gap-3 border-2 bg-panel px-4 ${focus || text ? "border-accent" : "border-line-strong"}`}>
+        <span ref={box} className={`flex h-14 min-w-0 flex-1 items-center gap-2.5 overflow-hidden border-2 bg-panel px-3 sm:gap-3 sm:px-4 ${focus || text ? "border-accent" : "border-line-strong"}`}>
           <Link2 className="h-5 w-5 shrink-0 text-muted" />
-          <span className="relative flex items-center text-[17px]">
+          <span className="relative flex min-w-0 items-center whitespace-nowrap text-[15px] sm:text-[17px]">
             {text}
             {/* The caret stays solid while keys are pressed and blinks once typing stops (keyed by text, so each key restarts it). */}
-            {focus && <span key={text} className="caret inline-block h-[22px] w-[1.5px] bg-ink" />}
-            {!text && !focus && <span className="text-soft">Paste your website or type its name</span>}
+            {focus && <span key={text} className="caret inline-block h-[22px] shrink-0 w-[1.5px] bg-ink" />}
+            {!text && !focus && <span className="truncate text-soft">Paste your website or type its name</span>}
           </span>
         </span>
-        <span ref={go} className="flex h-14 w-[136px] shrink-0 items-center justify-center gap-2 bg-accent text-[16px] font-semibold text-white">
+        <span ref={go} className="flex h-14 w-[104px] shrink-0 items-center sm:w-[136px] justify-center gap-2 bg-accent text-[16px] font-semibold text-white">
           {phase === "idle" && "Analyze"}
           {phase === "spin" && <Loader2 className="h-5 w-5 animate-spin" aria-label="Analyzing" />}
           {phase === "done" && <span className="check-pop flex items-center gap-2"><Check className="h-5 w-5" strokeWidth={3} />Done</span>}
