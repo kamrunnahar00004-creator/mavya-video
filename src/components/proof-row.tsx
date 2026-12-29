@@ -40,7 +40,7 @@ export function ProofRow() {
           <Eye className="h-5 w-5 shrink-0 text-accent" strokeWidth={2.25} aria-hidden />
           <span className="whitespace-nowrap"><span className="text-accent">155M+</span> views</span>
         </p>
-        <p className="mt-1.5 text-balance text-[14.5px] leading-[1.4] text-muted">
+        <p className="mt-1.5 text-balance text-[14.5px] sm:text-wrap leading-[1.4] text-muted">
           on hooks that went viral for <span className="font-semibold text-ink">Replit</span>, <span className="font-semibold text-ink">OpenArt</span>, <span className="whitespace-nowrap"><span className="font-semibold text-ink">Figma</span> and more</span>
         </p>
       </div>

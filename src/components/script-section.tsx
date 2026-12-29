@@ -70,6 +70,8 @@ type Key = (typeof STEPS)[number]["key"];
 const EDIT = { title: "Put it together", sub: "Your clips land in the editor with the text on. Add music and export.", ms: 5200 };
 
 const PICKS = [HOOKS[0], ["DaBzNCqtACr", "443K"] as const, ...HOOKS.filter(([c]) => c !== "DaBzNCqtACr").slice(1, 23)];
+// The step grid shows more than fits, so on every screen a row is cut at the bottom edge: the library goes on (founder 2026-12-29).
+const GRID_PICKS = [HOOKS[0], ["DaBzNCqtACr", "443K"] as const, ...HOOKS.filter(([c]) => c !== "DaBzNCqtACr").slice(1, 39)];
 const START_FACES = ["olivia", "emma", "ava", "chloe", "grace", "harper", "isla", "jada", "kate", "aiko", "amara", "bella", "clara", "ella", "eva", "freya", "hana", "imani", "ethan", "jake", "arjun", "ayo", "diya"];
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const FACES = ["olivia", "emma", "ava", "mia", "chloe", "sophie", "grace", "harper", "lily", "zoe", "nora", "ruby"];
@@ -420,8 +422,10 @@ function PickStep({ kind, next: onNext, ready }: { kind: "hook" | "face"; next: 
         <span aria-hidden className="absolute right-0 top-[6px] bottom-0 w-[5px] bg-line" />
         <span aria-hidden className="absolute right-0 top-[6px] h-[22px] w-[5px] bg-ink/45" />
         {/* 6px of room so the picked tile's ring is not cut off at the top or left. */}
-        <div className="grid grid-cols-6 gap-2 p-[6px] pr-0 sm:grid-cols-8">
-          {hook ? PICKS.map(([id, views]) => {
+        {/* Faces: 3 a row under 360px, 4 on phones, 6 from sm, 8 from md, so names and "Use your own photo" fit their tile (6 a row on a phone
+            cut the names and made the photo tile taller than its row, founder 2026-12-29). Hooks are tall, so 6 a row fits. */}
+        <div className={`grid gap-2 p-[6px] pr-0 ${hook ? "grid-cols-6 sm:grid-cols-8" : "grid-cols-3 min-[360px]:grid-cols-4 sm:grid-cols-6 md:grid-cols-8"}`}>
+          {hook ? GRID_PICKS.map(([id, views]) => {
             const on = id === "DaBzNCqtACr";
             return (
               <span key={id} ref={on ? target : undefined} className={`relative aspect-[9/16] overflow-hidden bg-raised ${on && picked ? "ring-[3px] ring-accent ring-offset-2 ring-offset-bg" : ""}`}>
@@ -433,17 +437,17 @@ function PickStep({ kind, next: onNext, ready }: { kind: "hook" | "face"; next: 
             );
           }) : <>
             {/* As in /start: "Use your own photo" first, then the faces with their names. */}
-            <span className="flex aspect-[4/5] flex-col items-center justify-center gap-1.5 border-2 border-dashed border-accent bg-accent/10 text-center">
-              <span className="keep-round grid h-9 w-9 place-items-center rounded-full bg-accent text-white"><Camera className="h-4 w-4" /></span>
-              <span className="px-1 text-[11.5px] font-semibold leading-tight text-accent">Use your own photo</span>
+            <span className="flex aspect-[4/5] min-h-0 flex-col items-center justify-center gap-1 overflow-hidden border-2 border-dashed border-accent bg-accent/10 text-center">
+              <span className="keep-round grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent text-white"><Camera className="h-4 w-4" /></span>
+              <span className="px-1 text-[11px] font-semibold leading-[1.15] text-accent">Use your own photo</span>
             </span>
             {/* A 4th row peeks in under the edge, so the list reads as longer than what fits. */}
-            {[...START_FACES, ...START_FACES.slice(1, 9)].map((f, i) => {
+            {[...START_FACES, ...START_FACES.slice(1), ...START_FACES.slice(1, 9)].map((f, i) => {
               const on = i === 0;
               return (
                 <span key={i} ref={on ? target : undefined} className={`relative aspect-[4/5] overflow-hidden bg-raised ${on && picked ? "ring-[3px] ring-accent ring-offset-2 ring-offset-bg" : ""}`}>
                   <img src={`/start/faces/${f}.webp`} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
-                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-1.5 pb-1 pt-4 text-[11px] font-semibold text-white">{cap(f)}</span>
+                  <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent truncate px-1.5 pb-1 pt-4 text-[11px] font-semibold text-white">{cap(f)}</span>
                   {on && picked && <span className="absolute right-1 top-1 grid h-5 w-5 place-items-center bg-accent text-white"><Check className="h-3.5 w-3.5" /></span>}
                 </span>
               );
@@ -559,9 +563,11 @@ function PostStep() {
       {/* The reel and its actions */}
       <div className="flex min-w-0 flex-1 items-center justify-center gap-4 lg:py-5">
         <div className="keep-round relative h-full w-full overflow-hidden bg-black lg:aspect-[9/16] lg:w-auto lg:shrink-0 lg:rounded-[6px] bg-black text-white">
-          <video src={AD.src} poster={AD.poster} muted autoPlay loop playsInline aria-hidden className="absolute inset-0 h-full w-full object-cover" />
-          <div className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/60 to-transparent" />
-          <div className="absolute inset-x-0 bottom-0 px-4 pb-4">
+          {/* Below lg the reel's box is narrower than 9:16: show the whole reel (black bars, like Instagram) instead of cutting its
+              sides (founder 2026-12-29 "the reel also gets cut off"). Under sm the Stripe window covers the bottom 224px, so the reel ends above it and has no caption. */}
+          <video src={AD.src} poster={AD.poster} muted autoPlay loop playsInline aria-hidden className="absolute inset-x-0 top-0 bottom-[224px] h-auto w-full object-contain object-top sm:bottom-0 sm:h-full sm:object-center lg:object-cover" />
+          <div className="absolute inset-x-0 bottom-0 hidden h-36 bg-gradient-to-t from-black/60 to-transparent sm:block" />
+          <div className="absolute inset-x-0 bottom-0 hidden px-4 pb-4 sm:block">
             <div className="flex items-center gap-2.5">
               <span className="keep-round h-8 w-8 shrink-0 rounded-full bg-cover bg-center" style={{ backgroundImage: `url(${AD.poster})` }} />
               <b className="truncate text-[14px] font-semibold">summe.rviola</b>
@@ -579,7 +585,7 @@ function PostStep() {
         </div>
       </div>
       {/* The results: the reel's Instagram insights and the Stripe-style users chart */}
-      <div className="relative w-[54%] shrink-0 sm:w-[300px] lg:w-[330px]">
+      <div className="relative w-[50%] shrink-0 min-[360px]:w-[44%] sm:w-[300px] lg:w-[330px]">
         {/* Instagram's insights side panel, docked full height like on instagram.com */}
         <div className="absolute inset-y-0 right-0 w-full border-l border-[#262a2f] sm:w-[300px]"><IgViews /></div>
       </div>
@@ -797,7 +803,10 @@ export function ScriptSection() {
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = bar.current?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (el && bar.current) bar.current.scrollTo({ left: el.offsetLeft - (bar.current.clientWidth - el.offsetWidth) / 2, behavior: "smooth" }); // the open step sits in the middle
+    const b = bar.current;
+    // The open step sits in the middle. Measured against the bar itself (offsetLeft counted from a far parent, so on phones
+    // the open tab ended up half cut at the edge, founder 2026-12-29).
+    if (el && b) b.scrollTo({ left: b.scrollLeft + el.getBoundingClientRect().left - b.getBoundingClientRect().left - (b.clientWidth - el.offsetWidth) / 2, behavior: "smooth" });
   }, [step]);
   const go = (i: number) => { setStep(i); setShot(0); setReady(false); setRun((r) => r + 1); }; // opens a step and plays it from the start
   const next = () => { if (!last) go(step + 1); };

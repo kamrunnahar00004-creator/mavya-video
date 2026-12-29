@@ -42,7 +42,7 @@ ok(/FRAME\.replace\("aspect-\[9\/8\]", "aspect-\[3\/4\] sm:aspect-\[9\/8\]"\)\} 
 ok(!/EXAMPLE/.test(ht) && !/48,231|3,142/.test(ht), 'no EXAMPLE tags and none of the old made-up stats');
 ok(/prefers-reduced-motion: reduce/.test(ht), 'no autoplay for people who prefer reduced motion');
 ok(!/[—–]/.test(ht), 'no em or en dashes');
-ok(/items-start gap-12/.test(landing) && /lg:pt-\[96px\]/.test(landing), 'the headline stays put when a tab changes the right side\'s height');
+ok(/items-start gap-12/.test(landing) && /<div className="lg:pt-4">/.test(landing), 'the headline stays put when a tab changes the right side\'s height, and starts level with the hero card (founder 2026-12-29)');
 ok(/click \*New video\*/.test(ht) && /\{bold\(st\)\}/.test(ht) && /text\.split\(\/\\\*\(\[\^\*\]\+\)\\\*\/g\)/.test(ht), 'Do this: the button names and key words are bold');
 ok(/<FoldRow icon=\{<Smartphone \/>\} title="Do this"/.test(ht) && /<FoldRow icon=\{<Camera \/>\} title="How to film"/.test(ht) && /<FoldRow icon=\{<Type \/>\} title="Text on screen"/.test(ht) && /useState<Fold \| null>\(null\)/.test(ht) && /setFold\(null\); \}/.test(ht) && /aria-expanded=\{open\}/.test(ht), 'Do this, How to film, Text on screen open on tap with a preview when closed; all start closed, also on a new shot');
 ok(/bottom-0 h-\[72px\] bg-gradient-to-t from-black\/85/.test(ht), 'a dark fade sits behind the Hook / Your app demo bars so the video under them never looks like a broken line');

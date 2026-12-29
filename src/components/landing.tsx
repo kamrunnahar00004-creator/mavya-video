@@ -57,19 +57,22 @@ export function Landing() {
         {/* blue glow behind the phones, a little stronger, so the dark card below feels like a continuation */}
         <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[600px] bg-[radial-gradient(46%_58%_at_72%_32%,rgba(74,168,224,0.2)_0%,transparent_100%)] [mask-image:linear-gradient(to_bottom,transparent,black_180px)]" />
         {/* Top-aligned: the tabs change the right side's height, and the headline must not move when they do (founder 2026-12-02). */}
-        <div className="relative mx-auto grid max-w-[1160px] items-start gap-12 px-5 pb-24 pt-16 lg:grid-cols-[1fr_1fr] lg:pt-24">
-          <div className="lg:pt-[96px]">
+        <div className="relative mx-auto grid max-w-[1160px] items-start gap-12 px-5 pb-24 pt-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-10 lg:pt-24">
+          {/* Founder 2026-12-29: the text starts level with the hero card (was 96px lower); the left column is a bit wider and
+              the headline size scales from 1024px so "go viral on Instagram." stays one line on desktop. */}
+          <div className="lg:pt-4">
             {/* Founder 2026-12-29 (H-hero, docs/marketing-brain/log.md): the pain line stays small, so the page still matches
                 the "no views" ad, and the big line says what they get again ("Remake any viral reel for your app", the hero
                 before 2026-12-24, when 79% of signups opened the Stripe page vs 44% after). Message match: ad (pain), hero
                 (pain, then product), card screen (product, price). Layout unchanged (founder pick "B", impeccable): one
                 heading, the pain its quiet first line, only "viral reel" in blue. Size back to the pre 12-24 hero (38px phone,
                 52px desktop): 64px was set for the shorter "Start with a viral hook." (founder 2026-12-29: "too big"). */}
-            <h1 className="text-[clamp(30px,8.6vw,38px)] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px]">
+            <h1 className="text-[clamp(30px,8.6vw,38px)] font-semibold leading-[1.06] tracking-[-0.02em] sm:text-[52px] lg:text-[clamp(42px,4.3vw,52px)]">
               {/* Founder 2026-12-29 (impeccable bolder): the pain line as a reel caption (white on ink, slightly turned), like the first
                   frame of a viral hook; the headline under it is the answer. */}
               <span className="mb-5 ml-[3px] block w-fit origin-left -rotate-2 bg-ink px-3.5 pb-[9px] pt-2 text-[19px] font-bold leading-none tracking-[-0.02em] text-white shadow-[0_10px_20px_-10px_rgba(28,38,51,0.6)] sm:px-4 sm:pb-[10px] sm:pt-[9px] sm:text-[25px]">No views?</span>
-              <span className="block">Make your app <br className="max-sm:hidden" /><span className="whitespace-nowrap text-accent">go viral</span>{" "}
+              {/* Founder 2026-12-29: always "Make your app" on line 1 and "go viral on Instagram." from line 2 (it may wrap), on every screen. */}
+              <span className="block"><span className="whitespace-nowrap">Make your app</span><br /><span className="whitespace-nowrap text-accent">go viral</span>{" "}
                 <span className="whitespace-nowrap">on{" "}
                   {/* Instagram's glyph in its own gradient (an icon, so the word stays ink) */}
                   <svg viewBox="0 0 24 24" aria-hidden className="mr-[0.14em] inline-block h-[0.8em] w-[0.8em] align-[-0.07em]">

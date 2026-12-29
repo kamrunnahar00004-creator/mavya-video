@@ -39,7 +39,7 @@ ok(/: 1; \}\);/.test(walk) && /Math\.min\(STEPS\.length - 1, Math\.max\(0, Numbe
 ok(!/design-demo/.test(walk) && ['h03.mp4', 'h03.jpg', 'copy-link2.mp4', 'orig.mp4', 'made-hook-v2.mp4', 'viral-hook-v2.mp4', 'h03-shot-0.jpg', 'h03-shot-5.jpg'].every((f) => fs.existsSync('public/landing/walkthrough/' + f)), 'walkthrough files are in public/landing/walkthrough, never public/design-demo');
 ok(/el\.addEventListener\("play", onPlay, true\)/.test(walk) && /v\.dataset\.offscreen = "1"/.test(walk), 'off screen nothing plays, even a video a step timer starts');
 ok(/later\.current\.push\(window\.setTimeout\(\(\) => \{ setState\("done"\); ready\(\); \}, GEN_MS\)\)/.test(walk), 'Generate: its finish timer dies with the step');
-ok(/hidden w-\[64px\] shrink-0 lg:flex/.test(walk) && /lg:aspect-\[9\/16\]/.test(walk) && /relative w-\[54%\] shrink-0 sm:w-\[300px\] lg:w-\[330px\]/.test(walk), 'Post step fits phones and tablets: no icon rail below 1024 px, reel and insights share the width');
+ok(/hidden w-\[64px\] shrink-0 lg:flex/.test(walk) && /lg:aspect-\[9\/16\]/.test(walk) && /relative w-\[50%\] shrink-0 min-\[360px\]:w-\[44%\] sm:w-\[300px\] lg:w-\[330px\]/.test(walk), 'Post step fits phones and tablets: no icon rail below 1024 px, reel and insights share the width');
 ok(/hidden border border-line bg-panel p-4 sm:block/.test(walk) && /flex-col items-center gap-5 sm:flex-row/.test(walk), 'Generate step fits phones: the video, then the button');
 
 // Comparison: "Why pay $200 for a guess?", 3 columns on desktop, one table on phones (each row side by side).
@@ -57,6 +57,15 @@ ok(/\.blur\(\)/.test(sticky) && /tabIndex=\{on \? 0 : -1\}/.test(sticky), 'hidde
 // Copy rules on every new file.
 for (const [name, src] of [['proof', proof], ['lazy', lazy], ['walk', walk], ['compare', compare], ['sticky', sticky], ['landing', landing]]) ok(!/[–—]/.test(src) && !/publish-ready/i.test(src), `${name}: no em or en dashes, never publish-ready`);
 
-const EXPECTED = 30;
+// Founder 2026-12-29 desktop/phone layout fixes
+ok(/<span className="whitespace-nowrap">Make your app<\/span><br \/>/.test(landing) && !/<br className="max-sm:hidden" \/>/.test(landing), 'hero: always "Make your app" on line 1, "go viral on Instagram." from line 2');
+ok(/lg:grid-cols-\[minmax\(0,1\.1fr\)_minmax\(0,1fr\)\]/.test(landing) && /lg:text-\[clamp\(42px,4\.3vw,52px\)\]/.test(landing), 'hero: wider text column and scaled desktop size so line 2 fits from 1024px');
+ok(/text-balance text-\[14\.5px\] sm:text-wrap/.test(proof) && !/went viral for <br/.test(proof), 'proof row: subline one line wherever it fits, balanced only on phones (founder 2026-12-29)');
+ok(/el\.getBoundingClientRect\(\)\.left - b\.getBoundingClientRect\(\)\.left/.test(walk) && !/el\.offsetLeft/.test(walk), 'walkthrough: open tab centred by measuring against the bar, not offsetLeft');
+ok(/grid-cols-3 min-\[360px\]:grid-cols-4 sm:grid-cols-6 md:grid-cols-8/.test(walk) && /truncate px-1\.5/.test(walk), 'face step: 3/4/6/8 a row so names and the own photo tile fit');
+ok(/GRID_PICKS = .*slice\(1, 39\)/.test(walk) && /START_FACES\.slice\(1\), \.\.\.START_FACES\.slice\(1, 9\)/.test(walk), 'hook and face steps: more tiles than fit, so a row is cut at the bottom on desktop too');
+ok(/bottom-\[224px\] h-auto w-full object-contain object-top sm:bottom-0 sm:h-full sm:object-center lg:object-cover/.test(walk) && /bottom-0 hidden h-36 bg-gradient-to-t from-black\/60 to-transparent sm:block/.test(walk) && /bottom-0 hidden px-4 pb-4 sm:block/.test(walk), 'post step: whole reel shown below lg, never cut at the sides; under sm it ends above the Stripe window and has no caption');
+
+const EXPECTED = 37;
 assert.equal(checks, EXPECTED, `landing-sections-checks: ${checks} of ${EXPECTED}`);
 console.log(`landing-sections-checks: ${checks} checks pass`);
