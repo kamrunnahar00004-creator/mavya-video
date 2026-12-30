@@ -72,7 +72,8 @@ export async function pendingCheckout(user: { id: string; email?: string }, toke
   const cancelUrl = `${origin}${from ? "/start?resume=1" : "/pricing"}`;
   // Founder 2026-12-08: trial signups opened Checkout but never added a card; say plainly that today costs nothing.
   // Founder 2026-12-27: the real last day ("before day 3" read unclear), in the buyer's own time zone.
-  const submit = trial ? `You won't be charged today. Cancel before ${trialCancelBy(Date.now(), timeZone)} and pay nothing.` : undefined;
+  // Founder 2026-12-30: Stripe's button always says "Subscribe" (no setting changes it), which reads like paying now.
+  const submit = trial ? `"Subscribe" starts your ${TRIAL.days}-day free trial. $0 today. Cancel before ${trialCancelBy(Date.now(), timeZone)} and pay nothing.` : undefined;
   // The buyer's time zone, so the trial reminder email shows the same date the card screen did (founder 2026-12-28).
   const zone = typeof timeZone === "string" && /^[A-Za-z0-9_+\-/]{1,64}$/.test(timeZone) ? timeZone : undefined;
   for (let i = 0; i < 2; i++) {

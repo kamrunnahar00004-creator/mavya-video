@@ -87,13 +87,13 @@ async function main() {
     created = []; pending = null;
     await frozen.pendingCheckout({ id: 'u1' }, 'token', null, 'starter', 'monthly', 'https://mavya.test', true, null, 'Asia/Tokyo');
     const tokyo = 'Dec 31';
-    assert.equal(created[0].custom_text.submit.message, `You won't be charged today. Cancel before ${tokyo} and pay nothing.`);
+    assert.equal(created[0].custom_text.submit.message, `"Subscribe" starts your 3-day free trial. $0 today. Cancel before ${tokyo} and pay nothing.`);
     // Reopened from another zone while that checkout is still open: replaced, never the old (maybe later) date.
     expired = [];
     await frozen.pendingCheckout({ id: 'u1' }, 'token', null, 'starter', 'monthly', 'https://mavya.test', true, null, 'Pacific/Pago_Pago');
     const pago = 'Dec 30';
     assert.equal(expired.length, 1, 'old checkout expired');
-    assert.equal(created.at(-1).custom_text.submit.message, `You won't be charged today. Cancel before ${pago} and pay nothing.`);
+    assert.equal(created.at(-1).custom_text.submit.message, `"Subscribe" starts your 3-day free trial. $0 today. Cancel before ${pago} and pay nothing.`);
     // Same zone again: the open checkout is reused, not remade.
     const n = created.length;
     await frozen.pendingCheckout({ id: 'u1' }, 'token', null, 'starter', 'monthly', 'https://mavya.test', true, null, 'Pacific/Pago_Pago');
@@ -102,7 +102,7 @@ async function main() {
   await ok('trial checkout says "not charged today" above the card button; paid checkout does not', async () => {
     const { params } = await checkout(true);
     const by = new Date(Date.now() + 3 * 864e5).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Etc/GMT+12' });
-    assert.equal(params.custom_text.submit.message, `You won't be charged today. Cancel before ${by} and pay nothing.`);
+    assert.equal(params.custom_text.submit.message, `"Subscribe" starts your 3-day free trial. $0 today. Cancel before ${by} and pay nothing.`);
     assert.ok(!/[\u2013\u2014]/.test(params.custom_text.submit.message), 'no dashes');
     assert.equal((await checkout(false)).params.custom_text, undefined);
   });
