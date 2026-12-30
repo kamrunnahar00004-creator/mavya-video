@@ -381,3 +381,9 @@ finish('start-flow-checks', 157, () => checks, async () => {
   ok(flow.includes('src={motion ? "/landing/viral-11m-full.mp4" : undefined} poster="/landing/viral-11m.webp"') && fs.statSync('public/landing/viral-11m-full.mp4').size < 960_000 && fs.existsSync('public/landing/viral-11m.webp'), 'reel panel: full 11M reel, no bigger than the old reel');
   ok(flow.includes('text-soft`}>Make viral reels like this<br />11M+ views</span>') && flow.includes('{laptop && (step === "app" || step === "analyze" || step === "setup") && <ReelPanel'), 'reel panel: grey note with 11M+ views, laptop only (phone unchanged)');
 });
+// Bug 2026-12-30 (outside review): Enter / the phone keyboard's Go key did nothing in the app link box. Now it continues like the button, only with text typed.
+{
+  const src = require("fs").readFileSync(require("path").join(__dirname, "..", "src/components/start-flow.tsx"), "utf8");
+  if (!src.includes('onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && link.trim()) { e.preventDefault(); go("analyze"); } }} enterKeyHint="go"')) { console.error("FAIL: Enter in the app link box continues to the next step"); process.exit(1); }
+  console.log("PASS: Enter in the app link box continues to the next step");
+}

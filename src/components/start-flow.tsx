@@ -331,7 +331,7 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
             <div>
               <label className="flex h-14 items-center gap-3 rounded-xl border-2 border-line-strong bg-panel px-4 focus-within:border-accent">
                 <Link2 className="h-5 w-5 shrink-0 text-muted" />
-                <input value={link} onChange={(e) => { typed.current = true; setLink(e.target.value); }} data-clarity-mask="true" autoComplete="url" inputMode="url" aria-label="Your website or app name" placeholder="Paste your website or type its name" className="w-full bg-transparent text-[17px] outline-none" style={{ outline: "none", boxShadow: "none", border: 0 }} />
+                <input value={link} onChange={(e) => { typed.current = true; setLink(e.target.value); }} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && link.trim()) { e.preventDefault(); go("analyze"); } }} enterKeyHint="go" data-clarity-mask="true" autoComplete="url" inputMode="url" aria-label="Your website or app name" placeholder="Paste your website or type its name" className="w-full bg-transparent text-[17px] outline-none" style={{ outline: "none", boxShadow: "none", border: 0 }} />
               </label>
               <p className="mt-2 text-[13.5px] text-muted">Optional. You can add it later.</p>
             </div>

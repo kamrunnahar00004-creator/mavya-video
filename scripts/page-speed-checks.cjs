@@ -10,7 +10,7 @@ const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
 const read = (f) => fs.readFileSync(f, 'utf8');
 
 const px = read('src/components/meta-pixel.tsx');
-ok(/else later\(addScript, /.test(px) && /\["scroll", "pointerdown", "keydown", "touchstart"\]/.test(px) && /window\.setTimeout\(go, waitMs\)/.test(px) && /later\(addScript, fromAd\(\) \? 1000 : 5000\)/.test(px) && /document\.readyState === "complete"/.test(px) && /if \(done\) return;/.test(px), 'Meta script loads on the first scroll, tap or key press, or 5 s after the page loads (1 s for ad visitors), once (founder 2026-12-05: it froze phones about 0.9 s)');
+ok(/else later\(addScript, /.test(px) && /FIRST_TOUCH = \["scroll", "wheel", "touchmove"\] as const/.test(px) && !/FIRST_TOUCH = \[[^\]]*(pointerdown|touchstart|keydown)/.test(px) && /window\.setTimeout\(go, waitMs\)/.test(px) && /later\(addScript, fromAd\(\) \? 1000 : 5000\)/.test(px) && /document\.readyState === "complete"/.test(px) && /if \(done\) return;/.test(px), 'Meta script loads on the first scroll, tap or key press, or 5 s after the page loads (1 s for ad visitors), once (founder 2026-12-05: it froze phones about 0.9 s)');
 ok(/has\("fbclid"\)/.test(px) && /try \{ sessionStorage\.setItem\(AD_KEY, "1"\); \} catch/.test(px) && /\n      return true;\n    \}/.test(px) && /sessionStorage\.getItem\(AD_KEY\) === "1"/.test(px), 'Ad visitors (fbclid, remembered for the tab) get the Meta script after 1 s so quick bounces still count as landing page views (founder 2026-12-05)');
 ok(px.indexOf('fbq("init", id)') < px.indexOf('if (now) addScript') && /if \(added\) return;/.test(px), 'fbq is set up first, so events queue; the script is added once');
 ok(/load\(id, Boolean\(signup \|\| conversion\)\)/.test(px) && /if \(!window\.fbq\) \{[\s\S]*?\}\n  if \(now\) addScript\(\);/.test(px), 'a signup or purchase loads it at once, even with an idle load pending (Codex)');
@@ -57,3 +57,21 @@ ok(/"\/landing\/:path\*", "\/characters\/:path\*"/.test(cfg) && /public, max-age
 const EXPECTED = 18;
 assert.equal(checks, EXPECTED, `page-speed-checks: ${checks} of ${EXPECTED}`);
 console.log(`page-speed-checks: ${checks} checks pass`);
+// Bug 2026-12-30: a tap on "Make my viral reel" while the hero clips downloaded made /start wait 1.5 to 4 s on slow phones.
+{
+  const hp = require("fs").readFileSync(require("path").join(__dirname, "..", "src/components/hook-pair.tsx"), "utf8");
+  const ok2 = hp.includes("if (leaving.current) return;")
+    && hp.includes(`e.target.closest('a[href^="/start"]')`)
+    && hp.includes('v.removeAttribute("src"); v.load();')
+    && /setTimeout\(\(\) => \{ leaving\.current = false; if \(live\(\)\) start\(\); \}, 3000\)/.test(hp)
+    && hp.includes('document.removeEventListener("pointerdown", leave, true);')
+    && hp.includes("const leaving = useRef(false);");
+  if (!ok2) { console.error("FAIL: hero clips stop downloading on a tap to /start and resume after 3 s if still here"); process.exit(1); }
+  console.log("PASS: hero clips stop downloading on a tap to /start and resume after 3 s if still here");
+}
+// Codex 2026-12-30: a cancelled tap, then a switch to the next example inside 3 s, left the clips stopped for good.
+{
+  const hp = require("fs").readFileSync(require("path").join(__dirname, "..", "src/components/hook-pair.tsx"), "utf8");
+  if (!(hp.includes("if (resume) leaving.current = false;") && hp.includes("if (!live() || leaving.current) { stuck = 0; return; }"))) { console.error("FAIL: a stopped state never carries to the next example, watchdog paused while leaving"); process.exit(1); }
+  console.log("PASS: a stopped state never carries to the next example, watchdog paused while leaving");
+}

@@ -21,7 +21,7 @@ function addScript() {
 /**
  * Meta's standard loader, written out so nothing runs until the time-zone check passes. Page speed (founder
  * 2026-11-26, later 2026-12-05): Meta's script froze phones for about 0.9 s while the page started, so it loads on the
- * visitor's first scroll, tap or key press, or 5 s after the page has loaded, whichever comes first; fbq() queues every
+ * visitor's first scroll (not a tap, 2026-12-30), or 5 s after the page has loaded, whichever comes first; fbq() queues every
  * event until then. A signup or purchase loads it at once, even if a later load is still waiting (Codex 2026-11-26).
  * A visitor from a Meta ad (fbclid in the link) gets it 1 s after load instead of 5 s (founder 2026-12-05): a quick
  * bounce must still count as a landing page view, or the ad has less to learn from.
@@ -50,8 +50,10 @@ export function fromAd(): boolean {
   } catch { return false; }
 }
 
-const FIRST_TOUCH = ["scroll", "pointerdown", "keydown", "touchstart"] as const;
-/** Runs `fn` once: on the first scroll, tap or key press, or `wait` ms after the page has loaded. */
+// No tap or key press (bug 2026-12-30): the visitor's first tap is often "Make my viral reel", and starting Meta's
+// script on that tap slowed the move to /start on slow phones. Scroll, or the timer below (1 s for ad visitors).
+const FIRST_TOUCH = ["scroll", "wheel", "touchmove"] as const;
+/** Runs `fn` once: on the first scroll, or `wait` ms after the page has loaded. */
 function later(fn: () => void, waitMs: number) {
   let done = false;
   let timer = 0;

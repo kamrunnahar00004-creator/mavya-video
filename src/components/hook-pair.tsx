@@ -16,10 +16,12 @@ export const PLAYS_PER_PAIR = 2;
  */
 export function HookSlides({ pairs }: { pairs: HookPairData[] }) {
   const [index, setIndex] = useState(0);
+  // Set while a tap on a link to /start is leaving this page: no new video downloads start (2026-12-30, see HookPair).
+  const leaving = useRef(false);
   const pair = pairs[index];
   return (
     <div className="flex w-full flex-col items-center gap-5">
-      <HookPair key={index} {...pair} onDone={() => setIndex((i) => (i + 1) % pairs.length)} />
+      <HookPair key={index} {...pair} leaving={leaving} onDone={() => setIndex((i) => (i + 1) % pairs.length)} />
       <div className="flex gap-5" role="group" aria-label="Examples">
         {pairs.map((p, i) => (
           <button
@@ -41,7 +43,7 @@ export function HookSlides({ pairs }: { pairs: HookPairData[] }) {
  * Both clips are the same length; when the original ends, both restart together so they never drift apart.
  * Plays only while on screen and the tab is visible; stays two still pictures for people who prefer reduced motion.
  */
-function HookPair({ before, after, onDone }: HookPairData & { onDone: () => void }) {
+function HookPair({ before, after, onDone, leaving }: HookPairData & { onDone: () => void; leaving: React.RefObject<boolean> }) {
   const a = useRef<HTMLVideoElement>(null);
   const b = useRef<HTMLVideoElement>(null);
   const done = useRef(onDone);
@@ -56,6 +58,7 @@ function HookPair({ before, after, onDone }: HookPairData & { onDone: () => void
     // Attach both files on first view, then play only once both can, so a slower download does not put one behind.
     // Any later "canplay" (first load, or recovery after a stall) tries again, so nothing stays stuck paused.
     const start = () => {
+      if (leaving.current) return;
       both((v) => { if (!v.getAttribute("src")) { v.preload = "auto"; v.src = v.dataset.src ?? ""; v.load(); } });
       if (va.readyState >= 3 && vb.readyState >= 3) both((v) => { if (v.paused) void v.play().catch(() => undefined); });
     };
@@ -90,13 +93,25 @@ function HookPair({ before, after, onDone }: HookPairData & { onDone: () => void
     let last = -1;
     const onError = () => { errored = true; };
     const watchdog = setInterval(() => {
-      if (!live()) { stuck = 0; return; }
+      if (!live() || leaving.current) { stuck = 0; return; }
       const t = va.currentTime;
       stuck = t !== last ? 0 : stuck + 1;
       last = t;
       const loaded = va.readyState >= 3 && vb.readyState >= 3;
       if (stuck >= (errored ? 4 : loaded ? 8 : 30)) finish();
     }, 1000);
+    // Bug 2026-12-30: on a slow phone, a tap on "Make my viral reel" while these clips were downloading waited for
+    // them (1.5 to 4 s before /start showed). On a touch of any link to /start, stop the downloads so /start gets the
+    // connection. Still on this page 3 s later (the tap did not leave): play again, nothing stays stuck.
+    let resume = 0;
+    const leave = (e: PointerEvent) => {
+      if (!(e.target instanceof Element) || !e.target.closest('a[href^="/start"]')) return;
+      leaving.current = true;
+      both((v) => { v.pause(); if (v.getAttribute("src")) { v.removeAttribute("src"); v.load(); } });
+      clearTimeout(resume);
+      resume = window.setTimeout(() => { leaving.current = false; if (live()) start(); }, 3000);
+    };
+    document.addEventListener("pointerdown", leave, true);
     va.addEventListener("ended", onEnd);
     both((v) => v.addEventListener("error", onError));
     va.addEventListener("timeupdate", follow);
@@ -111,9 +126,13 @@ function HookPair({ before, after, onDone }: HookPairData & { onDone: () => void
       both((v) => v.removeEventListener("canplay", onReady));
       io.disconnect();
       document.removeEventListener("visibilitychange", hide);
+      document.removeEventListener("pointerdown", leave, true);
+      clearTimeout(resume);
+      // Never hand a stopped state to the next example (Codex 2026-12-30): a switch inside the 3 s would block it for good.
+      if (resume) leaving.current = false;
       both((v) => v.pause());
     };
-  }, []);
+  }, [leaving]);
   return (
     <div data-hook-pair className="grid w-full grid-cols-2 gap-[2px] overflow-hidden border-2 border-ink bg-ink shadow-[6px_6px_0_var(--ink)]">
       {[{ side: before, ref: a }, { side: after, ref: b }].map(({ side, ref }, i) => (
