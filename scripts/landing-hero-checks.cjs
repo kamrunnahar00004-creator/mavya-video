@@ -81,4 +81,9 @@ ok(/The sound's cover, empty like before/.test(hiw) && /className=\{`\$\{MEDIA\}
 ok(/rootMargin: "800px 0px"/.test(hiw) && /\{near \? \(/.test(hiw) && /loading="lazy"/.test(hiw), "phone screens are drawn only when scrolled near (step 2 is about 390 KB of cast pictures)");
 ok(/const finish = \(\) => \{ if \(finished\) return; finished = true; done\.current\(\); \};/.test(pair) && /if \(plays >= PLAYS_PER_PAIR\) \{ finish\(\); return; \}/.test(pair) && !/setTimeout\(\(\) => done\.current\(\)/.test(pair), "one finish per pair: ended and the watchdog can never both advance (Codex 2026-12-14)");
 ok(/if \(!live\(\) \|\| leaving\.current\) \{ stuck = 0; return; \}/.test(pair) && /if \(stuck >= \(errored \? 4 : loaded \? 8 : 30\)\) finish\(\);/.test(pair) && /clearInterval\(watchdog\)/.test(pair), "never stuck on a still: a failed, refused or hung clip moves on; offscreen or hidden time never counts (founder 2026-12-14)");
+// Founder 2026-12-30: a tap on "Make my viral reel" must always feel answered: the top bar shows at once, even if /start is slow.
+for (const f of ["src/components/landing.tsx", "src/components/script-section.tsx", "src/components/compare-section.tsx"]) {
+  const src = fs.readFileSync(f, "utf8");
+  ok(/Make my viral reel/.test(src) && /^import Link from "@\/components\/pending-link";/m.test(src) && !/from "next\/link"/.test(src), `${f}: Make my viral reel uses the link that starts the top bar on tap`);
+}
 console.log(`landing-hero-checks: ${n} passed`);

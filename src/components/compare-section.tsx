@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/pending-link"; // the top bar shows at once on tap, even if /start is slow
 import { ArrowRight } from "lucide-react";
 import { MavyaMark } from "@/components/marketing-chrome";
 
