@@ -18,6 +18,17 @@ export function pendingNext(p: Omit<Pending, "at">, now = Date.now()): string {
   return `/start?${PENDING}=${encodeURIComponent(JSON.stringify({ ...p, at: now }))}`;
 }
 
+/** Which /start step sent them to sign in, read from the popup's return link (only for its wording, never trusted for
+    anything else). null: the popup opened from anywhere else (landing Sign up, header, a protected page). */
+export function pendingStep(next: string): Pending["step"] | null {
+  try {
+    const u = new URL(next, "https://x.invalid");
+    if (u.pathname !== "/start") return null;
+    const step = (JSON.parse(u.searchParams.get(PENDING) ?? "null") as Partial<Pending> | null)?.step;
+    return step === "generate" || step === "face" ? step : null;
+  } catch { return null; }
+}
+
 /** The waiting picks from their stored text; anything old, from the future, broken or with an unknown face is dropped. */
 export function takePending(raw: string | null, faces: readonly string[], now = Date.now()): Pending | null {
   try {

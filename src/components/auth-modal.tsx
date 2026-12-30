@@ -1,5 +1,6 @@
 "use client";
 import { safeNext } from "@/lib/auth-next";
+import { pendingStep } from "@/lib/start-pending";
 import { authError } from "@/lib/auth-error";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
@@ -203,6 +204,9 @@ function AuthModal({ initialMode, next, autoGoogle, sure, error: initialError, o
   }, [next]);
   const isSignup = mode === "signup";
   const isForgot = mode === "forgot";
+  // Founder 2026-12-30: from /start they already picked a hook (and a face), so the popup carries that on instead of
+  // "make your first hook". Sign up only: Log in and Reset keep their own words.
+  const fromStart = isSignup ? pendingStep(next) : null;
   const suggestion = suggestEmail(email);
   const callback = (to: string) => `${window.location.origin}/auth/callback?next=${encodeURIComponent(to)}`;
 
@@ -392,8 +396,8 @@ function AuthModal({ initialMode, next, autoGoogle, sure, error: initialError, o
           <X className="h-5 w-5" aria-hidden="true" />
         </button>
 
-        <h2 className="text-[24px] font-semibold tracking-[-0.02em]">{isSignup ? "Create your account" : isForgot ? "Reset your password" : "Welcome back"}</h2>
-        <p className="mt-1 text-[14px] text-muted">{isSignup ? "Make your first hook + demo video." : isForgot ? "We'll email you a reset link." : "Log in to continue."}</p>
+        <h2 className="text-[24px] font-semibold tracking-[-0.02em]">{fromStart ? "Save your hook" : isSignup ? "Create your account" : isForgot ? "Reset your password" : "Welcome back"}</h2>
+        <p className="mt-1 text-[14px] text-muted">{fromStart === "generate" ? "Your viral hook and face are picked. Sign in so we can make it." : fromStart === "face" ? "Your viral hook is picked. Sign in to add your photo." : isSignup ? "Make your first hook + demo video." : isForgot ? "We'll email you a reset link." : "Log in to continue."}</p>
 
         {isForgot ? (
           sent ? (

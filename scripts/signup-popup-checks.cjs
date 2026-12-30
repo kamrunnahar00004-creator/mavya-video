@@ -71,5 +71,18 @@ ok(/const known = Date\.now\(\) - knownOut < 5 \* 60_000;\s*queueMicrotask\(\(\)
 // Founder 2026-12-29: Google first, email form below the "or"; phones do not focus the email box (keyboard would cover Google).
 ok(modal.indexOf('Continue with Google') < modal.indexOf('<Field label="Password">') && modal.indexOf('>or</span>') < modal.indexOf('<Field label="Password">') && modal.indexOf('Continue with Google') < modal.indexOf('>or</span>') && /Use your email below/.test(modal) && !/email above/.test(modal) && /window\.matchMedia\("\(pointer: fine\)"\)\.matches\) emailRef\.current\?\.focus\(\);\s*else googleRef\.current\?\.focus/.test(modal), 'sign-up popup: Google on top, email below the or, no keyboard pop-up on phones');
 ok(/border-\[#8e918f\] bg-\[#131314\][^"]*text-white/.test(modal) && /rounded-lg border border-\[#848f9e\] bg-panel px-5 py-3[^"]*text-text/.test(modal), 'Google is the one solid (dark) button, the email button is the quiet outlined one (founder 2026-12-29)');
-assert.equal(checks, 54);
+// Founder 2026-12-30: from /start the popup says their hook is saved, not "make your first hook" (they already picked it).
+{
+  const { pendingNext, pendingStep } = load('src/lib/start-pending.ts');
+  eq(pendingStep(pendingNext({ step: 'generate', site: '', hook: 'h1', face: 'olivia', n: 'x' })), 'generate', 'popup from Generate hook: generate');
+  eq(pendingStep(pendingNext({ step: 'face', site: '', hook: 'h1', face: null, n: 'x' })), 'face', 'popup from Use your own photo: face');
+  eq(pendingStep('/library'), null, 'popup from elsewhere: no /start wording');
+  eq(pendingStep('/start'), null, '/start with no picks: no /start wording');
+  eq(pendingStep('/studio?picks=%7B%22step%22%3A%22generate%22%7D'), null, 'picks on another page: ignored');
+  eq(pendingStep('/start?picks=not-json'), null, 'broken picks: no crash, no /start wording');
+  ok(/const fromStart = isSignup \? pendingStep\(next\) : null;/.test(modal), 'only the sign-up popup uses the /start wording');
+  ok(modal.includes('{fromStart ? "Save your hook" : isSignup ? "Create your account"') && modal.includes('"Your viral hook and face are picked. Sign in so we can make it."') && modal.includes('"Your viral hook is picked. Sign in to add your photo."') && modal.includes('"Make your first hook + demo video."'), 'from /start: Save your hook; landing Sign up keeps its own line');
+  ok(!/[\u2013\u2014]/.test(modal.slice(modal.indexOf('Save your hook') - 200, modal.indexOf('Save your hook') + 600)), 'no dashes in the new words');
+}
+assert.equal(checks, 63);
 console.log(`signup-popup-checks: ${checks} checks pass`);
