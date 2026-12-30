@@ -397,7 +397,7 @@ function AuthModal({ initialMode, next, autoGoogle, sure, error: initialError, o
         </button>
 
         <h2 className="text-[24px] font-semibold tracking-[-0.02em]">{fromStart ? "Save your hook" : isSignup ? "Create your account" : isForgot ? "Reset your password" : "Welcome back"}</h2>
-        <p className="mt-1 text-[14px] text-muted">{fromStart === "generate" ? "Your viral hook and face are picked. Sign in so we can make it." : fromStart === "face" ? "Your viral hook is picked. Sign in to add your photo." : isSignup ? "Make your first hook + demo video." : isForgot ? "We'll email you a reset link." : "Log in to continue."}</p>
+        <p className="mt-1 text-[14px] text-muted">{fromStart === "generate" ? "Your viral hook is picked. Sign in to make it." : fromStart === "face" ? "Your viral hook is picked. Sign in to add your photo." : isSignup ? "Make your first hook + demo video." : isForgot ? "We'll email you a reset link." : "Log in to continue."}</p>
 
         {isForgot ? (
           sent ? (

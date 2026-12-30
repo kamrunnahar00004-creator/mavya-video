@@ -81,7 +81,7 @@ ok(/border-\[#8e918f\] bg-\[#131314\][^"]*text-white/.test(modal) && /rounded-lg
   eq(pendingStep('/studio?picks=%7B%22step%22%3A%22generate%22%7D'), null, 'picks on another page: ignored');
   eq(pendingStep('/start?picks=not-json'), null, 'broken picks: no crash, no /start wording');
   ok(/const fromStart = isSignup \? pendingStep\(next\) : null;/.test(modal), 'only the sign-up popup uses the /start wording');
-  ok(modal.includes('{fromStart ? "Save your hook" : isSignup ? "Create your account"') && modal.includes('"Your viral hook and face are picked. Sign in so we can make it."') && modal.includes('"Your viral hook is picked. Sign in to add your photo."') && modal.includes('"Make your first hook + demo video."'), 'from /start: Save your hook; landing Sign up keeps its own line');
+  ok(modal.includes('{fromStart ? "Save your hook" : isSignup ? "Create your account"') && modal.includes('"Your viral hook is picked. Sign in to make it."') && modal.includes('"Your viral hook is picked. Sign in to add your photo."') && modal.includes('"Make your first hook + demo video."'), 'from /start: Save your hook; landing Sign up keeps its own line');
   ok(!/[\u2013\u2014]/.test(modal.slice(modal.indexOf('Save your hook') - 200, modal.indexOf('Save your hook') + 600)), 'no dashes in the new words');
 }
 assert.equal(checks, 63);
