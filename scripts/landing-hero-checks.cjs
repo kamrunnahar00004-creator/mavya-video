@@ -19,7 +19,7 @@ ok(!landing.includes("Ready in 2 minutes.") && !landing.includes("Mavya writes y
 ok(!landing.includes("The reel that started Mavya"), "no proof line under the button: the Result card beside it shows 20.2K (founder 2026-12-24: too much text)");
 ok(!landing.includes("Turn your app demo") && !landing.includes("into a viral reel"), "old headline gone");
 ok(!landing.includes("AI made building easy"), "old slogan gone from hero");
-ok(page.includes('title: "Mavya: your app demo gets no views"'), "page title matches the hero");
+ok(page.includes('const TITLE = "Mavya: your app demo gets no views";') && page.includes('title: TITLE,'), "page title matches the hero");
 ok(!/[–—]/.test(landing + page), "no em/en dashes");
 ok(/<h1 className="[^"]*tracking-\[-0\.02em\]/.test(landing), "hero tracking -0.02em (pre 12-24 size)");
 const pair = fs.readFileSync("src/components/hook-pair.tsx", "utf8");

@@ -11,6 +11,7 @@ import { MetaPixel } from "@/components/meta-pixel";
 import { HoverTips } from "@/components/hover-tips";
 import { FirstTouch } from "@/components/first-touch";
 import { pixelId } from "@/lib/meta-pixel";
+import { OG_IMAGE, SITE_URL } from "@/lib/og";
 
 // UI type: Satoshi (Fontshare, free for commercial use), self-hosted.
 // No preload (2026-12-22): only the signed-in app uses it (the landing, /start, pricing and the sign-in popup use Geist),
@@ -37,8 +38,12 @@ const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 // Mono only shows hook timestamps on the reference page: loaded when used, not preloaded on every page (Codex 2026-11-06).
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"], preload: false });
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Mavya: viral hook + demo videos",
-  description: "Steal hooks that already went viral, put an AI character in them, add your product demo.",
+  // Ad-safe wording only (marketing brain offers.md).
+  description: "Start from a hook that already went viral. An AI face says it about your app, then your demo plays.",
+  openGraph: { type: "website", siteName: "Mavya", images: [OG_IMAGE] },
+  twitter: { card: "summary_large_image", images: [OG_IMAGE.url] },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
