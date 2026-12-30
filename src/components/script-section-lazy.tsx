@@ -63,7 +63,9 @@ export function LazyScriptSection() {
       io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { load(); io?.disconnect(); } }, { rootMargin: "100% 0px" });
       io.observe(el);
     };
-    const evs = ["scroll", "pointerdown", "touchstart", "keydown", "wheel"] as const;
+    // No touchstart or pointerdown (bug 2026-12-30): loading this during a touch made iPhone drop the first tap on
+    // "Make my viral reel". A finger drag is touchmove, then scroll.
+    const evs = ["scroll", "touchmove", "keydown", "wheel"] as const;
     const off = () => evs.forEach((t) => window.removeEventListener(t, arm));
     evs.forEach((t) => window.addEventListener(t, arm, { passive: true, once: true }));
     return () => {

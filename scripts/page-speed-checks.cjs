@@ -64,7 +64,7 @@ console.log(`page-speed-checks: ${checks} checks pass`);
     && hp.includes(`e.target.closest('a[href^="/start"]')`)
     && hp.includes('v.removeAttribute("src"); v.load();')
     && /setTimeout\(\(\) => \{ leaving\.current = false; if \(live\(\)\) start\(\); \}, 3000\)/.test(hp)
-    && hp.includes('document.removeEventListener("pointerdown", leave, true);')
+    && hp.includes('document.removeEventListener("click", leave, true);') && hp.includes('document.addEventListener("click", leave, true);') && !hp.includes('"pointerdown", leave')
     && hp.includes("const leaving = useRef(false);");
   if (!ok2) { console.error("FAIL: hero clips stop downloading on a tap to /start and resume after 3 s if still here"); process.exit(1); }
   console.log("PASS: hero clips stop downloading on a tap to /start and resume after 3 s if still here");

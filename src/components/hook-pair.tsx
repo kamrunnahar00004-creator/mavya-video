@@ -101,17 +101,18 @@ function HookPair({ before, after, onDone, leaving }: HookPairData & { onDone: (
       if (stuck >= (errored ? 4 : loaded ? 8 : 30)) finish();
     }, 1000);
     // Bug 2026-12-30: on a slow phone, a tap on "Make my viral reel" while these clips were downloading waited for
-    // them (1.5 to 4 s before /start showed). On a touch of any link to /start, stop the downloads so /start gets the
+    // them (1.5 to 4 s before /start showed). On a click of any link to /start, stop the downloads so /start gets the
     // connection. Still on this page 3 s later (the tap did not leave): play again, nothing stays stuck.
     let resume = 0;
-    const leave = (e: PointerEvent) => {
+    // On the click, never the touch (bug 2026-12-30): iPhone drops a tap when the page changes during the touch itself.
+    const leave = (e: MouseEvent) => {
       if (!(e.target instanceof Element) || !e.target.closest('a[href^="/start"]')) return;
       leaving.current = true;
       both((v) => { v.pause(); if (v.getAttribute("src")) { v.removeAttribute("src"); v.load(); } });
       clearTimeout(resume);
       resume = window.setTimeout(() => { leaving.current = false; if (live()) start(); }, 3000);
     };
-    document.addEventListener("pointerdown", leave, true);
+    document.addEventListener("click", leave, true);
     va.addEventListener("ended", onEnd);
     both((v) => v.addEventListener("error", onError));
     va.addEventListener("timeupdate", follow);
@@ -126,7 +127,7 @@ function HookPair({ before, after, onDone, leaving }: HookPairData & { onDone: (
       both((v) => v.removeEventListener("canplay", onReady));
       io.disconnect();
       document.removeEventListener("visibilitychange", hide);
-      document.removeEventListener("pointerdown", leave, true);
+      document.removeEventListener("click", leave, true);
       clearTimeout(resume);
       // Never hand a stopped state to the next example (Codex 2026-12-30): a switch inside the 3 s would block it for good.
       if (resume) leaving.current = false;
