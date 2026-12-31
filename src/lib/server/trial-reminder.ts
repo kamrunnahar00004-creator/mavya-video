@@ -9,7 +9,7 @@ import { sendWelcome, type WelcomeUser } from "@/lib/server/welcome-email";
 
 /**
  * Trial reminder (founder 2026-12-28): one email in the last day of a free trial, from the recovery cron (every 15
- * minutes). Stripe's own reminder goes 7 days before a trial ends, so on a 3 day trial it would land at sign up.
+ * minutes). Stripe's own reminder goes 7 days before a trial ends, so on a 7 day trial (founder 2026-12-31, was 3) it would land at sign up.
  * - only a trialing subscription that still renews (no cancel at period end, no cancel date) and ends within a day;
  * - once per subscription and trial end: Resend Idempotency-Key, then billing_events `trial-reminder:<sub>:<end>`;
  * - never to an account being closed; the address is the Mavya account's own email.

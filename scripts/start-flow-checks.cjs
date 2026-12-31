@@ -69,7 +69,7 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   return { mod, users, runs, jobs, calls };
 }
 
-finish('start-flow-checks', 157, () => checks, async () => {
+finish('start-flow-checks', 168, () => checks, async () => {
   // The hooks: the whole library, same rule as the app's library (founder 2026-12-12), most viewed first.
   {
     const lib = [{ id: 'a', owner: 'curated', mediaId: 'a.mp4', views: 10 }, { id: 'b', owner: 'curated', mediaId: 'b.mp4', views: 900 }, { id: 'c', mediaId: 'c.mp4', views: 50 }, ...Object.values(REFS)];
@@ -315,7 +315,7 @@ finish('start-flow-checks', 157, () => checks, async () => {
   ok(/setTrial\("error"\)/.test(flow) && /Couldn&apos;t load\. Try again/.test(flow) && !/setTrial\(false\)/.test(flow), 'cannot tell if the trial is open: never guesses, offers Try again');
   ok(/if \(e\.persisted\) opening = false;/.test(read('src/lib/checkout-client.ts')) && /if \(r\.busy\) \{ setBusy\(false\); return; \}/.test(flow), 'back from Stripe: the button works again at once');
   ok(/\{laptop && \(step === "app"/.test(flow) && /useMedia\("\(prefers-reduced-motion: reduce\)"\)/.test(flow) && /autoPlay=\{motion\}/.test(flow), 'phones never load the laptop-only reel; less motion: still pictures');
-  ok(/free \? "Start my free trial" : `Start for \$\$\{STARTER\.price\}\/mo`/.test(flow), 'no trial left: the button says the price');
+  ok(/free \? "Start for \$0 today" : `Start for \$\$\{STARTER\.price\}\/mo`/.test(flow), 'no trial left: the button says the price; trial: "Start for $0 today" (founder 2026-12-31)');
   ok(/loading=\{k < 12 \? "eager" : "lazy"\}/.test(flow) && /src=\{coverOf\(r\)\}/.test(flow) && !/design-demo/.test(flow), 'grid: the library covers, lazy below the first rows, no mockup files');
   ok(/\{hook === r\.id && motion && <video src=\{videoOf\(r\)\}/.test(flow), 'only the picked hook plays');
   ok(/const HOOK_BATCH = 30;/.test(flow) && /hooks\.slice\(0, shown\)/.test(flow) && /new IntersectionObserver/.test(flow), 'the whole library, 30 at a time as they scroll');
@@ -330,14 +330,38 @@ finish('start-flow-checks', 157, () => checks, async () => {
   // payment today, the button pinned at the bottom on phones. No "What you get" list (the landing and "Ready to make your
   // hook" already sell). Edge cases: no app link ("your app"), their own photo ("Starring you"), no picture yet.
   {
-    const card = flow.slice(flow.indexOf('export function Trial('), flow.indexOf('/** Laptop only: one finished reel'));
-    ok(card.includes('Your hook is saved') && card.includes('{starring}, for {site}') && !/What you get|<Perk|LazyEditor|Remade with AI|one tap away/.test(card), 'card screen: saved hook + timeline only, no feature list');
-    ok(card.includes('const starring = faceName === "You" ? "Starring you" : `Starring ${faceName}`;') && /<Trial hook=\{picked\} faceSrc=\{faceSrc\} faceName=\{faceName\} site=\{site\}/.test(flow) && /const site = safeSite\(link\) \|\| "your app";/.test(flow), 'card screen: own photo says Starring you; no app link says your app');
-    ok((card.match(/\{faceSrc && <img src=\{faceSrc\}/g) || []).length === 2, 'card screen: no broken face picture when there is none yet');
+    const card = flow.slice(flow.indexOf('export function Trial('), flow.indexOf('/** Their hook in the middle (playing'));
+    // Founder 2026-12-31: the outcome with proof. Their hook in the middle of a fan of 4 viral library reels, then
+    // "Your hook is saved", "This reel got <views> views.", "Make reels for <app> in the same viral format."
+    ok(flow.includes('Your hook is saved') && flow.includes('This reel got {views} views.') && flow.includes('Make reels for {app} in the same viral format.') && card.includes('<CardProof views={views} app={app} />') && !/What you get|<Perk|LazyEditor|Remade with AI|one tap away/.test(card), 'card screen: saved hook, proof line, their app line; no feature list');
+    ok(card.includes('const app = appName(site);') && /<Trial hook=\{picked\} lib=\{lib\} faceSrc=\{faceSrc\} faceName=\{faceName\} site=\{site\}/.test(flow) && /const site = safeSite\(link\) \|\| "your app";/.test(flow), 'card screen: their app name from what they typed; skipped says your app');
+    ok(card.includes('const others = useMemo(() => fanReels(lib, hook.id), [lib, hook.id]);') && flow.includes('{others.slice(0, 4).map((r, k) =>'), 'card screen: the 4 fixed fan reels, never their own one twice');
+    ok(card.includes('const views = hook.views ? fmtViews(hook.views) : "";') && flow.includes('{views && <p className={`mt-3') && flow.includes('{views && <span className="absolute top-1.5'), 'card screen: a hook without a view count shows no views line or badge');
+    ok((flow.match(/\{faceSrc && <img src=\{faceSrc\}/g) || []).length >= 1 && !card.includes('<img src={faceSrc}'), 'card screen: no broken face picture when there is none yet');
     ok(!flow.includes('next/dynamic') && !flow.includes('MiniEditor'), 'card screen: the mini editor is no longer loaded on /start');
-    ok(card.includes('src={motion && laptop ? videoOf(hook) : undefined}') && card.includes('src={motion && !laptop ? videoOf(hook) : undefined}'), 'card screen: only the video for this screen size loads (Codex 2026-12-29)');
-    ok(/\$\{FOOTER\} mt-6 lg:static/.test(card) && card.includes('No payment due today') && card.includes('"Start my free trial"'), 'card screen: button pinned at the bottom on phones, with No payment due today');
-    ok(card.includes('lg:block') && card.includes('lg:hidden') && card.includes('{known && <h1') && card.includes('{free ? "How your free trial works" : "How your plan works"}') && !card.includes('free || !known'), 'card screen: laptop shows the big hook, phones the small saved card; paid offer says How your plan works');
+    ok(card.includes('{fan(laptop)}') && card.includes('{fan(!laptop)}') && card.includes('play={motion && play && !big}') && flow.includes('<video ref={vid} src={play ? videoOf(hook) : undefined}'), 'card screen: only the video for this screen size loads, none under less motion (Codex 2026-12-29)');
+    ok(/\$\{FOOTER\} mt-6 lg:static/.test(card) && card.includes('No payment due today') && card.includes('"Start for $0 today"'), 'card screen: button pinned at the bottom on phones, with No payment due today');
+    ok(card.includes('lg:flex') && card.includes('lg:hidden') && card.includes('scale-[0.85]') && card.includes('scale-[1.38]') && card.includes('{known && <h1') && card.includes('{free ? "How your free trial works" : "How your plan works"}') && !card.includes('free || !known'), 'card screen: phone band 15% smaller fan (whole timeline above the button), laptop big band; paid offer says How your plan works');
+    ok(flow.includes('{big && <BigReel src={videoOf(hook)}') && flow.includes('if (d && !d.open) d.showModal();') && flow.includes('onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}') && flow.includes('before?.focus();'), 'card screen: tapping their hook opens it full screen in a real modal dialog (focus kept inside, Esc closes, focus goes back; Codex 2026-12-31)');
+    ok(card.includes('play={motion && play && !big}') && flow.includes('if (play) void v.play().catch(() => {}); else v.pause();') && flow.includes('[overflow-wrap:anywhere]'), 'card screen: the small hook stops while the big one plays; a long name wraps (Codex 2026-12-31)');
+    ok(flow.includes('<span aria-hidden className={`shrink-0 ${big ? "w-[30px]" : "w-6"}`} />'), 'card screen: headline words centered on the lines under them (founder 2026-12-31 spacing)');
+    {
+      const site = load('src/lib/site-name.ts');
+      const cases = [['listavolt.lovable.app', 'Listavolt'], ['https://www.getmavya.com/pricing', 'Getmavya'], ['app.notion.so', 'Notion'], ['shop.co.uk', 'Shop'], ['myapp.vercel.app', 'Myapp'], ['Listavolt', 'Listavolt'], ['budget buddy', 'budget buddy'], ['', 'your app'], ['your app', 'your app'], ['user:pass@evil.com/x', 'your app'], ['https://u:p@evil.com/x', 'Evil'], ['x'.repeat(40), 'your app'], ['a'.repeat(40) + '.com', 'your app'], ['token=abc123', 'your app'], ['Bearer abc123', 'your app'], ['my key', 'your app'], ['sk_live_abcdef', 'your app'], ['a1b2c3d4e5f6', 'your app'], ['App 2', 'App 2'], ['Notes+', 'Notes+'], ['one two three four five', 'your app']];
+      const bad = cases.filter(([i, want]) => site.appName(i) !== want).map(([i, want]) => `${i.slice(0, 20)} -> ${site.appName(i)} (want ${want})`);
+      ok(bad.length === 0, `appName: links read as the app's name, names as typed, nothing or too long says your app ${bad.join('; ')}`);
+    }
+    {
+      const fan = load('src/lib/card-fan.ts');
+      const h = (id) => ({ id, views: 1, coverUrl: id, sourceUrl: '', clip: '' });
+      const lib = [...fan.FAN, ...fan.FAN_SPARES, 'x'].map(h);
+      const ids = (picked, l = lib) => fan.fanReels(l, picked).map((r) => r.id);
+      ok(JSON.stringify(ids('x')) === JSON.stringify([...fan.FAN]), 'fan: the 4 fixed reels in order');
+      ok(JSON.stringify(ids(fan.FAN[2])) === JSON.stringify([fan.FAN[0], fan.FAN[1], fan.FAN_SPARES[0], fan.FAN[3]]), 'fan: picked one of the 4, a spare takes its slot');
+      ok(!ids(fan.FAN_SPARES[0]).includes(fan.FAN_SPARES[0]) && ids(fan.FAN_SPARES[0]).length === 4, 'fan: picked a spare, it never shows');
+      ok(JSON.stringify(ids('x', lib.filter((r) => r.id !== fan.FAN[1]))) === JSON.stringify([fan.FAN[0], fan.FAN_SPARES[0], fan.FAN[2], fan.FAN[3]]), 'fan: a reel gone from the library is filled by a spare');
+      ok(ids('x', [h('x')]).length === 0 && new Set(ids(fan.FAN[0])).size === ids(fan.FAN[0]).length, 'fan: empty library shows no side reels; never one twice');
+    }
   }
   // Founder 2026-12-22: the trial's Today step says "Free." (felt faster than "Pay $0").
   // Founder 2026-12-27: the mini editor (now only on the landing) plays the founder's real reel, not a computer drawing.
@@ -376,7 +400,7 @@ finish('start-flow-checks', 157, () => checks, async () => {
     ok(ed.includes('aria-label={playing ? "Pause video" : "Play video"}') && !ed.includes('tabIndex={-1}') && !ed.includes('<div ref={box} aria-hidden'), 'Easy editor: keyboard and screen reader users can pause the looping reel (Codex 2026-12-27)');
     ok(!/[\u2013\u2014]/.test(ed), 'Easy editor: no dashes');
   }
-  ok(flow.includes('[LockOpen, "Today", `Free. Make your ${TRIAL.hooks} hooks now.`, true]') && !flow.includes('Pay $0.'), 'trial Today step: "Free. Make your 3 hooks now."');
+  ok(flow.includes('[LockOpen, "Today", `Free. Make your ${TRIAL.hooks} reels now.`, true]') && !flow.includes('Pay $0.'), 'trial Today step: "Free. Make your 3 reels now." (founder 2026-12-31: say reel)');
   // Founder 2026-12-28: the laptop phone plays a real 11M view library reel (full: hook then app demo), note in grey.
   ok(flow.includes('src={motion ? "/landing/viral-11m-full.mp4" : undefined} poster="/landing/viral-11m.webp"') && fs.statSync('public/landing/viral-11m-full.mp4').size < 960_000 && fs.existsSync('public/landing/viral-11m.webp'), 'reel panel: full 11M reel, no bigger than the old reel');
   ok(flow.includes('text-soft`}>Make viral reels like this<br />11M+ views</span>') && flow.includes('{laptop && (step === "app" || step === "analyze" || step === "setup") && <ReelPanel'), 'reel panel: grey note with 11M+ views, laptop only (phone unchanged)');

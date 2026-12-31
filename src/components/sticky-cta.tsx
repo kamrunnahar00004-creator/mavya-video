@@ -58,7 +58,7 @@ export function StickyCta() {
         Make my viral reel
         <ArrowRight className="h-4 w-4" />
       </Link>
-      <p className="mt-1.5 text-center text-[12px] font-semibold text-soft">$0 today. 3 days free. Cancel anytime.</p>
+      <p className="mt-1.5 text-center text-[12px] font-semibold text-soft">$0 today. 7 days free. Cancel anytime.</p>
     </div>
   );
 }

@@ -33,7 +33,7 @@ function harness(globals) {
     const tree = h.render(B, { viewer: { kind: "none", trial: true }, cycle });
     ok(nodes(tree).some((x) => x.props.href === "/start") && !nodes(tree).some((x) => x.type === "button"), `${cycle}: trial button goes to /start`);
     ok(text(tree).includes("Start free trial"), `${cycle}: says Start free trial`);
-    ok(text(tree).includes("3 days free, then $29/mo"), `${cycle}: shows the trial it starts (Starter monthly, on /start)`);
+    ok(text(tree).includes("7 days free, then $29/mo"), `${cycle}: shows the trial it starts (Starter monthly, on /start)`);
   }
   // The plan cards: trial still open, every card goes to /start; trial used, they pick a plan and pay here (no trial).
   {

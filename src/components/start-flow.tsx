@@ -6,8 +6,8 @@
    from these picks (src/lib/server/onboarding.ts) and they land in it. Phone first (94% of ad visitors are on
    phones); laptop gets a two column layout. Copy rules: plain words, no dashes, never claims a hook exists before it
    is made. Design: the approved mockup (docs/onboarding-phone-final-2026-12-12). */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowRight, Bell, CalendarClock, Camera, Check, Link2, Loader2, LockOpen, MousePointerClick, ShieldCheck, Sparkles, Signal, Wifi, BatteryFull } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { ArrowLeft, ArrowRight, Bell, CalendarClock, Camera, Check, Flame, Link2, Loader2, LockOpen, MousePointerClick, ShieldCheck, Sparkles, Signal, Wifi, BatteryFull } from "lucide-react";
 import { hand } from "@/lib/hand-font";
 import { warmAppFont } from "@/lib/warm-app-font";
 import { MavyaMark } from "@/components/marketing-chrome";
@@ -16,7 +16,8 @@ import { START_HOOKS_URL, type StartHook } from "@/lib/library-hooks";
 import { fmtViews } from "@/lib/types";
 import { MARK_COOKIE, PENDING, pendingNext, takePending, type Pending } from "@/lib/start-pending";
 import { startCheckout } from "@/lib/checkout-client";
-import { safeSite } from "@/lib/site-name";
+import { appName, safeSite } from "@/lib/site-name";
+import { fanReels } from "@/lib/card-fan";
 import { isAuthCookie } from "@/lib/auth-cookie";
 import { signedOutNow } from "@/components/auth-modal";
 // Its code is fetched only when the row comes near the screen (founder 2026-12-27: this screen cannot get slower).
@@ -444,7 +445,7 @@ export function StartFlow({ resume = false }: { resume?: boolean }) {
 
         {step === "setup" && saving && <Setup own={face === "you"} saving={saving} onDone={(ok) => go(ok ? "trial" : "generate")} />}
 
-        {step === "trial" && picked && lib && face && <Trial hook={picked} faceSrc={faceSrc} faceName={faceName} site={site} trial={trial} savedAt={savedAt} motion={motion} onTrial={setTrial} retry={() => { setTrial(null); setLoadKey((k) => k + 1); }} onPicksChanged={() => { reload.current = true; setStep(null); setLoadKey((k) => k + 1); }} />}
+        {step === "trial" && picked && lib && face && <Trial hook={picked} lib={lib} faceSrc={faceSrc} faceName={faceName} site={site} trial={trial} savedAt={savedAt} motion={motion} onTrial={setTrial} retry={() => { setTrial(null); setLoadKey((k) => k + 1); }} onPicksChanged={() => { reload.current = true; setStep(null); setLoadKey((k) => k + 1); }} />}
         </div>
         {/* Laptop only: the form steps get a wall of viral hooks beside them, so the page never looks like a phone. */}
         {laptop && (step === "app" || step === "analyze" || step === "setup") && <ReelPanel motion={motion} />}
@@ -554,7 +555,7 @@ function Setup({ own, saving, onDone }: { own: boolean; saving: Promise<boolean>
   );
 }
 
-export function Trial({ hook, faceSrc, faceName, site, trial, savedAt, motion, onTrial, retry, onPicksChanged }: { hook: StartHook; faceSrc: string; faceName: string; site: string; trial: boolean | null | "error"; savedAt: string | null; motion: boolean; onTrial: (t: boolean) => void; retry: () => void; onPicksChanged: () => void }) {
+export function Trial({ hook, lib, faceSrc, faceName, site, trial, savedAt, motion, onTrial, retry, onPicksChanged }: { hook: StartHook; lib: readonly StartHook[]; faceSrc: string; faceName: string; site: string; trial: boolean | null | "error"; savedAt: string | null; motion: boolean; onTrial: (t: boolean) => void; retry: () => void; onPicksChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   // Starter, monthly: the free trial when the account can still start one (the server decides; Stripe shows the terms).
@@ -591,48 +592,39 @@ export function Trial({ hook, faceSrc, faceName, site, trial, savedAt, motion, o
     const end = new Date(Date.now() + TRIAL.days * 864e5);
     return new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   });
-  // Founder 2026-12-29 (Cal AI pattern): one calm screen. The selling was done on the landing and on "Ready to make your
-  // hook"; this screen only makes the tap feel safe: their saved hook, how the trial works, no payment today.
-  const starring = faceName === "You" ? "Starring you" : `Starring ${faceName}`;
+  // Founder 2026-12-29 (Cal AI pattern): one calm screen; 2026-12-31: the outcome with proof on it. Their saved hook in
+  // the middle of a fan of viral library reels, "This reel got 11M views", "Make reels for <app> in the same viral
+  // format", then how the trial works.
+  const others = useMemo(() => fanReels(lib, hook.id), [lib, hook.id]);
+  const views = hook.views ? fmtViews(hook.views) : "";
+  const app = appName(site);
+  const [big, setBig] = useState(false);
+  const close = useCallback(() => setBig(false), []);
   // Only the copy for this screen size plays (one video, not a hidden second one: Codex 2026-12-29).
   const laptop = useMedia("(min-width: 1024px)");
+  const fan = (play: boolean) => <CardFan hook={hook} others={others} views={views} faceSrc={faceSrc} faceName={faceName} play={motion && play && !big} onPlay={() => setBig(true)} />;
   return (
-    <section className="flex flex-1 flex-col pt-4 lg:flex-row lg:items-center lg:justify-center lg:gap-16 lg:pt-10">
-      {/* Laptop: their hook, big, with their face. */}
-      <div className="relative hidden aspect-[9/16] w-[300px] shrink-0 overflow-hidden bg-black shadow-[0_30px_60px_-30px_rgba(15,23,42,0.6)] lg:block">
-        <video src={motion && laptop ? videoOf(hook) : undefined} poster={coverOf(hook)} muted loop playsInline autoPlay={motion && laptop} className="absolute inset-0 h-full w-full scale-[1.01] object-cover" />
-        <div className="absolute inset-x-0 bottom-0 flex items-center gap-2.5 bg-gradient-to-t from-black/85 to-transparent px-3 pt-12 pb-3">
-          {faceSrc && <img src={faceSrc} alt="" className="keep-round h-10 w-10 rounded-full border-2 border-white object-cover" />}
-          <p className="text-[15px] font-semibold text-white">{starring}</p>
-        </div>
+    <section className="flex flex-1 flex-col lg:flex-row lg:items-center lg:justify-center lg:gap-16 lg:pt-10">
+      {/* Laptop: the same band, big, beside the plan. */}
+      <div className="relative hidden h-[620px] w-[560px] shrink-0 flex-col justify-center overflow-hidden bg-ink px-10 text-white lg:flex">
+        <img src={coverOf(hook)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-125 object-cover opacity-25 blur-2xl" />
+        <div className="relative mx-auto mb-[100px] w-[390px] origin-top scale-[1.38]">{fan(laptop)}</div>
+        <CardProof views={views} app={app} big />
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col lg:max-w-[440px] lg:flex-none">
-        {/* Phone: their hook as one object, the clip playing with their face pinned to it, on the blurred clip. */}
-        <div className="relative mt-1 overflow-hidden bg-ink p-3 pb-4 text-white shadow-[0_18px_40px_-24px_rgba(15,23,42,0.7)] lg:hidden">
-          <img src={coverOf(hook)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-125 object-cover opacity-35 blur-xl" />
-          <div className="relative flex items-center gap-4">
-            <div className="relative shrink-0">
-              <div className="aspect-[9/16] w-[60px] overflow-hidden bg-black ring-2 ring-white/85">
-                <video src={motion && !laptop ? videoOf(hook) : undefined} poster={coverOf(hook)} muted loop playsInline autoPlay={motion && !laptop} className="h-full w-full scale-[1.01] object-cover" />
-              </div>
-              {faceSrc && <img src={faceSrc} alt="" className="keep-round absolute -right-2.5 -bottom-2.5 h-9 w-9 rounded-full border-[2.5px] border-accent object-cover" />}
-            </div>
-            <div className="min-w-0 flex-1 pl-1">
-              <p className="flex items-center gap-2 text-[17px] leading-tight font-semibold !text-white">
-                <span className="keep-round grid h-5 w-5 shrink-0 place-items-center rounded-full bg-done-bright text-ink"><Check className="h-3 w-3" strokeWidth={3.5} /></span>
-                Your hook is saved
-              </p>
-              <p className="mt-1 truncate text-[14px] text-white/75">{starring}, for {site}</p>
-            </div>
-          </div>
+        {/* Phone: the dark band across the screen, the fan 15% smaller so the whole timeline shows above the button. */}
+        <div className="relative -mx-5 overflow-hidden bg-ink px-5 pt-5 pb-5 text-white lg:hidden">
+          <img src={coverOf(hook)} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-125 object-cover opacity-25 blur-2xl" />
+          <div className="relative -mb-[38px] origin-top scale-[0.85]">{fan(!laptop)}</div>
+          <CardProof views={views} app={app} />
         </div>
 
         {/* Only once the server says which offer it is: never promise a free trial before that (Codex 2026-12-29). */}
-        {known && <h1 className="mt-6 text-[30px] leading-[1.08] font-semibold tracking-[-0.02em] lg:mt-0 lg:text-[46px]">{free ? "How your free trial works" : "How your plan works"}</h1>}
-        {known && <ol className="mt-7 flex flex-col">
+        {known && <h1 className="mt-6 text-[19px] leading-[1.15] font-semibold tracking-[-0.01em] lg:mt-0 lg:text-[46px] lg:leading-[1.08] lg:tracking-[-0.02em]">{free ? "How your free trial works" : "How your plan works"}</h1>}
+        {known && <ol className="mt-4 flex flex-col lg:mt-7">
           {(free ? [
-            [LockOpen, "Today", `Free. Make your ${TRIAL.hooks} hooks now.`, true],
+            [LockOpen, "Today", `Free. Make your ${TRIAL.hooks} reels now.`, true],
             // Founder 2026-12-28: a reminder before the plan starts (proven paywall pattern), in place of "Anytime".
             [Bell, mailDay, "We email you before your plan starts.", false],
             [CalendarClock, payDay, `$${STARTER.price}/mo starts. Cancel before and pay nothing.`, false],
@@ -642,10 +634,10 @@ export function Trial({ hook, faceSrc, faceName, site, trial, savedAt, motion, o
           ] as const).map(([Icon, d, t, on], k, all) => (
             <li key={d} className="flex gap-3.5">
               <span className="flex flex-col items-center">
-                <span className={`keep-round grid h-11 w-11 shrink-0 place-items-center rounded-full ${on ? "bg-accent text-white" : "bg-line text-muted"}`}><Icon className="h-5 w-5" /></span>
-                {k < all.length - 1 && <span className={`keep-round my-1 w-1 flex-1 rounded-full ${on ? "bg-gradient-to-b from-accent to-line" : "bg-line"}`} />}
+                <span className={`keep-round grid h-9 w-9 shrink-0 place-items-center rounded-full ${on ? "bg-accent text-white" : "bg-line text-muted"}`}><Icon className="h-4 w-4" /></span>
+                {k < all.length - 1 && <span className={`keep-round my-1 w-[3px] flex-1 rounded-full ${on ? "bg-gradient-to-b from-accent to-line" : "bg-line"}`} />}
               </span>
-              <span className="pt-2 pb-7 text-[16.5px] leading-snug"><b>{d}</b><br /><span className="text-muted">{t}</span></span>
+              <span className="pt-1 pb-4 text-[15.5px] leading-snug lg:pb-5 lg:text-[16px]"><b>{d}</b><br /><span className="text-muted">{t}</span></span>
             </li>
           ))}
         </ol>}
@@ -657,12 +649,82 @@ export function Trial({ hook, faceSrc, faceName, site, trial, savedAt, motion, o
           {trial === "error" ? (
             <button type="button" onClick={retry} className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-accent text-[17px] font-semibold text-white hover:bg-accent-hover">Couldn&apos;t load. Try again</button>
           ) : <button type="button" disabled={busy || trial === null} onClick={() => void start()} className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-accent text-[17px] font-semibold text-white shadow-[0_8px_24px_-8px_var(--accent)] hover:bg-accent-hover disabled:opacity-70">
-            {busy || trial === null ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Opening checkout" /> : <>{free ? "Start my free trial" : `Start for $${STARTER.price}/mo`}<ArrowRight className="h-5 w-5" /></>}
+            {busy || trial === null ? <Loader2 className="h-5 w-5 animate-spin" aria-label="Opening checkout" /> : <>{free ? "Start for $0 today" : `Start for $${STARTER.price}/mo`}<ArrowRight className="h-5 w-5" /></>}
           </button>}
           {known && <p className="mt-2 text-center text-[13px] text-muted lg:text-left">{free ? `${TRIAL.days} days free, then $${STARTER.price}/mo from ${payDay}.` : "Cancel anytime in Billing."}</p>}
         </div>
       </div>
+      {big && <BigReel src={videoOf(hook)} poster={coverOf(hook)} onClose={close} />}
     </section>
+  );
+}
+
+/** Their hook in the middle (playing, with their face), two viral reels fanned behind it on each side. 390 px wide; the
+    phone and laptop bands scale it. */
+function CardFan({ hook, others, views, faceSrc, faceName, play, onPlay }: { hook: StartHook; others: StartHook[]; views: string; faceSrc: string; faceName: string; play: boolean; onPlay: () => void }) {
+  // Taking src away does not stop a video that is already playing (Codex 2026-12-31): pause it by hand.
+  const vid = useRef<HTMLVideoElement>(null);
+  useEffect(() => { const v = vid.current; if (!v) return; if (play) void v.play().catch(() => {}); else v.pause(); }, [play]);
+  const at = [
+    { x: -116, rot: -10, s: 0.72, back: true },
+    { x: -64, rot: -5, s: 0.86, back: false },
+    { x: 64, rot: 5, s: 0.86, back: false },
+    { x: 116, rot: 10, s: 0.72, back: true },
+  ];
+  return (
+    <div className="relative h-[250px] w-full">
+      {others.slice(0, 4).map((r, k) => (
+        <div key={r.id} aria-hidden className="absolute top-4 left-1/2 aspect-[9/16] w-[112px] overflow-hidden bg-black shadow-[0_14px_30px_-12px_rgba(0,0,0,0.8)]" style={{ transform: `translateX(calc(-50% + ${at[k].x}px)) rotate(${at[k].rot}deg) scale(${at[k].s})`, zIndex: at[k].back ? 1 : 2, opacity: at[k].back ? 0.5 : 0.78 }}>
+          <img src={coverOf(r)} alt="" className="h-full w-full object-cover" />
+          {r.views ? <span className="absolute bottom-1.5 left-1.5 bg-black/70 px-1.5 py-0.5 text-[11px] font-bold text-white">{fmtViews(r.views)}</span> : null}
+        </div>
+      ))}
+      <button type="button" onClick={onPlay} aria-label="Play your hook" className="absolute top-0 left-1/2 z-10 aspect-[9/16] w-[134px] -translate-x-1/2 overflow-hidden bg-black ring-2 ring-white shadow-[0_24px_44px_-16px_rgba(0,0,0,0.9)]">
+        <video ref={vid} src={play ? videoOf(hook) : undefined} poster={coverOf(hook)} muted loop playsInline autoPlay={play} className="h-full w-full scale-[1.01] object-cover" />
+        {views && <span className="absolute top-1.5 left-1.5 flex items-center gap-1 bg-white px-1.5 py-0.5 text-[11.5px] font-bold text-ink"><Flame className="h-3 w-3 text-[#f97316]" />{views}</span>}
+        <span className="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-gradient-to-t from-black/85 to-transparent px-2 pt-6 pb-2 text-left">
+          {faceSrc && <img src={faceSrc} alt="" className="keep-round h-7 w-7 shrink-0 rounded-full border-2 border-white object-cover" />}
+          <span className="truncate text-[12px] font-semibold text-white">{faceName}</span>
+        </span>
+      </button>
+    </div>
+  );
+}
+
+/** Saved + proof + their app. The check hangs left of the headline and a same-size space balances it on the right, so
+    the words sit on the same center as the lines under them (founder 2026-12-31). */
+function CardProof({ views, app, big = false }: { views: string; app: string; big?: boolean }) {
+  return (
+    <div className="relative mt-4 text-center">
+      <p className={`flex items-center justify-center gap-2 leading-tight font-semibold tracking-[-0.02em] !text-white ${big ? "text-[30px]" : "text-[22px]"}`}>
+        <span className={`keep-round grid shrink-0 place-items-center rounded-full bg-done-bright text-ink ${big ? "h-[30px] w-[30px]" : "h-6 w-6"}`}><Check className="h-3.5 w-3.5" strokeWidth={3.5} /></span>
+        Your hook is saved
+        <span aria-hidden className={`shrink-0 ${big ? "w-[30px]" : "w-6"}`} />
+      </p>
+      {views && <p className={`mt-3 leading-snug font-semibold text-white ${big ? "text-[19px]" : "text-[16px]"}`}>This reel got {views} views.</p>}
+      <p className={`mt-1 leading-snug text-white/75 [overflow-wrap:anywhere] [text-wrap:balance] ${big ? "text-[18px]" : "text-[15px]"}`}>Make reels for {app} in the same viral format.</p>
+    </div>
+  );
+}
+
+/** Their hook full screen, with sound and controls. Esc, a tap outside, or Close shuts it. */
+function BigReel({ src, poster, onClose }: { src: string; poster?: string; onClose: () => void }) {
+  // The browser's own modal (Codex 2026-12-31): it keeps keyboard focus inside, video controls included, closes on Esc
+  // and gives focus back to the hook that opened it.
+  const box = useRef<HTMLDialogElement>(null);
+  // What opened it, read on the first render (before the dialog takes focus, also when dev runs effects twice).
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => {
+    const d = box.current;
+    if (d && !d.open) d.showModal();
+    // No close() here: it would fire onClose (React runs effects twice in dev). Unmounting removes the dialog anyway.
+    return () => { before?.focus(); };
+  }, [before]);
+  return (
+    <dialog ref={box} aria-label="Your hook" onClose={onClose} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }} className="fixed inset-0 m-0 grid h-dvh max-h-none w-screen max-w-none place-items-center bg-black/90 p-0 backdrop:bg-transparent">
+      <video src={src} poster={poster} autoPlay loop playsInline controls className="max-h-[86dvh] max-w-[92vw]" />
+      <button type="button" autoFocus onClick={onClose} className="absolute top-4 right-4 bg-white/15 px-3 py-2 text-[14px] font-semibold text-white hover:bg-white/25">Close</button>
+    </dialog>
   );
 }
 

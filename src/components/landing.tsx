@@ -40,7 +40,7 @@ const FAQ = [
   { q: "Will this work for my app?", a: "If you can record your app on a screen, yes. These hooks went viral for apps like Replit, OpenArt and Figma, and Mavya rewrites the script around what your app does." },
   { q: "How much does one video cost?", a: "$29 a month gets you 20 hooks. One hook works with every demo you film, so a video can cost less than $0.63. A UGC creator charges about $200." },
   { q: "Where do the hooks come from?", a: "Reels that already went viral, with 155M+ views between them. Pick one, and Mavya makes it about your app." },
-  { q: "Can I cancel anytime?", a: "Yes, any time from Billing. Cancel during your 3 free days and you pay $0. After that, your plan runs to the end of the month you paid for." },
+  { q: "Can I cancel anytime?", a: "Yes, any time from Billing. Cancel during your 7 free days and you pay $0. After that, your plan runs to the end of the month you paid for." },
   { q: "Can I use the songs?", a: "Yes. The viral sound comes with your hook as a 30 second preview, enough for most reels. Want the full track? Add it in Instagram or TikTok when you post, or upload your own." },
   { q: "Who owns the videos?", a: "You do, 100%. Post them on Instagram, TikTok and YouTube, or run them as ads." },
 ];
@@ -100,7 +100,7 @@ export function Landing() {
             </div>
             {/* Founder 2026-12-03 (Hormozi): name the result on the button, the risk under it. "$0 today" signals the card.
                 Founder 2026-12-16: "Make my hook" (the next page picks a hook; top converters name the outcome, not the trial). */}
-            <p className="mt-4 text-[13.5px] font-semibold text-soft">$0 today. 3 days free. Cancel anytime.</p>
+            <p className="mt-4 text-[13.5px] font-semibold text-soft">$0 today. 7 days free. Cancel anytime.</p>
             {/* proof row */}
             <ProofRow />
           </div>
@@ -145,7 +145,7 @@ export function Landing() {
             Make my viral reel
             <ArrowRight className="h-4 w-4" />
           </Link>
-          <p className="relative mt-4 text-balance text-[13.5px] font-semibold text-white/70">$0 today. 3 days free. Cancel anytime.</p>
+          <p className="relative mt-4 text-balance text-[13.5px] font-semibold text-white/70">$0 today. 7 days free. Cancel anytime.</p>
         </div>
       </section>
 

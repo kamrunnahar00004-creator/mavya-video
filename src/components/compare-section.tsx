@@ -67,7 +67,7 @@ export function CompareSection() {
           <div className="bg-ink pb-1" />
         </div>
         <Link href="/start" className="btn-primary mt-6 h-[52px] w-full text-[16px]">Make my viral reel<ArrowRight className="h-4 w-4" /></Link>
-        <p className="mt-3 text-center text-[13.5px] font-semibold text-soft">$0 today. 3 days free. Cancel anytime.</p>
+        <p className="mt-3 text-center text-[13.5px] font-semibold text-soft">$0 today. 7 days free. Cancel anytime.</p>
       </div>
 
       <div className="mt-14 hidden md:grid md:grid-cols-3 md:items-start">
@@ -89,7 +89,7 @@ export function CompareSection() {
             ))}
           </dl>
           <Link href="/start" className="btn-primary mt-6 h-[52px] w-full text-[16px]">Make my viral reel<ArrowRight className="h-4 w-4" /></Link>
-          <p className="mt-3 text-center text-[13.5px] font-semibold text-white/70">$0 today. 3 days free. Cancel anytime.</p>
+          <p className="mt-3 text-center text-[13.5px] font-semibold text-white/70">$0 today. 7 days free. Cancel anytime.</p>
         </div>
       </div>
     </section>

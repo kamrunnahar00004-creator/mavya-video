@@ -43,3 +43,29 @@ export function siteUrl(site: string): string | null {
   const host = safeSite(site);
   return HOST.test(host) ? `https://${host}/` : null;
 }
+/** A typed app name to show back: up to 4 words of letters, numbers and ' & + ! . -, each at most 16 characters, 32 in
+    all; no word that looks like a secret (bearer, token, key, password, or a long mix of letters and numbers). */
+const SECRETISH = /^(?:bearer|token|key|apikey|api_key|password|passwd|secret|sk|pk)$/i;
+function looksLikeName(s: string): boolean {
+  if (s.length > 32 || !/^[\p{L}\p{N}][\p{L}\p{N} '&+!.-]*$/u.test(s)) return false;
+  const words = s.split(" ");
+  return words.length <= 4 && words.every((w) => w.length <= 16 && !SECRETISH.test(w) && !(w.length >= 10 && /\d/.test(w) && /\p{L}/u.test(w)));
+}
+/** Hosts where the app's own name is the first label (listavolt.lovable.app is "Listavolt", not "Lovable"). */
+const PLATFORM = /\.(?:lovable\.app|vercel\.app|netlify\.app|replit\.app|replit\.dev|web\.app|firebaseapp\.com|github\.io|pages\.dev|onrender\.com|herokuapp\.com|framer\.website|framer\.app|webflow\.io|wixsite\.com|carrd\.co|glide\.page|bubbleapps\.io|base44\.app|bolt\.host|fly\.dev|railway\.app)$/;
+/**
+ * Their app's name for copy ("Make reels for Listavolt", founder 2026-12-31), from what safeSite kept: a typed name as
+ * typed; a host as its name, capitalized (listavolt.lovable.app is "Listavolt", app.notion.so is "Notion", shop.co.uk
+ * is "Shop"); nothing, or a name too long for one line, is "your app".
+ */
+export function appName(site: string): string {
+  const s = safeSite(site);
+  if (!s || s === "your app") return "your app";
+  if (!HOST.test(s)) return looksLikeName(s) ? s : "your app";
+  const labels = s.split(".");
+  let name: string;
+  if (PLATFORM.test(s) && labels.length >= 3) name = labels[0];
+  else if (labels.length >= 3 && /^(?:co|com|net|org|ac|gov)$/.test(labels[labels.length - 2])) name = labels[labels.length - 3];
+  else name = labels[labels.length - 2];
+  return name.length <= 32 ? name.charAt(0).toUpperCase() + name.slice(1) : "your app";
+}

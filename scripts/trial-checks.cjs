@@ -1,11 +1,11 @@
 /**
- * Free trial (founder 2026-11-21): 3 days, card required, 3 AI hooks, new accounts only. Unit and integration checks
+ * Free trial (founder 2026-11-21): 7 days (was 3 until 2026-12-31), card required, 3 AI hooks, new accounts only. Unit and integration checks
  * with every Stripe and Supabase call stubbed (the real SQL is in trial-sql-checks.cjs):
  * - Checkout: an eligible account gets trial_period_days 3, card always collected, no card at the end cancels; an
  *   ineligible account (or a failed or missing eligibility check) gets a normal paid checkout.
  * - Plan change during a trial: switches at once with no charge and the same trial end; an active plan is unchanged.
  * - /api/usage: says trialEligible only for someone with no plan, and never asks for a plan holder.
- * - UI: "Start free trial" with "3 days free, then $29/mo" for new and signed-out viewers, "Choose" for anyone else;
+ * - UI: "Start free trial" with "7 days free, then $29/mo" for new and signed-out viewers, "Choose" for anyone else;
  *   Billing shows the trial end and the first charge, or "You won't be charged" after cancelling; FAQ terms.
  */
 const assert = require('node:assert/strict');
@@ -18,11 +18,11 @@ const plansLib = () => load('src/lib/plans.ts');
 
 async function main() {
   const plans = plansLib();
-  await ok('TRIAL constant is 3 days, 3 hooks', () => { assert.deepEqual({ ...plans.TRIAL }, { days: 3, hooks: 3 }); });
+  await ok('TRIAL constant is 7 days, 3 hooks (founder 2026-12-31, was 3 days)', () => { assert.deepEqual({ ...plans.TRIAL }, { days: 7, hooks: 3 }); });
   await ok('trial terms read like the checkout', () => {
     const starter = plans.planById('starter'), studio = plans.planById('studio');
-    assert.equal(plans.trialTerms(starter, 'monthly'), '3 days free, then $29/mo');
-    assert.equal(plans.trialTerms(studio, 'annual'), '3 days free, then $990/yr');
+    assert.equal(plans.trialTerms(starter, 'monthly'), '7 days free, then $29/mo');
+    assert.equal(plans.trialTerms(studio, 'annual'), '7 days free, then $990/yr');
   });
 
   // ---- billing-state: eligibility and Checkout params ----
@@ -60,23 +60,23 @@ async function main() {
     await assert.rejects(state.trialEligible('u1'), /network/);
   });
   const checkout = async (trial) => { created = []; pending = null; const url = await state.pendingCheckout({ id: 'u1', email: 'a@fixture.invalid' }, 'token', null, 'starter', 'monthly', 'https://mavya.test', trial); return { url, params: created[0] }; };
-  await ok('trial checkout: 3 days, card always, cancel without a card', async () => {
+  await ok('trial checkout: 7 days, card always, cancel without a card', async () => {
     const { url, params } = await checkout(true);
     assert.equal(url, session.url);
     assert.equal(params.mode, 'subscription');
     assert.equal(params.payment_method_collection, 'always');
-    assert.equal(params.subscription_data.trial_period_days, 3);
+    assert.equal(params.subscription_data.trial_period_days, 7);
     assert.equal(params.subscription_data.trial_settings.end_behavior.missing_payment_method, 'cancel');
     assert.equal(params.subscription_data.metadata.user_id, 'u1');
     assert.equal(params.line_items[0].price, 'price_starter_monthly');
   });
   await ok('cancel date: the trial end in the buyer\'s zone; unknown zone never later than theirs (founder 2026-12-27)', async () => {
-    const now = Date.parse('2026-12-27T20:00:00Z'); // trial ends 12-30 20:00 UTC = 12-31 05:00 Tokyo
-    assert.equal(plans.trialCancelBy(now, 'Asia/Tokyo'), 'Dec 31');
-    assert.equal(plans.trialCancelBy(now, 'America/Los_Angeles'), 'Dec 30');
-    assert.equal(plans.trialCancelBy(now, 'Not/AZone'), 'Dec 30');
-    assert.equal(plans.trialCancelBy(now, undefined), 'Dec 30');
-    assert.equal(plans.trialCancelBy(now, 42), 'Dec 30');
+    const now = Date.parse('2026-12-27T20:00:00Z'); // 7 day trial ends 01-03 20:00 UTC = 01-04 05:00 Tokyo
+    assert.equal(plans.trialCancelBy(now, 'Asia/Tokyo'), 'Jan 4');
+    assert.equal(plans.trialCancelBy(now, 'America/Los_Angeles'), 'Jan 3');
+    assert.equal(plans.trialCancelBy(now, 'Not/AZone'), 'Jan 3');
+    assert.equal(plans.trialCancelBy(now, undefined), 'Jan 3');
+    assert.equal(plans.trialCancelBy(now, 42), 'Jan 3');
     // Frozen clock: Tokyo and Pago Pago land on different dates (Codex 2026-12-27: a live clock can share one).
     const Frozen = class extends Date { static now() { return now; } };
     const frozen = load('src/lib/server/billing-state.ts', {
@@ -86,14 +86,14 @@ async function main() {
     }, {}, { Date: Frozen });
     created = []; pending = null;
     await frozen.pendingCheckout({ id: 'u1' }, 'token', null, 'starter', 'monthly', 'https://mavya.test', true, null, 'Asia/Tokyo');
-    const tokyo = 'Dec 31';
-    assert.equal(created[0].custom_text.submit.message, `"Subscribe" starts your 3-day free trial. $0 today. Cancel before ${tokyo} and pay nothing.`);
+    const tokyo = 'Jan 4';
+    assert.equal(created[0].custom_text.submit.message, `"Subscribe" starts your 7-day free trial. $0 today. Cancel before ${tokyo} and pay nothing.`);
     // Reopened from another zone while that checkout is still open: replaced, never the old (maybe later) date.
     expired = [];
     await frozen.pendingCheckout({ id: 'u1' }, 'token', null, 'starter', 'monthly', 'https://mavya.test', true, null, 'Pacific/Pago_Pago');
-    const pago = 'Dec 30';
+    const pago = 'Jan 3';
     assert.equal(expired.length, 1, 'old checkout expired');
-    assert.equal(created.at(-1).custom_text.submit.message, `"Subscribe" starts your 3-day free trial. $0 today. Cancel before ${pago} and pay nothing.`);
+    assert.equal(created.at(-1).custom_text.submit.message, `"Subscribe" starts your 7-day free trial. $0 today. Cancel before ${pago} and pay nothing.`);
     // Same zone again: the open checkout is reused, not remade.
     const n = created.length;
     await frozen.pendingCheckout({ id: 'u1' }, 'token', null, 'starter', 'monthly', 'https://mavya.test', true, null, 'Pacific/Pago_Pago');
@@ -101,8 +101,8 @@ async function main() {
   });
   await ok('trial checkout says "not charged today" above the card button; paid checkout does not', async () => {
     const { params } = await checkout(true);
-    const by = new Date(Date.now() + 3 * 864e5).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Etc/GMT+12' });
-    assert.equal(params.custom_text.submit.message, `"Subscribe" starts your 3-day free trial. $0 today. Cancel before ${by} and pay nothing.`);
+    const by = new Date(Date.now() + 7 * 864e5).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'Etc/GMT+12' });
+    assert.equal(params.custom_text.submit.message, `"Subscribe" starts your 7-day free trial. $0 today. Cancel before ${by} and pay nothing.`);
     assert.ok(!/[\u2013\u2014]/.test(params.custom_text.submit.message), 'no dashes');
     assert.equal((await checkout(false)).params.custom_text, undefined);
   });
@@ -120,7 +120,7 @@ async function main() {
     assert.equal(url, session.url);
     assert.deepEqual(expired, [paidSession]);
     assert.equal(created.length, 2);
-    assert.equal(created[1].subscription_data.trial_period_days, 3);
+    assert.equal(created[1].subscription_data.trial_period_days, 7);
   });
   await ok('an open paid checkout for another plan is replaced too, not blocking the trial', async () => {
     created = []; expired = []; pending = null;
@@ -128,7 +128,7 @@ async function main() {
     const paidSession = pending.session_id;
     const url = await state.pendingCheckout({ id: 'u1' }, 'token', null, 'pro', 'monthly', 'https://mavya.test', true);
     assert.equal(url, session.url); assert.deepEqual(expired, [paidSession]);
-    assert.equal(created[1].line_items[0].price, 'price_pro_monthly'); assert.equal(created[1].subscription_data.trial_period_days, 3);
+    assert.equal(created[1].line_items[0].price, 'price_pro_monthly'); assert.equal(created[1].subscription_data.trial_period_days, 7);
   });
   await ok('same trial terms, other plan: still asks to finish the open checkout', async () => {
     created = []; expired = []; pending = null;
@@ -315,14 +315,14 @@ async function main() {
   const ui = { react: React, 'react/jsx-runtime': require('react/jsx-runtime'), '@/components/pending-link': { __esModule: true, default: (p) => React.createElement('a', { href: p.href }, p.children) }, 'lucide-react': new Proxy({}, { get: () => icon }), '@/components/contact-dialog': { ContactDialog: () => null }, '@/lib/plans': plans };
   const pricing = load('src/components/pricing-page.tsx', { ...ui, '@/components/marketing-chrome': { MarketingFooter: () => null, MarketingHeader: () => null, MavyaMark: () => null } }, {}, { fetch: async () => new Response('{}') });
   const button = (viewer, cycle = 'monthly', id = 'starter') => renderToStaticMarkup(React.createElement(pricing.PlanButton, { plan: plans.planById(id), cycle, viewer }));
-  await ok('pricing: signed out sees the trial and its terms', () => { const h = button({ kind: 'out' }); assert.ok(h.includes('Start free trial')); assert.ok(h.includes('3 days free, then $29/mo')); });
-  await ok('pricing: eligible signed-in sees the trial', () => { const h = button({ kind: 'none', trial: true }, 'annual', 'pro'); assert.ok(h.includes('Start free trial')); assert.ok(h.includes('3 days free, then $29/mo on Starter')); assert.ok(h.includes('href="/start"')); });
+  await ok('pricing: signed out sees the trial and its terms', () => { const h = button({ kind: 'out' }); assert.ok(h.includes('Start free trial')); assert.ok(h.includes('7 days free, then $29/mo')); });
+  await ok('pricing: eligible signed-in sees the trial', () => { const h = button({ kind: 'none', trial: true }, 'annual', 'pro'); assert.ok(h.includes('Start free trial')); assert.ok(h.includes('7 days free, then $29/mo on Starter')); assert.ok(h.includes('href="/start"')); });
   await ok('pricing: ineligible signed-in sees a normal plan button', () => { const h = button({ kind: 'none', trial: false }); assert.ok(h.includes('Choose Starter')); assert.ok(!h.includes('free')); });
   await ok('pricing: a plan holder is not offered a trial', () => { const h = button({ kind: 'plan', plan: 'starter' }, 'monthly', 'pro'); assert.ok(h.includes('Switch to Pro')); assert.ok(!h.includes('free')); });
   const heading = (viewer) => renderToStaticMarkup(React.createElement(pricing.PricingHeading, { viewer }));
   await ok('pricing heading: the trial leads for signed-out, loading and eligible viewers', () => {
     for (const v of [{ kind: 'out' }, { kind: 'loading' }, { kind: 'error' }, { kind: 'none', trial: true }]) {
-      const h = heading(v); assert.ok(h.includes('Try Mavya free for 3 days'), v.kind); assert.ok(h.includes('Make 3 AI hooks on us. $0 today, cancel anytime.'), v.kind); assert.ok(!h.includes('Plans for every creator'), v.kind);
+      const h = heading(v); assert.ok(h.includes('Try Mavya free for 7 days'), v.kind); assert.ok(h.includes('Make 3 AI hooks on us. $0 today, cancel anytime.'), v.kind); assert.ok(!h.includes('Plans for every creator'), v.kind);
     }
   });
   await ok('pricing heading: plan holders and past-trial accounts keep the plain heading', () => {
@@ -333,7 +333,7 @@ async function main() {
   await ok('pricing: FAQ states the trial terms', () => {
     const page = renderToStaticMarkup(React.createElement(pricing.PricingPage));
     assert.ok(page.includes('Is there a free trial?'));
-    assert.ok(page.includes('3 days free with 3 AI hooks on Starter'));
+    assert.ok(page.includes('7 days free with 3 AI hooks on Starter'));
     assert.ok(page.includes('you pay nothing'));
     assert.ok(!page.includes('Is there a free plan?'));
   });
@@ -348,7 +348,7 @@ async function main() {
     const h = plansView({ plan: null, trialEligible: true });
     assert.equal((h.match(/Start free trial/g) || []).length, 3);
     // Founder 2026-12-12: the trial is always Starter monthly, started on /start.
-    assert.equal((h.match(/3 days free, then \$29\/mo/g) || []).length, 3); assert.equal((h.match(/ on Starter/g) || []).length, 2);
+    assert.equal((h.match(/7 days free, then \$29\/mo/g) || []).length, 3); assert.equal((h.match(/ on Starter/g) || []).length, 2);
     assert.ok(!h.includes('$59/mo') || !h.includes('then $59'));
   });
   await ok('Plans: a trial card goes to /start, never to Checkout', () => {

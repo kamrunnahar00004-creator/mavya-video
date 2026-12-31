@@ -70,7 +70,7 @@ ok(/<div className="w-fit max-w-full">\s*<h1 /.test(landing) && /<p className="m
 ok(/text-\[clamp\(24px,calc\(9vw-4px\),38px\)\]/.test(landing), 'hero: phone size follows the screen so the headline is 2 lines (founder 2026-12-29)');
 { const pair = read('src/components/hook-pair.tsx'), lib = read('src/components/library-strip.tsx'), hdr = read('src/components/header-auth.tsx'), chrome = read('src/components/marketing-chrome.tsx'), css = read('src/app/globals.css');
 // Founder 2026-12-29 "brutally check every layout": one CTA style everywhere, tap areas, rhythm, contrast
-ok((compare.match(/btn-primary mt-6 h-\[52px\] w-full text-\[16px\]">Make my viral reel<ArrowRight/g) || []).length === 2 && (compare.match(/\$0 today\. 3 days free\. Cancel anytime\./g) || []).length === 2, 'compare: both CTAs 52px with the arrow and the trial note, like every other CTA');
+ok((compare.match(/btn-primary mt-6 h-\[52px\] w-full text-\[16px\]">Make my viral reel<ArrowRight/g) || []).length === 2 && (compare.match(/\$0 today\. 7 days free\. Cancel anytime\./g) || []).length === 2, 'compare: both CTAs 52px with the arrow and the trial note, like every other CTA');
 ok(/btn-primary relative mt-8 h-\[52px\]/.test(landing), 'last call CTA 52px like the hero');
 ok(/min-h-\[56px\] cursor-pointer list-none/.test(landing) && /<details key=\{f\.q\} className="group px-5">/.test(landing), 'FAQ: the whole row is the tap target');
 ok(/sm:text-\[48px\]">Pick a hook/.test(lib) && /bg-panel py-20 sm:py-24/.test(lib) && /-my-3 inline-flex items-center gap-1\.5 py-3/.test(lib), 'library: heading size and padding like the other sections, 44px link');

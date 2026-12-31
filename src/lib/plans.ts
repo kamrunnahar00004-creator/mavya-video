@@ -28,8 +28,8 @@ export type Plan = {
  * Free trial (founder 2026-11-21): new accounts only, card required at Stripe Checkout, charged when it ends unless
  * cancelled. While trialing the AI hook limit is TRIAL.hooks on every plan (also in migration 0021 mavya_allowance).
  */
-export const TRIAL = { days: 3, hooks: 3 } as const;
-/** The line under a trial button, e.g. "3 days free, then $29/mo". */
+export const TRIAL = { days: 7, hooks: 3 } as const;
+/** The line under a trial button, e.g. "7 days free, then $29/mo" (founder 2026-12-31: 7 days, was 3). */
 export const trialTerms = (p: Plan, cycle: BillingCycle) => `${TRIAL.days} days free, then ${cycle === "annual" ? `$${p.yearly}/yr` : `$${p.price}/mo`}`;
 /**
  * The day the trial ends, in the buyer's time zone ("Dec 30"), for "Cancel before Dec 30 and pay nothing" above the

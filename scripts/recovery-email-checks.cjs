@@ -11,7 +11,7 @@ process.chdir(path.join(__dirname, '..'));
 
 let checks = 0;
 const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
-const EXPECTED = 45;
+const EXPECTED = 46;
 const tpl = load('src/lib/recovery-email.ts');
 const H = 3600_000;
 const LINK = 'https://mavya.app/start';
@@ -26,6 +26,7 @@ finish('recovery-email-checks', EXPECTED, () => checks, async () => {
   const B = [0, 1, 2].map((i) => tpl.recoveryEmail('signup', i, LINK, STOP, true));
   const B0 = tpl.recoveryEmail('signup', 0, LINK, STOP, false);
   const every = [...A, ...B, B0];
+  { const all = JSON.stringify(every); ok(all.includes('And you try it for 7 days for $0.') && all.includes('$0 today. 7 days free.') && !/3 days|3 free days/.test(all), 'emails say the 7 day trial, never 3 days (founder 2026-12-31)'); }
   ok(JSON.stringify(A.map((m) => m.subject)) === JSON.stringify(['i saved your picks', '$500 a video vs $29 a month', 'one word?']), 'checkout series: card worry, price worry, one-word question');
   ok(JSON.stringify(B.map((m) => m.subject)) === JSON.stringify(['your hook is one tap away', 'how i got 582 users from 1 reel', 'what were you hoping for?']) && B0.subject === 'pick a hook in 1 minute', 'signup series: what they get (picked or not), proof story, what they hoped for');
   ok(A[0].text.includes('- Today you pay $0.\n- We make your hook right away.\n- The day before your plan starts, we email you.\n- Don\'t love it? Cancel in Settings before then and pay nothing.') && A[0].html.includes('<ul'), 'A1: the four plain facts about the card, as a list');

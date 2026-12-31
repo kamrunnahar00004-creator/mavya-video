@@ -31,7 +31,7 @@ function Shell({ children }: { children?: React.ReactNode }) {
         </div>
         <div className="mt-9 flex flex-col items-center gap-3">
           <Link href="/start" className="btn-primary h-[52px] px-6 text-[16px] sm:px-8">Make my viral reel<ArrowRight className="h-4 w-4" /></Link>
-          <p className="text-[13.5px] font-semibold text-soft">$0 today. 3 days free. Cancel anytime.</p>
+          <p className="text-[13.5px] font-semibold text-soft">$0 today. 7 days free. Cancel anytime.</p>
         </div>
       </div>
     </section>
