@@ -69,7 +69,7 @@ function world({ meta = {}, media = {}, reserve = 'job', runs: seedRuns = {} } =
   return { mod, users, runs, jobs, calls };
 }
 
-finish('start-flow-checks', 168, () => checks, async () => {
+finish('start-flow-checks', 173, () => checks, async () => {
   // The hooks: the whole library, same rule as the app's library (founder 2026-12-12), most viewed first.
   {
     const lib = [{ id: 'a', owner: 'curated', mediaId: 'a.mp4', views: 10 }, { id: 'b', owner: 'curated', mediaId: 'b.mp4', views: 900 }, { id: 'c', mediaId: 'c.mp4', views: 50 }, ...Object.values(REFS)];
@@ -350,6 +350,42 @@ finish('start-flow-checks', 168, () => checks, async () => {
       const cases = [['listavolt.lovable.app', 'Listavolt'], ['https://www.getmavya.com/pricing', 'Getmavya'], ['app.notion.so', 'Notion'], ['shop.co.uk', 'Shop'], ['myapp.vercel.app', 'Myapp'], ['Listavolt', 'Listavolt'], ['budget buddy', 'budget buddy'], ['', 'your app'], ['your app', 'your app'], ['user:pass@evil.com/x', 'your app'], ['https://u:p@evil.com/x', 'Evil'], ['x'.repeat(40), 'your app'], ['a'.repeat(40) + '.com', 'your app'], ['token=abc123', 'your app'], ['Bearer abc123', 'your app'], ['my key', 'your app'], ['sk_live_abcdef', 'your app'], ['a1b2c3d4e5f6', 'your app'], ['App 2', 'App 2'], ['Notes+', 'Notes+'], ['one two three four five', 'your app']];
       const bad = cases.filter(([i, want]) => site.appName(i) !== want).map(([i, want]) => `${i.slice(0, 20)} -> ${site.appName(i)} (want ${want})`);
       ok(bad.length === 0, `appName: links read as the app's name, names as typed, nothing or too long says your app ${bad.join('; ')}`);
+    }
+    {
+      // klg* 2026-12-31: 5 daily reads spent on a Facebook link, all failing (login wall).
+      const site = load('src/lib/site-name.ts');
+      const cases = [['facebook.com', 'Facebook'], ['m.facebook.com', 'Facebook'], ['www.instagram.com', 'Instagram'], ['tiktok.com', 'TikTok'], ['x.com', 'X'], ['twitter.com', 'X'], ['threads.net', 'Threads'], ['LinkedIn.com', 'LinkedIn'], ['fb.me', 'Facebook'], ['facebook.com.', 'Facebook'], ['notfacebook.com', null], ['facebook.com.evil.io', null], ['linktr.ee', null], ['stan.store', null], ['mavya.app', null], ['box.com', null]];
+      const bad = cases.filter(([i, want]) => site.socialSite(i) !== want).map(([i, want]) => `${i} -> ${site.socialSite(i)} (want ${want})`);
+      ok(bad.length === 0, `socialSite: social login walls by host and subdomain, look-alikes and link pages pass ${bad.join('; ')}`);
+      const prod = read('src/lib/server/product-read.ts');
+      // Run the real reader with counted stubs: a social link must answer 422 with no daily read and no Gemini call.
+      const calls = { budget: 0, gemini: 0, finish: 0 };
+      let answer = { name: '' };
+      class GeminiError extends Error {}
+      const reader = load('src/lib/server/product-read.ts', {
+        '@/lib/server/ai-budget': { beginAI: async () => { calls.budget++; return { token: 't' }; }, finishAI: async () => { calls.finish++; return Response.json({}); } },
+        '@/lib/server/gemini': { GeminiError, geminiJSON: async () => { calls.gemini++; return answer; } },
+      });
+      const run = { id: 'r1', updatedAt: 'x' };
+      const fb = await reader.readProduct('u', run, 'https://m.facebook.com/kacey');
+      const fbBody = await fb.json();
+      ok(fb.status === 422 && fbBody.error === "We can't open Facebook pages. Use your own website, or describe it in the box below." && calls.budget === 0 && calls.gemini === 0, `Analyze: a social link answers 422 before any daily read or AI call (${fb.status} ${calls.budget} ${calls.gemini})`);
+      const empty = await reader.readProduct('u', run, 'kacey.example');
+      const emptyBody = await empty.json();
+      ok(empty.status === 422 && emptyBody.error === "Couldn't read that page. Check the link, or describe it in the box below." && calls.budget === 1 && calls.gemini === 1 && calls.finish === 0, `Analyze: a page with nothing read points at the describe box (${empty.status} ${emptyBody.error})`);
+      ok(prod.includes('anything a person sells or\noffers online: a course, coaching, a community, a shop or a service') && prod.includes('If the site cannot be opened or offers nothing at all, answer {"name": ""}.') && !prod.includes('is not a software product'), 'Analyze: any online business is read, not only software (klg*, a mom coach)');
+      // The calendar analyzer: same guard, before the plan check, the daily claim and Gemini.
+      const pc = { claim: 0, gemini: 0, sub: 0 };
+      const posts = load('src/app/api/posts/app/route.ts', {
+        '@/lib/server/scheduled-posts': { claimAnalysis: async () => { pc.claim++; return true; }, saveAnalysis: async () => null },
+        '@/lib/server/posts-route': { postsUser: async () => ({ who: 'u' }), noStore: (r) => r, unavailable: () => Response.json({}, { status: 503 }) },
+        '@/lib/server/gemini': { GeminiError, geminiJSON: async () => { pc.gemini++; return { name: '' }; } },
+        '@/lib/server/usage': { adminUser: async () => false, subscriptionOf: async () => { pc.sub++; return { plan: 'starter' }; } },
+        '@/lib/scheduled-posts': load('src/lib/scheduled-posts.ts'),
+      });
+      const pr = await posts.POST(new Request('https://mavya.app/api/posts/app', { method: 'POST', body: JSON.stringify({ url: 'www.instagram.com/kacey', rev: '1' }) }));
+      const prBody = await pr.json();
+      ok(pr.status === 422 && prBody.error === "We can't open Instagram pages. Use your own website, or type your link and hashtags yourself." && pc.claim === 0 && pc.gemini === 0 && pc.sub === 0, `calendar analyzer: a social link answers 422 before any daily analysis or AI call (${pr.status} ${pc.claim} ${pc.gemini})`);
     }
     {
       const fan = load('src/lib/card-fan.ts');

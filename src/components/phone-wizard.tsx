@@ -359,6 +359,10 @@ function Ready(p: Props & { src: string; onComputer: () => void; onStep: (n: num
 function Computer(p: Props & { src: string; onBack: () => void }) {
   const h = useHandoff(p.runId, p.src, p.title);
   const [copied, setCopied] = useState(false);
+  /** The tile tapped last: the tiles looked like buttons and did nothing (edw*, 2026-12-31: "Add your app demo" tapped
+   *  10 times), so a tap now says where that part is done. Temporary until the phone gets its own demo step. */
+  const [tapped, setTapped] = useState<string | null>(null);
+  const note = useRef<HTMLParagraphElement>(null);
   const tiles = [
     { icon: Clapperboard, label: "Add your app demo", tone: "bg-accent-tint text-accent" },
     { icon: Type, label: "Text on screen", tone: "bg-texttrack-tint text-texttrack" },
@@ -385,12 +389,16 @@ function Computer(p: Props & { src: string; onBack: () => void }) {
         <h2 className="mt-3 text-[26px] font-black leading-[1.1] tracking-[-0.03em]">The rest is on your computer</h2>
         <div className="mt-4 grid grid-cols-2 gap-2">
           {tiles.map(({ icon: Icon, label, tone }) => (
-            <div key={label} className="flex items-center gap-2.5 border border-line bg-panel px-2.5 py-3 text-[13.5px] font-bold leading-tight">
+            <button key={label} type="button" onClick={() => { setTapped(label); requestAnimationFrame(() => note.current?.scrollIntoView({ block: "nearest" })); }} aria-pressed={tapped === label} className={`flex items-center gap-2.5 border bg-panel px-2.5 py-3 text-left text-[13.5px] font-bold leading-tight ${tapped === label ? "border-accent" : "border-line"}`}>
               <span className={`flex h-8 w-8 shrink-0 items-center justify-center ${tone}`}><Icon className="h-[17px] w-[17px]" /></span>
               {label}
-            </div>
+            </button>
           ))}
         </div>
+        {/* Always mounted, so screen readers hear the first tap too (Codex 2026-12-31). */}
+        <p ref={note} role="status" className={tapped ? "mt-3 border-l-[3px] border-accent bg-accent-tint px-3 py-2.5 text-[14px] font-semibold leading-snug text-text" : "sr-only"}>
+          {tapped ? `${tapped} works on your computer, not on the phone yet. ${h.mail.state === "sent" ? "Open the link we emailed you on your computer." : h.mail.state === "sending" ? "We're emailing you the link now. Open it on your computer." : "Email yourself the link below, then open it on your computer."}` : ""}
+        </p>
       </div>
       <div className="shrink-0 space-y-2 border-t border-line px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
         <div role="status" className={`flex items-center gap-2.5 px-3 py-2.5 text-[13.5px] font-bold ${h.mail.state === "sent" ? "bg-soundtrack-tint text-soundtrack" : "bg-raised text-muted"}`}>

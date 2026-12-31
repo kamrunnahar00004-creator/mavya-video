@@ -1,4 +1,5 @@
 import { claimAnalysis, saveAnalysis } from "@/lib/server/scheduled-posts";
+import { socialSite } from "@/lib/site-name";
 import { noStore, postsUser, unavailable } from "@/lib/server/posts-route";
 import { GeminiError, geminiJSON } from "@/lib/server/gemini";
 import { adminUser, subscriptionOf } from "@/lib/server/usage";
@@ -36,6 +37,9 @@ export async function POST(request: Request) {
   const raw = typeof body?.url === "string" ? body.url.trim().slice(0, 500) : "";
   const domain = domainOf(raw);
   if (!domain) return Response.json({ error: "Enter your app's website, e.g. yourapp.com" }, { status: 400 });
+  // A login wall: nothing to read, so no AI call and no daily analysis spent (klg* 2026-12-31, a Facebook link).
+  const social = socialSite(domain);
+  if (social) return Response.json({ error: `We can't open ${social} pages. Use your own website, or type your link and hashtags yourself.` }, { status: 422 });
   const parsed = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
   // Only the site's address and page: no query, credentials or port tricks reach the prompt.
   const url = `https://${parsed.hostname}${parsed.pathname}`;

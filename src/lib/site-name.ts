@@ -69,3 +69,19 @@ export function appName(site: string): string {
   else name = labels[labels.length - 2];
   return name.length <= 32 ? name.charAt(0).toUpperCase() + name.slice(1) : "your app";
 }
+
+/** Social sites the AI can't open (login walls): their name for the message, or null. klg* 2026-12-31 spent all 5
+ *  daily reads on a Facebook link, each one failing. Subdomains count (m.facebook.com, www.instagram.com). */
+const SOCIAL: [RegExp, string][] = [
+  [/(^|\.)(facebook\.com|fb\.com|fb\.me)$/, "Facebook"],
+  [/(^|\.)instagram\.com$/, "Instagram"],
+  [/(^|\.)tiktok\.com$/, "TikTok"],
+  [/(^|\.)(x\.com|twitter\.com)$/, "X"],
+  [/(^|\.)threads\.(net|com)$/, "Threads"],
+  [/(^|\.)linkedin\.com$/, "LinkedIn"],
+];
+export function socialSite(host: string): string | null {
+  const h = host.toLowerCase().replace(/\.$/, "");
+  for (const [re, name] of SOCIAL) if (re.test(h)) return name;
+  return null;
+}

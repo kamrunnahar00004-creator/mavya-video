@@ -1,6 +1,7 @@
 import "server-only";
 import { beginAI, finishAI } from "@/lib/server/ai-budget";
 import { GeminiError, geminiJSON } from "@/lib/server/gemini";
+import { socialSite } from "@/lib/site-name";
 import type { ProductBrief, Run } from "@/lib/types";
 
 /**
@@ -11,8 +12,10 @@ import type { ProductBrief, Run } from "@/lib/types";
  */
 const PROMPT = `Open this website and read it: {URL}
 
-It is a software product (an app, a website, a SaaS or an AI tool). Its founder will film a short-form marketing video:
-a hook, then a demo of the product on their laptop or phone screen. Write the brief they need, from what the site
+It is usually a software product (an app, a website, a SaaS or an AI tool), but it can be anything a person sells or
+offers online: a course, coaching, a community, a shop or a service. If it is not software, its own pages are the
+product: the demo films the offer, what you get and how to join, on the phone or laptop screen. Its founder will
+film a short-form marketing video: a hook, then a demo of the product on their laptop or phone screen. Write the brief they need, from what the site
 actually says. Never invent features, prices, numbers or customers that are not on the site.
 
 Answer with only this JSON, no other text:
@@ -26,7 +29,7 @@ Answer with only this JSON, no other text:
   "demoFlow": ["3 to 6 concrete steps to film, in order, ending on the wow moment. Each one: the screen's name, the exact action with the button or field quoted as the site writes it, and what appears, e.g. Library: tap 'Use this hook' under the 5.6M-view reel (quote only words the site really shows)"],
   "uiWords": ["up to 20 exact words the product shows on screen, each quoted as the site writes it, then in brackets what it is and where, e.g. 'Use this hook' (button under each library reel), 'Viral library' (screen title), '5.6M' (view count on a library reel). Only real product UI, not the website's own menu (Log in, Pricing, FAQ)"]
 }
-If the site cannot be opened or is not a software product, answer {"name": ""}.`;
+If the site cannot be opened or offers nothing at all, answer {"name": ""}.`;
 
 /** The brief for `input` (a website), saved on the run. Answers like the route: the updated run, or an error. */
 export async function readProduct(who: string, run: Run, input: unknown): Promise<Response> {
@@ -41,6 +44,9 @@ export async function readProduct(who: string, run: Run, input: unknown): Promis
   } catch {
     return Response.json({ error: "Enter your website, e.g. yourapp.com" }, { status: 400 });
   }
+  // A login wall: nothing to read, so no AI call and no daily read spent; the description box works instead.
+  const social = socialSite(url.hostname);
+  if (social) return Response.json({ error: `We can't open ${social} pages. Use your own website, or describe it in the box below.` }, { status: 422 });
 
   // `previous` lets the result land while the seller keeps editing other steps (migration 0017).
   const budget = await beginAI(who, run, "product", { url: url.toString(), previous: run.product ?? null });
@@ -65,7 +71,7 @@ export async function readProduct(who: string, run: Run, input: unknown): Promis
     // The product's real on-screen words, so the script can name exact buttons (founder 2026-11-27: very specific).
     uiWords: list(brief?.uiWords, 20).map((w) => w.slice(0, 120)),
   };
-  if (!clean.name) return Response.json({ error: "Couldn't read a product on that site. Check the link." }, { status: 422 });
+  if (!clean.name) return Response.json({ error: "Couldn't read that page. Check the link, or describe it in the box below." }, { status: 422 });
   // A new product makes the old script stale.
   return finishAI(who, run, "product", budget.token!, { product: { url: url.toString(), brief: clean, at: new Date().toISOString() }, script: null });
 }

@@ -253,6 +253,11 @@ ok(/if \(sentFor\.has\(runId\) \|\| tried\.has\(runId\)\) return;/.test(next) &&
     ok(/transform: translateY\(calc\(-50% - 3rem\)\)/.test(kf) && /transform: translateY\(calc\(50% \+ 3rem\)\)/.test(kf) && !/\btop:/.test(kf), 'scan light moves with transform, never top (no layout work every frame)');
     ok(/\.scanline \{ visibility: hidden; \}/.test(css) && ['src/components/generate-progress.tsx', 'src/components/script-section.tsx'].every((f) => read(f).includes('<span aria-hidden className="scanline absolute inset-0" />')), 'scan light: full-box band in both places; hidden under less motion');
   }
-  assert.equal(checks, 160);
+  // edw* 2026-12-31: the computer screen's tiles looked tappable and did nothing (10 taps on "Add your app demo").
+  const comp = wiz.slice(wiz.indexOf('function Computer('));
+  ok(/<button key=\{label\} type="button" onClick=\{\(\) => \{ setTapped\(label\); requestAnimationFrame\(\(\) => note\.current\?\.scrollIntoView\(\{ block: "nearest" \}\)\); \}\}/.test(comp) && !/<div key=\{label\}/.test(comp), 'computer screen: every tile is a button that answers a tap and scrolls the answer into view (Codex)');
+  ok(/\$\{tapped\} works on your computer, not on the phone yet\./.test(comp) && /<p ref=\{note\} role="status" className=\{tapped \? /.test(comp) && !/\{tapped && \(/.test(comp), 'computer screen: a tapped tile says it works on the computer, in a status line that is always mounted (Codex)');
+  ok(/Open the link we emailed you on your computer\./.test(comp) && /We're emailing you the link now\. Open it on your computer\./.test(comp) && /Email yourself the link below, then open it on your computer\./.test(comp), 'computer screen: the tile note points at the emailed link, the one being sent, or at sending it (Codex)');
+  assert.equal(checks, 163);
   console.log(`phone-version-checks: ${checks} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });
