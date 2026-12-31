@@ -1403,7 +1403,9 @@ export function RunView() {
   );
 
   return (
-    <div className="card flex h-full flex-col overflow-hidden">
+    // Phones: fixed over the whole screen (bug 2026-12-31, QA demo account on a slowed Android: opening a video from
+    // Videos, the app's top bar and tabs left ~7 s late and the whole step screen jumped up 66 px).
+    <div className={phoneWidth ? "fixed inset-0 z-30 flex flex-col overflow-hidden bg-bg" : "card flex h-full flex-col overflow-hidden"}>
       {/* Phones (founder 2026-12-01): one full screen per step, like an app; the same pieces as the computer's steps. */}
       {phoneWidth ? (
         <PhoneWizard
@@ -1525,7 +1527,7 @@ export function RunView() {
               {productStep}
             </Block>
 
-            <Block n={2} title="Steal a hook that already works" done={stepDone[1]} open={tabStep === 2} summary={stepSummary[1]} tab>
+            <Block n={2} title="Pick a hook that already works" done={stepDone[1]} open={tabStep === 2} summary={stepSummary[1]} tab>
               {!source && hook.source === "describe" && hook.describeReady && hook.describe?.trim() ? (
                 <div className="flex items-center gap-4 rounded-2xl border border-line bg-panel p-4">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-tint text-[22px] font-black leading-none text-accent">&ldquo;</span>

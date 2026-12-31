@@ -227,7 +227,7 @@ export function RunsList() {
         ) : runs.length === 0 ? (
           <div className="mx-auto flex max-w-[380px] flex-col items-center gap-4 pt-20 text-center">
             <div className="text-[20px] font-bold">Make your first video</div>
-            <p className="text-[14.5px] text-muted">Steal a hook that already went viral, put your character in it, then show your product.</p>
+            <p className="text-[14.5px] text-muted">Pick a hook that already went viral, put your character in it, then show your product.</p>
             <button type="button" onClick={() => void newRun()} disabled={creating} className="btn-primary px-5 py-2.5 text-[14px]">
               <Plus className="h-4 w-4" strokeWidth={2.6} />
               New video

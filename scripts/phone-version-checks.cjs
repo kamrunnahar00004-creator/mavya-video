@@ -12,14 +12,15 @@ const read = (f) => fs.readFileSync(f, 'utf8');
   // Save to phone: share sheet with the fetched video on a phone; a download everywhere else.
   {
     const shared = [], downloads = [];
-    let coarse = true, canShare = true, shareError = null;
+    let coarse = true, canShare = true, shareError = null, ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)';
     const doc = { body: { appendChild() {} }, createElement: () => { const a = { click() { downloads.push([a.href, a.download]); }, remove() {} }; return a; } };
-    const nav = { canShare: () => canShare, share: async (d) => { if (shareError) throw shareError; shared.push(d.files[0].name); } };
+    const nav = { get userAgent() { return ua; }, canShare: () => canShare, share: async (d) => { if (shareError) throw shareError; shared.push(d.files[0].name); } };
     const g = { navigator: nav, document: doc, window: { matchMedia: () => ({ matches: coarse }) }, fetch: async () => ({ ok: true, blob: async () => new Blob(['x'], { type: 'video/mp4' }) }), File: class { constructor(parts, name) { this.name = name; } }, DOMException, AbortController };
     const s = load('src/lib/save-to-phone.ts', {}, {}, g);
     eq(s.canSaveToPhone(), true, 'a phone with a share sheet for videos: Save to phone');
     coarse = false; eq(s.canSaveToPhone(), false, 'a mouse (desktop): download instead'); coarse = true;
     canShare = false; eq(s.canSaveToPhone(), false, 'no file sharing (some in-app browsers): download instead'); canShare = true;
+    ua = 'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 [FB_IAB/FB4A;FBAV/450.0]'; eq(s.canSaveToPhone(), false, 'Android (Chrome or Facebook in-app): download, its share sheet has no save (bug 2026-12-31: 4 taps, nothing changed)'); ua = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)';
     eq(await s.saveToPhone('/api/media/a.mp4', 'Hook.mp4'), 'downloaded', 'not fetched yet: downloads at once (the tap must not wait)');
     eq(downloads.at(-1)[0], '/api/media/a.mp4', 'the download is the same file');
     await new Promise((r) => setTimeout(r, 10));
@@ -239,6 +240,19 @@ ok(/if \(sentFor\.has\(runId\) \|\| tried\.has\(runId\)\) return;/.test(next) &&
   ok(/onClearHook=\{\(\) => \{ hookUploadSeq\.current\+\+; save\(\{ sourceRefId: null, hook: \{ \.\.\.hook, source: undefined, describeReady: false \} \}\); \}\}/.test(rv), 'Change clears the hook and any old description (Codex)');
   ok(/passAppStep\(run\.id\);\s*setProductOk\(run\.id\);\s*setPicked\(stayOnComputer\);\s*\}\}\s*onSave/.test(rv), 'sending app notes also remembers the app step (Codex)');
   ok(/No viral hooks to show right now\. Use Upload or Describe\./.test(rv) && !/Loading hooks\.\.\./.test(rv), 'an empty library says so (never stuck on Loading)');
-  assert.equal(checks, 154);
+  // Bugs found 2026-12-31 with the QA demo account on a slowed Android phone (first H03 trial edw* came this way).
+  ok(wiz.includes('const [hookWas, setHookWas] = useState(p.done[1]);') && wiz.includes('if (p.done[1] && screen === 2 && p.hookTab === "library") setMoved(3);'), 'picking a hook moves on to the face screen in one tap (was: a second identical "Use this hook" was needed)');
+  ok(rv.includes('<div className={phoneWidth ? "fixed inset-0 z-30 flex flex-col overflow-hidden bg-bg" : "card flex h-full flex-col overflow-hidden"}>') && read('src/components/route-skeleton.tsx').includes('${detail ? "max-md:fixed max-md:inset-0 max-md:z-30 max-md:rounded-none" : ""}'), 'phones: a video and its loading screen cover the whole screen, so the app bar leaving late never makes it jump (was 66 px)');
+  {
+    const ui = ['src/components/runs-list.tsx', 'src/components/run-view.tsx', 'src/components/phone-wizard.tsx', 'src/components/start-flow.tsx', 'src/components/landing.tsx'].map(read).join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+    ok(!/\bsteal\b/i.test(ui), 'no "steal" in the app or landing copy (founder ad-safe rule; the empty Videos screen said "Steal a hook")');
+  }
+  {
+    const css = read('src/app/globals.css');
+    const kf = css.slice(css.indexOf('@keyframes scanline'), css.indexOf('@keyframes scanline') + 200);
+    ok(/transform: translateY\(calc\(-50% - 3rem\)\)/.test(kf) && /transform: translateY\(calc\(50% \+ 3rem\)\)/.test(kf) && !/\btop:/.test(kf), 'scan light moves with transform, never top (no layout work every frame)');
+    ok(/\.scanline \{ visibility: hidden; \}/.test(css) && ['src/components/generate-progress.tsx', 'src/components/script-section.tsx'].every((f) => read(f).includes('<span aria-hidden className="scanline absolute inset-0" />')), 'scan light: full-box band in both places; hidden under less motion');
+  }
+  assert.equal(checks, 160);
   console.log(`phone-version-checks: ${checks} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });

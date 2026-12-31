@@ -240,11 +240,19 @@ input[type="range"] {
 }
 
 /* Step 3: a scan line sweeping down the character while a hook generates. */
+/* The scan light over a face while a hook is made. Moved with transform, never top (bug 2026-12-31: animating top
+   re-laid the page every frame for the whole wait; Clarity showed a layout shift score of 1.1 and phones paid for it).
+   The element covers its box; the 6rem band sits at its middle, so translateY(+-(50% + 3rem)) runs it from just above
+   the top to just below the bottom. */
 @keyframes scanline {
-  from { top: -6rem; }
-  to { top: 100%; }
+  from { transform: translateY(calc(-50% - 3rem)); }
+  to { transform: translateY(calc(50% + 3rem)); }
 }
-.scanline { top: -6rem; animation: scanline 2.2s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+.scanline {
+  background: linear-gradient(to bottom, transparent calc(50% - 3rem), color-mix(in srgb, var(--accent) 45%, transparent) 50%, transparent calc(50% + 3rem));
+  will-change: transform;
+  animation: scanline 2.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .handheld,
@@ -253,6 +261,8 @@ input[type="range"] {
   .scanline {
     animation: none;
   }
+  /* Still, the band would sit across the middle of the face: hidden instead (it was parked above the box before). */
+  .scanline { visibility: hidden; }
 }
 
 /* Landing: the strip of hooks under the hero moves sideways (the list is doubled, so -50% loops seamlessly). */

@@ -24,7 +24,7 @@ export function GenerateProgress({ photo, who, startedAt, estimate }: { photo: s
         // eslint-disable-next-line @next/next/no-img-element
         <img src={photo} alt="" className="absolute inset-0 h-full w-full object-cover object-top opacity-45 saturate-50" />
       )}
-      <span className="scanline absolute inset-x-0 h-24 bg-gradient-to-b from-transparent via-accent/45 to-transparent" />
+      <span aria-hidden className="scanline absolute inset-0" />
       <div className="absolute inset-x-3 bottom-3 rounded-xl bg-black/70 p-3 text-white backdrop-blur-sm">
         <div className="flex items-baseline justify-between gap-2">
           <span key={stage} className="fade-in text-[13px] font-bold">{stage}</span>

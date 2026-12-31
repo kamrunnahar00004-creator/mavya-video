@@ -476,7 +476,7 @@ function Making() {
   return (
     <div className="absolute inset-0 overflow-hidden bg-ink">
       <img src="/start/faces/olivia.webp" alt="" className="absolute inset-0 h-full w-full object-cover object-top opacity-45 saturate-50" />
-      <span className="scanline absolute inset-x-0 h-24 bg-gradient-to-b from-transparent via-accent/45 to-transparent" />
+      <span aria-hidden className="scanline absolute inset-0" />
       <div className="absolute inset-x-2.5 bottom-2.5 bg-black/70 p-2.5 text-white backdrop-blur-sm">
         <div className="flex items-baseline justify-between gap-2">
           <span key={stage} className="fade-in text-[12.5px] font-bold">{stage}</span>

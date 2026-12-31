@@ -99,6 +99,16 @@ export function PhoneWizard(p: Props) {
     setToFace(false);
     if (screen === 2) setMoved(3);
   }
+  // A hook picked on this screen moves on to the face screen (bug 2026-12-31, QA demo account: the preview's "Use this
+  // hook" only picked it, then a second identical "Use this hook" at the bottom was needed; one tap left people stuck).
+  // Only when it changes from not picked to picked: coming back to a hook already picked stays on this screen. Only for
+  // Viral hooks (a pick is instant there); Upload and Describe keep their own move-on (toFace), which leaving the screen
+  // cancels, so a late upload never moves anyone by itself (Codex 2026-12-31).
+  const [hookWas, setHookWas] = useState(p.done[1]);
+  if (p.done[1] !== hookWas) {
+    setHookWas(p.done[1]);
+    if (p.done[1] && screen === 2 && p.hookTab === "library") setMoved(3);
+  }
   const continueApp = () => {
     const form = document.getElementById(PRODUCT_FORM) as HTMLFormElement | null;
     if (form) form.requestSubmit(); else nextFromApp();

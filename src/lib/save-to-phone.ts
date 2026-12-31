@@ -10,10 +10,16 @@
 const ready = new Map<string, { done: Promise<Blob | null>; stop: AbortController }>();
 const blobs = new Map<string, Blob>();
 
-/** A phone with a share sheet that takes video files. Desktop browsers answer false (they download instead). */
+/**
+ * A phone with a share sheet that saves videos to Photos (iPhone: Save Video). Desktop browsers answer false (they
+ * download instead). Android too (bug 2026-12-31, first H03 trial edw*: 4 taps on Save to phone, then gave up): its
+ * share sheet lists apps but has no save option, so they closed it and nothing changed. A plain download there lands
+ * in Downloads, which the Gallery shows, and the button says Downloaded.
+ */
 export function canSaveToPhone(): boolean {
   try {
     if (typeof navigator === "undefined" || typeof navigator.canShare !== "function") return false;
+    if (/Android/i.test(navigator.userAgent ?? "")) return false;
     if (!window.matchMedia("(pointer: coarse)").matches) return false;
     return navigator.canShare({ files: [new File([], "video.mp4", { type: "video/mp4" })] });
   } catch {
