@@ -454,4 +454,18 @@ check('a failed share says what really happened (a download, not saved to the ph
   assert.doesNotMatch(src, /Saved\. Open Instagram/);
 });
 
+// Codex round 7 (2027-01-01).
+check('a failed upload throws only after every running upload ended (uploading never clears early)', () => {
+  const fn = src.slice(src.indexOf('async function uploadInOrder('), src.indexOf('/** What plays at the playhead'));
+  assert.match(fn, /while \(next < files\.length && !failed\)/);
+  assert.match(fn, /try \{ out\[i\] = await clipFromFile\(files\[i\]\); \} catch \(error\) \{ failed \?\?= \{ error \}; \}/);
+  assert.ok(fn.indexOf('await Promise.all') < fn.indexOf('if (failed) throw'));
+});
+check('Check your shots: grid centred for 2 or 3 shots, picked ring drawn over the video', () => {
+  const fn = src.slice(src.indexOf('function CheckShots('), src.indexOf('function LikeThis('));
+  assert.match(fn, /gridTemplateColumns: `repeat\(\$\{Math\.min\(4, ids\.length\)\}, minmax\(0, 150px\)\)`/);
+  assert.match(fn, /grid justify-center/);
+  assert.ok(fn.indexOf('<video') < fn.indexOf('border-[3px] border-[#4da3ff]'), 'ring after the video, so on top');
+});
+
 console.log(`phone-editor: ${n} checks pass`);

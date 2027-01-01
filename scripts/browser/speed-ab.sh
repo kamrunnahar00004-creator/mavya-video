@@ -61,7 +61,8 @@ cat > "$WORK/db.json" <<JSON
 JSON
 mkdir -p "$WORK/before" "$WORK/after"
 (cd "$ROOT" && git archive "$BEFORE" | tar -x -C "$WORK/before")
-(cd "$ROOT" && git ls-files -co --exclude-standard | grep -v '^\.env' | grep -v '^\.data/' | tar -cf - -T - | tar -xf - -C "$WORK/after")
+# Local mockups that never ship (AGENTS.md: never committed) stay out: they are not type-checked with the app.
+(cd "$ROOT" && git ls-files -co --exclude-standard | grep -v '^\.env' | grep -v '^\.data/' | grep -vE '^(src/app/design-demo/|public/design-demo/|public/phone-demo/|founder/|docs/onboarding-phone-final)' | tar -cf - -T - | tar -xf - -C "$WORK/after")
 prepare "$WORK/before"; prepare "$WORK/after"
 for side in before after; do
   echo "speed-ab: building $side"

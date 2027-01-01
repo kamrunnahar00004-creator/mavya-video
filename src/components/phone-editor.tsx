@@ -532,13 +532,17 @@ export function PhoneEditor(p: PhoneEditorProps) {
 async function uploadInOrder(files: File[]): Promise<Clip[]> {
   const out: Clip[] = new Array(files.length);
   let next = 0;
+  // A failed upload stops new ones, and the error comes only after every upload still running has ended, so "uploading"
+  // never clears while one is still going (Codex 2027-01-01).
+  let failed: { error: unknown } | null = null;
   const worker = async () => {
-    while (next < files.length) {
+    while (next < files.length && !failed) {
       const i = next++;
-      out[i] = await clipFromFile(files[i]);
+      try { out[i] = await clipFromFile(files[i]); } catch (error) { failed ??= { error }; }
     }
   };
   await Promise.all(Array.from({ length: Math.min(3, files.length) }, worker));
+  if (failed) throw (failed as { error: unknown }).error;
   return out;
 }
 
