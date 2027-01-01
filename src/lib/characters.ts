@@ -15,6 +15,9 @@ export const PHOTO_SINCE: Record<string, string> = { summer: "2026-11-08T06:40:0
 // picture links so browsers fetch the new one at once (Wren, 2026-12-22).
 const ver = (id: string) => (PHOTO_SINCE[id] ? `?v=${Date.parse(PHOTO_SINCE[id]) / 1000}` : "");
 
+/** Men in the cast (tagged by looking at every picture, 2027-01-01). Everyone else is a woman. Phone face chips use it. */
+export const MEN = new Set(["jake", "liam", "marcus", "minho", "noah", "kenji", "andre", "owen", "arjun", "malik", "ethan", "jun", "max", "ryan"]);
+
 export const CHARACTERS = [
   "olivia", "zuri", "mei", "jake", "summer", "ella", "diya", "sienna", "simone", "yuna", "liam",
   "ava", "amara", "isla", "hana", "marcus", "mia", "riya", "jada", "freya", "minho",
@@ -23,6 +26,6 @@ export const CHARACTERS = [
   "tala", "chloe", "owen", "quinn", "nia", "leah", "jiwoo", "arjun", "sophie", "ananya",
   "grace", "lily", "malik", "hannah", "linh", "zoe", "ethan", "kate", "kayla", "jun",
   "josie", "xiao", "tess", "ayo", "max", "molly", "meera", "kim", "ryan", "piper", "wren",
-].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), src: `/characters/${id}.jpg`, view: `/characters/view/${id}.webp${ver(id)}`, thumb: `/characters/thumbs/${id}.jpg${ver(id)}` }));
+].map((id) => ({ id, name: id[0].toUpperCase() + id.slice(1), man: MEN.has(id), src: `/characters/${id}.jpg`, view: `/characters/view/${id}.webp${ver(id)}`, thumb: `/characters/thumbs/${id}.jpg${ver(id)}` }));
 
 export const characterById = (id: string | undefined) => CHARACTERS.find((c) => c.id === id) ?? null;

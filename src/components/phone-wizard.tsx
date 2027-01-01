@@ -46,6 +46,8 @@ type Props = {
   facePending?: boolean;
   /** Face Upload: a photo still uploading; Make my hook waits for it (never the old face; Codex 2026-12-21). */
   faceBusy?: boolean;
+  /** The seller opened "A photo of you" or "Describe a person": the face shown in the grid before is not used. */
+  faceMode?: "upload" | "describe";
   onUseFace?: () => void;
   hookLibrary: React.ReactNode;
   uploadPanel: React.ReactNode;
@@ -183,7 +185,7 @@ export function PhoneWizard(p: Props) {
         {step === 3 && (
           <>
             <h2 className={TITLE}>Pick your AI face</h2>
-            <p className={SUB}>No filming. Pick who does your hook.</p>
+            <p className={SUB}>No filming. They do the hook for you.</p>
             <div className="mt-5">{p.character}</div>
           </>
         )}
@@ -213,10 +215,10 @@ export function PhoneWizard(p: Props) {
             )}
             {p.gen.error && <p role="alert" className="text-[13px] font-semibold text-red-600">{p.gen.error}</p>}
             {p.facePending ? (
-              <button type="button" onClick={p.onUseFace} className={BIG_BUTTON}>Use this character<ArrowRight className="h-5 w-5" /></button>
+              <button type="button" onClick={p.onUseFace} className={BIG_BUTTON}>Use this person<ArrowRight className="h-5 w-5" /></button>
             ) : (
               <button type="button" disabled={!p.ready || p.faceBusy} onClick={() => { go(null); p.onGenerate(); }} className={BIG_BUTTON}>
-                {p.faceBusy ? <><Loader2 className="h-5 w-5 animate-spin" />Uploading your photo</> : <><Sparkles className="h-5 w-5" />{p.ready ? "Make my hook" : !p.done[1] ? "Pick a hook first" : "Pick a character first"}</>}
+                {p.faceBusy ? <><Loader2 className="h-5 w-5 animate-spin" />Uploading your photo</> : <><Sparkles className="h-5 w-5" />{p.ready ? "Make my hook" : !p.done[1] ? "Pick a hook first" : p.faceMode === "upload" ? "Upload your photo first" : p.faceMode === "describe" ? "Describe the person first" : "Pick a face first"}</>}
               </button>
             )}
             {/* Came back from a made hook: a free way back to it, so nothing is made again by accident (Codex). */}

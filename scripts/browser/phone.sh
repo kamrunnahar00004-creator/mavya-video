@@ -29,7 +29,7 @@ cat > "$WORK/.data/db.json" <<JSON
 "runs":[
 {"id":"aaaaaaaa-1111-4111-8111-111111111111","title":"Budget app hook","createdAt":"$NOW","updatedAt":"$NOW","sourceRefId":null,
  "product":{"url":"https://budget.example","brief":$BRIEF,"at":"$NOW"},
- "hook":{"mode":"upload","text":"creators: Am I late or is this new?","clip":null,"avatarIndex":0,"variationIndex":null,"generated":{"src":"/api/media/$H.mp4","seconds":6,"at":"$NOW"}},
+ "hook":{"mode":"upload","text":"creators: Am I late or is this new?","clip":null,"avatarIndex":0,"variationIndex":null,"face":{"kind":"character","id":"mei"},"generated":{"src":"/api/media/$H.mp4","seconds":6,"at":"$NOW"}},
  "demo":{"clip":null,"frame":"none","mode":"clips","clips":[]},"texts":[],"project":null},
 {"id":"aaaaaaaa-2222-4222-8222-222222222222","title":"Untitled video","createdAt":"2026-11-28T10:00:00Z","updatedAt":"2026-11-28T10:00:00Z","sourceRefId":null,
  "hook":{"mode":"upload","text":"","clip":null,"avatarIndex":null,"variationIndex":null},

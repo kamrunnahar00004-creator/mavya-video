@@ -285,7 +285,7 @@ function Row({ k, v }: { k: string; v: string }) {
   return <div className="flex gap-4 py-2.5"><dt className="w-[34%] shrink-0 text-muted">{k}</dt><dd className="min-w-0 font-semibold [overflow-wrap:anywhere]">{v}</dd></div>;
 }
 
-function OwnRow({ icon, title, sub, onClick }: { icon: React.ReactNode; title: string; sub: string; onClick: () => void }) {
+export function OwnRow({ icon, title, sub, onClick }: { icon: React.ReactNode; title: string; sub: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick} className="flex min-h-[72px] w-full items-center gap-3 border-2 border-line-strong p-4 text-left">
       {icon}<span><span className="block text-[16px] font-bold">{title}</span><span className="block text-[14px] text-muted">{sub}</span></span>
@@ -293,17 +293,55 @@ function OwnRow({ icon, title, sub, onClick }: { icon: React.ReactNode; title: s
   );
 }
 
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+/** Sheets open now, and the history entry of the newest (React runs effects twice in development: a sheet that comes
+ *  straight back reuses its own entry, never an old one the Forward button brought back; Codex 2027-01-01). */
+let openSheets = 0;
+let sheetEntry = 0;
+
+/** A bottom sheet. The phone's Back closes it first (its own history entry, like the reel preview; Codex 2027-01-01),
+ *  Escape closes it, and Tab stays inside it; focus goes back to what opened it when it closes. */
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+  // Read while rendering, before the sheet's own Close button takes focus.
+  const [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)));
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    openSheets++;
+    const mark = () => (window.history.state as { mavyaSheet?: number } | null)?.mavyaSheet;
+    if (!sheetEntry || mark() !== sheetEntry) {
+      sheetEntry = Date.now() + Math.random();
+      window.history.pushState({ ...(window.history.state ?? {}), mavyaSheet: sheetEntry }, "");
+    }
+    const mine = sheetEntry;
+    let popped = false;
+    const onPop = () => { popped = true; sheetEntry = 0; closeRef.current(); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.preventDefault(); window.history.back(); return; }
+      if (e.key !== "Tab" || !box.current) return;
+      const all = [...box.current.querySelectorAll<HTMLElement>("button:not([disabled]), [href], input, textarea, [tabindex]:not([tabindex='-1'])")];
+      if (!all.length) return;
+      const first = all[0], last = all[all.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("popstate", onPop);
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+    return () => {
+      openSheets--;
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("keydown", onKey);
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+      // Closed by a choice in the sheet, not by Back: take its entry off, unless a sheet is straight back (development).
+      if (!popped) setTimeout(() => { if (openSheets === 0 && mark() === mine) { sheetEntry = 0; window.history.back(); } }, 0);
+    };
+  }, [opener]);
+  const close = () => window.history.back();
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={title}>
-      <button type="button" aria-label="Close" onClick={onClose} className="absolute inset-0 bg-black/45" />
-      <div className="absolute inset-x-0 bottom-0 bg-panel px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-3">
-        <button type="button" autoFocus onClick={onClose} aria-label="Close" className="mx-auto -mt-2 mb-1 flex h-11 w-20 items-center justify-center"><span className="h-[5px] w-11 bg-line" /></button>
+      <button type="button" tabIndex={-1} aria-label="Close" onClick={close} className="absolute inset-0 bg-black/45" />
+      <div ref={box} className="absolute inset-x-0 bottom-0 bg-panel px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-3">
+        <button type="button" autoFocus onClick={close} aria-label="Close" className="mx-auto -mt-2 mb-1 flex h-11 w-20 items-center justify-center"><span className="h-[5px] w-11 bg-line" /></button>
         <p className="mb-2 text-[19px] font-bold">{title}</p>
         {children}
       </div>

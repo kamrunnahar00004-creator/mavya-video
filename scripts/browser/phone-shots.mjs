@@ -33,7 +33,12 @@ const PAGES = [
   ["wiz-2-upload", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Use your own')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Upload a video'))`], `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Back to viral hooks')`],
   ["wiz-2-describe", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Use your own')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Describe your idea'))`], `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Back to viral hooks')`],
   ["wiz-3", "/studio/aaaaaaaa-3333-4333-8333-333333333333"],
-  ["wiz-3-pick", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('[role=tablist] ~ div button img, div button img')].find(i=>i.alt==='Emma')?.closest('button')`]],
+  ["wiz-3-pick", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`document.querySelector('button[aria-label=Emma]')`]],
+  ["wiz-3-men", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('[aria-label="Who is in the video"] button')].find(b=>b.textContent.trim()==='Men')`]],
+  ["wiz-3-own", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Use your own')`]],
+  // Phone Back with the sheet open: the sheet closes, still on the face step (Codex 2027-01-01). A tap target is run
+  // twice (the wait, then the tap), so the back runs once.
+  ["wiz-3-own-back", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Use your own')`, `(()=>{if(!window.__backed){window.__backed=1;history.back()}return document.body})()`], null, `!document.querySelector('[role=dialog]') && /3 of/.test(document.body.innerText) && /Pick your AI face/.test(document.body.innerText)`],
   // Step 1 with the app already read (back arrow twice: step 3, step 2, step 1).
   ["wiz-1-read", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`document.querySelector('button[aria-label=Back]')`, `document.querySelector('button[aria-label=Back]')`]],
   // A new app: the one field (website or name).
@@ -41,8 +46,8 @@ const PAGES = [
   // No website: only words typed in Describe your app; then Continue and back to Your app.
   ["wiz-1-typed", "/studio/aaaaaaaa-2222-4222-8222-222222222222", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='No, a different app')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='No website? Describe your app')`, `(()=>{const t=document.querySelector('textarea');const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;set.call(t,'A budgeting app for college students. You snap a receipt and it sorts your spending. Show the receipt turning into a chart.');t.dispatchEvent(new Event('input',{bubbles:true}));return document.body})()`]],
   ["wiz-1-typed-back", "/studio/aaaaaaaa-2222-4222-8222-222222222222", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='No, a different app')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='No website? Describe your app')`, `(()=>{const t=document.querySelector('textarea');const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;set.call(t,'A budgeting app for college students. You snap a receipt and it sorts your spending. Show the receipt turning into a chart.');t.dispatchEvent(new Event('input',{bubbles:true}));return document.body})()`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Continue'))`, `document.querySelector('button[aria-label=Back]')`]],
-  ["wiz-3-upload", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Upload'&&b.closest('[aria-label="Who is in the video"]'))`]],
-  ["wiz-3-describe", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Describe')`]],
+  ["wiz-3-upload", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Use your own')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('A photo of you'))`], `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Back to faces')`],
+  ["wiz-3-describe", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Use your own')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Describe a person'))`], `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Back to faces')`],
   ["wiz-5", "/studio/aaaaaaaa-1111-4111-8111-111111111111"],
   ["wiz-6", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Next: add your demo on your computer"],
   ["d-1", "/studio/aaaaaaaa-2222-4222-8222-222222222222"],
@@ -117,7 +122,7 @@ try {
   for (const [dev, dw, dh] of DEVICES) {
   W = dw; H = dh; DEV = dev;
   if (!DESKTOP) await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: true });
-  for (const [name0, path, open, then, after] of PAGES) {
+  for (const [name0, path, open, then, after, expect] of PAGES) {
     const name = DEV ? `${DEV}-${name0}` : name0;
     fakeBusy = name0.startsWith("making");
     // Each page starts fresh: a step passed on an earlier page (same test video) is remembered in local storage and
@@ -138,6 +143,8 @@ try {
       await ev(`(${sel})?.click()`); await sleep(2500);
     }
     await sleep(1500);
+    // What must be true on this page after the taps (a wrong screen is a problem, not just a picture).
+    if (expect && !(await ev(`Boolean(${expect})`))) say(`phone: ${name} EXPECTED: ${expect.slice(0, 100)}`);
     const wide = await ev(`document.documentElement.scrollWidth - innerWidth`);
     if (wide > 0) say(`phone: ${name} scrolls sideways by ${wide}px`);
     // Anything poking past either side of the screen (a cause of "not lining up"), outside sideways scrollers.

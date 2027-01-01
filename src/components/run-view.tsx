@@ -12,6 +12,7 @@ import { ArrowLeft, Check, ChevronDown, Film, FolderOpen, Loader2, PenLine, Refr
 
 import { analyzeVideo } from "@/lib/analyze";
 import { CHARACTERS, characterById } from "@/lib/characters";
+import { PhoneFaceStep } from "@/components/phone-face-step";
 import { DEFAULT_TEXT_STYLE, NEW_TEXT_FONT, NEW_TEXT_SIZE } from "@/lib/studio-data";
 import { type Adjust, speedOf } from "@/lib/adjust";
 import { reconcileGeneration } from "@/lib/generation-edit";
@@ -162,6 +163,8 @@ export function RunView() {
   const [describeHas, setDescribeHas] = useState(false);
   const faceText = useRef("");
   const [facePending, setFacePending] = useState(false);
+  // Phone Describe: the words box is empty now (an erased description is never used; Codex 2027-01-01).
+  const [faceEmpty, setFaceEmpty] = useState(false);
   // The last typed character, kept when the face screen closes and opens again (saved on leaving the box).
   const [faceDraft, setFaceDraft] = useState<string | null>(null);
   const [faceUploading, setFaceUploading] = useState(false);
@@ -1518,7 +1521,7 @@ export function RunView() {
           picked={source ? { thumb: source.analysis?.segments[0]?.thumb ?? source.thumbUrl ?? null, text: source.title } : hook.source === "describe" && hook.describeReady && hook.describe?.trim() ? { thumb: null, text: hook.describe } : null}
           // Change clears the description too, so an old one never comes back on Describe (Codex 2026-12-01).
           onClearHook={() => { hookUploadSeq.current++; save({ sourceRefId: null, hook: { ...hook, source: undefined, describeReady: false } }); }}
-          character={<CharacterStep inline face={hook.face ?? null} mode={hook.faceMode} onMode={(faceMode) => save({ hook: { ...hook, faceMode } })}
+          character={<CharacterStep inline face={hook.face ?? null} mode={hook.faceMode} onMode={(faceMode) => { setFaceEmpty(false); save({ hook: { ...hook, faceMode } }); }} onEmpty={setFaceEmpty}
             // The latest saved hook: a photo that lands after an upload keeps other changes (Codex 2026-12-21).
             onFace={(face) => save({ hook: { ...(runRef.current?.hook ?? hook), face } })}
             draft={faceDraft} onDraft={setFaceDraft} onBusy={setFaceUploading}
@@ -1527,7 +1530,10 @@ export function RunView() {
           facePending={hook.faceMode === "describe" && facePending}
           faceBusy={hook.faceMode === "upload" && faceUploading}
           onUseFace={() => { const text = faceText.current.trim(); if (text) { save({ hook: { ...hook, face: { kind: "described", text } } }); setFacePending(false); setFaceDraft(null); } }}
-          ready={stepDone[1] && Boolean(hook.face)}
+          // Upload or Describe open: only that kind of face counts, never the grid face from before (Make my hook would
+          // make it with someone the seller just moved away from).
+          ready={stepDone[1] && Boolean(hook.face) && (hook.faceMode !== "upload" || hook.face?.kind === "photo") && (hook.faceMode !== "describe" || (hook.face?.kind === "described" && !faceEmpty))}
+          faceMode={hook.faceMode}
           gen={{ busy: making, error: gen.error, startedAt: makingSince }}
           onGenerate={() => startGenerate()}
           facePhoto={facePhoto}
@@ -2005,10 +2011,12 @@ function TitleInput({ value, onSave }: { value: string; onSave: (v: string) => v
 }
 
 /** Step 2, same pattern as step 1: browse the cast (overlay), or upload a photo / describe a character (inline). */
-function CharacterStep({ face, mode, onMode, onFace, inline = false, onPending, draft, onDraft, onBusy }: { face: Hook["face"] | null; mode?: "upload" | "describe"; onMode: (m: "upload" | "describe" | undefined) => void; onFace: (f: Hook["face"]) => void; /** The phone's character screen (founder 2026-12-01): three tabs like the hook screen, the characters right there. */ inline?: boolean;
+function CharacterStep({ face, mode, onMode, onFace, inline = false, onPending, onEmpty, draft, onDraft, onBusy }: { face: Hook["face"] | null; mode?: "upload" | "describe"; onMode: (m: "upload" | "describe" | undefined) => void; onFace: (f: Hook["face"]) => void; /** The phone's character screen (founder 2026-12-01): three tabs like the hook screen, the characters right there. */ inline?: boolean;
   /** Phone Describe: typed words not used yet (null when none), so the big bottom button uses them first and a hook is
    *  never made with the old character (Codex 2026-12-21). */
   onPending?: (text: string | null) => void;
+  /** Phone Describe: the box is empty (the seller erased the words; the old described person must not be used; Codex). */
+  onEmpty?: (empty: boolean) => void;
   /** Phone Describe: the words typed last (kept when the screen closes), and a photo upload in progress. */
   draft?: string | null; onDraft?: (text: string) => void; onBusy?: (busy: boolean) => void }) {
   const [browsing, setBrowsing] = useState(false);
@@ -2060,13 +2068,7 @@ function CharacterStep({ face, mode, onMode, onFace, inline = false, onPending, 
     const photo = face?.kind === "photo" ? face.mediaId : null;
     return (
       <div className="space-y-5">
-        <div role="group" aria-label="Who is in the video" className="grid grid-cols-3 gap-1 rounded-xl bg-raised p-1">
-          {([["characters", "Characters"], ["upload", "Upload"], ["describe", "Describe"]] as const).map(([id, label]) => (
-            <button key={id} type="button" aria-pressed={tab === id} onClick={() => { if (tab !== id) { photoSeq.current++; setBusy(false); onMode(id === "characters" ? undefined : id); } }}
-              className={`h-10 rounded-lg text-[15px] font-semibold transition-colors ${tab === id ? "bg-panel text-text shadow-[0_1px_3px_rgba(28,38,51,0.14)]" : "text-muted"}`}>{label}</button>
-          ))}
-        </div>
-        {tab === "characters" && <CharacterBrowser inline current={face} onPick={(id) => pick({ kind: "character", id })} onPickFace={pick} onClose={() => undefined} />}
+        {tab === "characters" && <PhoneFaceStep current={face ?? null} initial={recentFaces ?? []} loadRecent={() => loadRecentFaces(true, true)} onPick={pick} onOwn={(m) => { photoSeq.current++; setBusy(false); onMode(m); }} />}
         {tab === "upload" && (
           <div>
             {photo && !busy ? (
@@ -2096,15 +2098,16 @@ function CharacterStep({ face, mode, onMode, onFace, inline = false, onPending, 
         {tab === "describe" && (
           <NoteField
             big
-            label="Describe your character"
+            label="Describe the person"
             placeholder="e.g. a woman in her late 20s with curly red hair, in a cozy home office"
             value={draft ?? (face?.kind === "described" ? face.text : "")}
             rows={3}
             onSave={(t) => onDraft?.(t)}
-            onText={(t) => onPending?.(t.trim() && !(face?.kind === "described" && face.text === t.trim()) ? t.trim() : null)}
+            onText={(t) => { onPending?.(t.trim() && !(face?.kind === "described" && face.text === t.trim()) ? t.trim() : null); onEmpty?.(!t.trim()); }}
             chips={["A woman in her 20s with long dark hair and a hoodie", "A guy in his 30s with a beard and glasses", "A student in a dorm room with headphones"]}
           />
         )}
+        {tab !== "characters" && <button type="button" onClick={() => { photoSeq.current++; setBusy(false); onMode(undefined); }} className="min-h-11 text-[15px] font-semibold text-accent">Back to faces</button>}
       </div>
     );
   }
@@ -2224,7 +2227,7 @@ type Recent = { face: Face; still: string | null };
  */
 let recentFaces: Recent[] | null = null;
 let recentLoad: Promise<Recent[]> | null = null;
-function loadRecentFaces(fresh = false): Promise<Recent[]> {
+function loadRecentFaces(fresh = false, strict = false): Promise<Recent[]> {
   if (recentLoad && !fresh) return recentLoad;
   const load = fetchPage<Run>("/api/runs?view=faces").then((page) => {
     const seen = new Set<string>();
@@ -2239,7 +2242,8 @@ function loadRecentFaces(fresh = false): Promise<Recent[]> {
     return recentFaces;
   });
   recentLoad = load.catch(() => { recentLoad = null; return recentFaces ?? []; });
-  return recentLoad;
+  // strict: a failed refresh fails (the phone face step never picks a face from an old list; Codex 2027-01-01).
+  return strict ? load : recentLoad;
 }
 
 /**
