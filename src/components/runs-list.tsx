@@ -2,6 +2,8 @@
 import { flushSync } from "react-dom";
 import { RouteSkeleton } from "@/components/route-skeleton";
 import { ThumbImg } from "@/components/thumb-img";
+import { PhoneHome } from "@/components/phone-home";
+import { usePhoneWidth } from "@/lib/use-phone";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/pending-link";
@@ -103,6 +105,8 @@ export function RunsList() {
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  // Only one of the two screens is mounted: the hidden one would still fetch its pictures, video and usage (Codex).
+  const phone = usePhoneWidth();
 
   useEffect(() => {
     let alive = true;
@@ -183,8 +187,17 @@ export function RunsList() {
 
   if (creating) return <RouteSkeleton path="/studio/new" />;
 
+  async function loadMore() {
+    if (!cursor) return;
+    setLoadingMore(true);
+    try { const page = await fetchPage<Run>("/api/runs?view=summary", cursor); setRuns(old => [...(old ?? []), ...page.items]); setCursor(page.next); } catch { setError("List is unavailable. Try again."); } finally { setLoadingMore(false); }
+  }
+
   return (
-    <div className="card flex h-full flex-col overflow-hidden">
+    <>
+    {/* Phones: the home screen with the newest reel and its next step (founder 2027-01-01). Desktop: the grid below. */}
+    {phone ? <PhoneHome runs={runs} error={error} creating={creating} deleting={deleting} more={{ show: Boolean(cursor), busy: loadingMore, load: () => void loadMore() }} onNew={() => void newRun()} onDelete={(r) => void remove(r)} onRename={(r, t) => void rename(r, t)} /> : (
+    <div className="card hidden h-full flex-col overflow-hidden md:flex">
       <header className="flex items-center gap-3 border-b border-line px-4 py-4 md:gap-4 md:px-6">
         <h1 className="whitespace-nowrap text-[20px] font-bold md:text-[22px]">Your videos</h1>
         {/* Hidden on small phones, so the title and New video fit at 320 px (Codex 2026-11-26). */}
@@ -216,7 +229,7 @@ export function RunsList() {
 
       {/* Phones: two videos side by side (founder 2026-12-01: one filled the whole screen). */}
       <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
-        {cursor && <button type="button" disabled={loadingMore} className="btn-secondary m-4 px-4 py-2" onClick={async () => { setLoadingMore(true); try { const page = await fetchPage<Run>("/api/runs?view=summary", cursor); setRuns(old => [...(old ?? []), ...page.items]); setCursor(page.next); } catch { setError("List is unavailable. Try again."); } finally { setLoadingMore(false); } }}>Load more</button>}
+        {cursor && <button type="button" disabled={loadingMore} className="btn-secondary m-4 px-4 py-2" onClick={() => void loadMore()}>Load more</button>}
       {error && <p role="alert" className="mb-4 text-[13px] text-red-500">{error}</p>}
         {runs === null ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(170px,1fr))] sm:gap-5">
@@ -312,5 +325,7 @@ export function RunsList() {
         )}
       </div>
     </div>
+    )}
+    </>
   );
 }

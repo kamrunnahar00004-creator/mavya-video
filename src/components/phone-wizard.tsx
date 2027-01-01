@@ -1,15 +1,15 @@
 "use client";
 
 import { cloneElement, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Clapperboard, Copy, Download, Laptop, Loader2, Lock, Mail, Music, Pause, Play, Scissors, Sparkles, Type } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Clapperboard, Copy, Download, Laptop, Loader2, Mail, Music, Pause, Play, Scissors, Sparkles, Type } from "lucide-react";
 import Link from "@/components/pending-link";
 import { useHandoff } from "@/components/phone-next";
 // Small on purpose (founder 2026-12-21): the making screen shows at once, without waiting for the big editor file.
 import { GenerateProgress } from "@/components/generate-progress";
 import { WelcomeNote } from "@/components/welcome-note";
 import { WELCOME_COPY } from "@/lib/welcome";
-import { PRODUCT_FORM } from "@/components/product-step";
 import { MavyaMark } from "@/components/marketing-chrome";
+import { screenForPop, stepEntries, stepFix } from "@/lib/phone-steps";
 
 /**
  * Phones (founder 2026-12-01): a video is made one full screen at a time, like an app. 1 Your app (optional),
@@ -36,7 +36,8 @@ type Props = {
   /** Goes up on each Send in step 1. */
   sent?: number;
   onProductDone: () => void;
-  productStep: React.ReactElement<{ big?: boolean; onContinue?: () => void; onFilled?: (filled: boolean) => void }>;
+  /** Step 1 (src/components/phone-app-step.tsx): the wizard adds onDone, which moves on to step 2. */
+  appStep: React.ReactElement<{ onDone?: () => void }>;
   hookTab: HookTab;
   onHookTab: (tab: HookTab) => void;
   // Upload and Describe: what the big bottom button does there (null on Viral hooks, where tapping a hook picks it).
@@ -69,8 +70,6 @@ type Props = {
 };
 
 const SCREENS = 4;
-// The step buttons' names, like each screen's title (StepBar).
-const STEP_NAMES = ["Your app", "Viral hook", "AI face", "Your video"];
 
 export function PhoneWizard(p: Props) {
   // The screen the seller moved to; otherwise the first one that still needs something.
@@ -88,9 +87,6 @@ export function PhoneWizard(p: Props) {
   const screen = p.gen.busy ? 4 : moved === 4 || (moved !== null && moved >= 5 && !p.generated) ? auto : moved ?? auto;
   // Moving anywhere cancels a pending "move on to the face screen" (Codex 2026-12-21).
   const go = (n: number | null) => { setMoved(n); setToFace(false); };
-  // Step 1 Continue: the form reads a typed link and keeps typed words, then moves on; with the form gone (the app
-  // already read and shown as a card) it moves on straight away.
-  const [appFilled, setAppFilled] = useState(false);
   const nextFromApp = () => { p.onProductDone(); go(2); };
   // Each step opens at its top (Codex 2026-12-21: it kept the last screen's scroll, hiding the title and tabs).
   const scroller = useRef<HTMLDivElement>(null);
@@ -109,43 +105,54 @@ export function PhoneWizard(p: Props) {
     setHookWas(p.done[1]);
     if (p.done[1] && screen === 2 && p.hookTab === "library") setMoved(3);
   }
-  const continueApp = () => {
-    const form = document.getElementById(PRODUCT_FORM) as HTMLFormElement | null;
-    if (form) form.requestSubmit(); else nextFromApp();
+  // The phone's own back (Android button, iPhone swipe) goes one step back too (phone plan 2027-01-01): each step
+  // forward adds one history entry marked with its step; going back pops it. Next 16 keeps its router state in these
+  // entries, so the page never reloads.
+  // A video opened straight at step 3 gets entries for 2 and 3, so back walks 3, 2, 1 like the arrow (Codex). The
+  // making screen gets none (it always shows while making); Ready and the computer screen get theirs.
+  useEffect(() => {
+    const at = (window.history.state as { mavyaStep?: number } | null)?.mavyaStep ?? 1;
+    const fix = stepFix((window.history.state as { mavyaStep?: number } | null)?.mavyaStep, screen);
+    if (fix !== null) window.history.replaceState({ mavyaStep: fix }, "");
+    else for (const n of stepEntries(at, screen)) window.history.pushState({ mavyaStep: n }, "");
+  }, [screen]);
+  // Back while making: the hook keeps making and its screen stays; when it lands the wizard shows Ready, never an
+  // older step left behind the making screen (Codex).
+  const busy = useRef(p.gen.busy);
+  useEffect(() => { busy.current = p.gen.busy; }, [p.gen.busy]);
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const s = (e.state as { mavyaStep?: number } | null)?.mavyaStep;
+      setMoved(screenForPop(s, busy.current));
+      setToFace(false);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  // The back arrow uses the same history entry when there is one, so the arrow and the phone's back never drift apart.
+  const stepBack = (to: number) => {
+    if ((window.history.state as { mavyaStep?: number } | null)?.mavyaStep === screen) window.history.back();
+    else go(to);
   };
 
   if (screen === 4) return <Making {...p} />;
-  if (screen === 5 && p.generated) return <Ready {...p} src={p.generated.src} onComputer={() => go(6)} onStep={(n) => go(n === 4 ? 5 : n)} />;
-  if (screen === 6 && p.generated) return <Computer {...p} src={p.generated.src} onBack={() => go(5)} />;
+  if (screen === 5 && p.generated) return <Ready {...p} src={p.generated.src} onComputer={() => go(6)} onBack={() => stepBack(3)} />;
+  if (screen === 6 && p.generated) return <Computer {...p} src={p.generated.src} onBack={() => stepBack(5)} />;
 
   const step = screen;
-  const jump = (n: number) => {
-    const to = n === 4 ? 5 : n;
-    // Leaving step 1 by the step bar still reads a typed link and keeps typed words (Codex 2026-12-21): the form's submit
-    // runs at once (requestSubmit), then the tapped step wins over its "go to the hook screen".
-    if (step === 1 && n !== 1 && appFilled) continueApp();
-    go(to);
-  };
+  // Back goes one step back (phone plan 2027-01-01, founder-approved mockups); step 1 goes to the videos list.
+  const back = () => stepBack(step - 1);
+  if (step === 1) return (
+    <div className="flex h-full flex-col bg-bg">
+      <TopBar step={1} onBack="home" />
+      {cloneElement(p.appStep, { onDone: nextFromApp })}
+    </div>
+  );
   return (
     <div className="flex h-full flex-col bg-bg">
-      <div className="flex shrink-0 items-center gap-1.5 px-1.5 pt-1">
-        {/* The Mavya logo goes back to the videos list (founder 2026-12-21: no "New hook" title, no step-back arrow); the
-            step buttons below move between steps. */}
-        <HomeLogo />
-        <span className="flex-1" />
-        <span className="pr-3 text-[13px] font-bold text-soft">{step} of {SCREENS}</span>
-      </div>
-      <StepBar step={step} done={p.done} made={Boolean(p.generated)} onJump={jump} />
+      <TopBar step={step} onBack={back} />
 
       <div ref={scroller} className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-4 pb-4 pt-5">
-        {step === 1 && (
-          <>
-            {/* Same look and words as the first screen of /start (founder 2026-12-21). */}
-            <h2 className={TITLE}>What&apos;s your app?</h2>
-            <p className={SUB}>We&apos;ll write a viral hook and demo script for your app.</p>
-            <div className="mt-6">{cloneElement(p.productStep, { big: true, onContinue: nextFromApp, onFilled: setAppFilled })}</div>
-          </>
-        )}
         {step === 2 && (
           <>
             <h2 className={TITLE}>Pick a viral hook</h2>
@@ -188,17 +195,6 @@ export function PhoneWizard(p: Props) {
       </div>
 
       <div className="shrink-0 space-y-1.5 border-t border-line bg-bg px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
-        {step === 1 && (
-          <>
-            {/* Like /start: one big Continue (live once something is typed, or the app is read) and a quiet Skip under it.
-                Continue reads a typed link itself, so a typed link is never dropped (Codex 2026-12-01 rule kept). */}
-            <button type="button" disabled={!p.done[0] && !appFilled} onClick={continueApp} className={BIG_BUTTON}>
-              Continue<ArrowRight className="h-5 w-5" />
-            </button>
-            {/* Always there, like /start (founder 2026-12-21: this step is never a must). */}
-            <button type="button" onClick={() => { p.onProductDone(); go(2); }} className="h-11 w-full text-[16px] font-semibold text-muted">Skip for now</button>
-          </>
-        )}
         {step === 2 && (p.picked || !p.hookAction ? (
           <button type="button" disabled={!p.done[1]} onClick={() => go(3)} className={BIG_BUTTON}>
             {p.done[1] ? <>Use this hook<ArrowRight className="h-5 w-5" /></> : "Pick a hook first"}
@@ -227,6 +223,8 @@ export function PhoneWizard(p: Props) {
                 {p.faceBusy ? <><Loader2 className="h-5 w-5 animate-spin" />Uploading your photo</> : <><Sparkles className="h-5 w-5" />{p.ready ? "Make my hook" : !p.done[1] ? "Pick a hook first" : "Pick a character first"}</>}
               </button>
             )}
+            {/* Came back from a made hook: a free way back to it, so nothing is made again by accident (Codex). */}
+            {p.generated && !p.facePending && <button type="button" onClick={() => go(5)} className="h-11 w-full text-[16px] font-semibold text-muted">Back to my hook</button>}
           </>
         )}
       </div>
@@ -234,41 +232,23 @@ export function PhoneWizard(p: Props) {
   );
 }
 
-/** The step buttons (founder 2026-12-21): real buttons that jump to a step, named like each screen's title. A tick means
- *  the step is really done (not just passed), the open one is blue, and the video is locked until the hook is made.
- *  dark: on the finished hook's video. */
-function StepBar({ step, done, made, onJump, dark = false }: { step: number; done: boolean[]; made: boolean; onJump: (n: number) => void; dark?: boolean }) {
+/** The top of every step screen (phone plan 2027-01-01, founder-approved mockups; replaces the 2026-12-21 step buttons):
+ *  back one step, the Mavya logo to the videos list, "N of 4", and a thin progress bar. dark: over a video. */
+function TopBar({ step, onBack, dark = false }: { step: number; onBack: (() => void) | "home"; dark?: boolean }) {
+  const btn = "flex h-11 w-11 items-center justify-center";
   return (
-    <nav aria-label="Steps" className="grid shrink-0 grid-cols-4 gap-1.5 px-4 pt-2 max-[359px]:gap-1 max-[359px]:px-3">
-      {STEP_NAMES.map((name, i) => {
-        const n = i + 1;
-        const open = n < 4 || made;
-        const here = n === step;
-        const ok = done[i];
-        const look = here ? "border-accent bg-accent text-white"
-          : dark ? (open ? "border-white/30 bg-black/45 text-white backdrop-blur-sm active:bg-black/60" : "border-transparent bg-black/30 text-white/50")
-          : open ? "border-line-strong bg-panel text-text active:bg-raised" : "border-transparent bg-raised text-soft";
-        return (
-          <button key={name} type="button" disabled={!open} onClick={() => onJump(n)} aria-current={here ? "step" : undefined}
-            aria-label={`${name}${ok ? ", done" : ""}${open ? "" : ", made after your hook"}`}
-            className={`flex h-10 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-0.5 text-[12px] tracking-[-0.01em] font-semibold transition-colors ${look}`}>
-            {/* Below 360px wide the tick and lock go, so the names fit (the button's name still says it; Codex 2026-12-21). */}
-            {ok && !here ? <Check aria-hidden className={`h-3.5 w-3.5 shrink-0 max-[359px]:hidden ${dark ? "text-white" : "text-accent"}`} strokeWidth={3} /> : !open ? <Lock aria-hidden className="h-3 w-3 shrink-0 max-[359px]:hidden" /> : null}
-            {name}
-          </button>
-        );
-      })}
-    </nav>
-  );
-}
-
-/** The Mavya logo: back to the videos list (founder 2026-12-21: no "New hook" title, no step-back arrow). */
-function HomeLogo({ dark = false }: { dark?: boolean }) {
-  return (
-    <Link href="/studio" aria-label="Mavya: back to videos" className={`flex h-11 items-center gap-2 px-2.5 ${dark ? "text-white" : ""}`}>
-      <MavyaMark className="h-7 w-7" />
-      <span className="text-[17px] font-bold tracking-tight">Mavya</span>
-    </Link>
+    <div className={`relative z-10 shrink-0 px-2 pt-[max(4px,env(safe-area-inset-top))] ${dark ? "text-white" : "text-text"}`}>
+      <div className="flex h-11 items-center justify-between">
+        {onBack === "home"
+          ? <Link href="/studio" aria-label="Back to videos" className={btn}><ArrowLeft className="h-6 w-6" /></Link>
+          : <button type="button" onClick={onBack} aria-label="Back" className={btn}><ArrowLeft className="h-6 w-6" /></button>}
+        <Link href="/studio" aria-label="Mavya: back to videos" className={btn}><MavyaMark className="h-8 w-8" /></Link>
+        <span className={`min-w-11 whitespace-nowrap pr-1 text-right text-[13px] font-bold ${dark ? "text-white/70" : "text-soft"}`}>{step} of {SCREENS}</span>
+      </div>
+      <div role="progressbar" aria-label={`Step ${step} of ${SCREENS}`} aria-valuemin={0} aria-valuemax={SCREENS} aria-valuenow={step} className={`mx-2 mt-1.5 h-1.5 ${dark ? "bg-white/20" : "bg-line"}`}>
+        <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${(step / SCREENS) * 100}%` }} />
+      </div>
+    </div>
   );
 }
 
@@ -277,12 +257,8 @@ function Making(p: Props) {
   return (
     <div className="relative flex h-full flex-col bg-ink text-white">
       <GenerateProgress photo={p.facePhoto} who={p.who} startedAt={p.gen.startedAt} estimate={p.estimate} />
-      <div className="relative z-10 flex items-center px-1.5 pt-1">
-        {/* Same as the step screens: the Mavya logo goes back to the videos list (founder 2026-12-21). */}
-        <HomeLogo dark />
-        <span className="flex-1" />
-        <span className="pr-3 text-[13px] font-bold text-white/70">4 of {SCREENS}</span>
-      </div>
+      {/* Leaving is safe: the hook keeps being made on the server and waits in Videos. */}
+      <TopBar step={4} onBack="home" dark />
       {p.welcome ? (
         // Above the progress card, on a shade so the words read over any face photo.
         <div className="relative z-10 mb-28 mt-auto bg-[linear-gradient(transparent,rgba(13,17,23,0.88)_35%)] px-5 pb-4 pt-16">
@@ -299,7 +275,7 @@ function Making(p: Props) {
 }
 
 /** 5: the hook, full screen like a reel, with Save to phone and the way to the computer. */
-function Ready(p: Props & { src: string; onComputer: () => void; onStep: (n: number) => void }) {
+function Ready(p: Props & { src: string; onComputer: () => void; onBack: () => void }) {
   const h = useHandoff(p.runId, p.src, p.title);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
@@ -320,11 +296,8 @@ function Ready(p: Props & { src: string; onComputer: () => void; onStep: (n: num
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(0,0,0,0.5)_0%,transparent_22%,transparent_42%,rgba(13,17,23,0.95)_68%)]" />
       {/* Same top as the step screens (founder 2026-12-21): the logo goes to the videos list, the step buttons go back to
           change the hook or the face. */}
-      <div className="relative z-10 flex items-center justify-between px-1.5 pt-1">
-        <HomeLogo dark />
-        {p.canRedo && <button type="button" onClick={p.onRedo} className="px-3 py-2 text-[13.5px] font-bold">Redo</button>}
-      </div>
-      <div className="relative z-10"><StepBar dark step={4} done={p.done} made onJump={p.onStep} /></div>
+      <TopBar step={4} onBack={p.onBack} dark />
+      {p.canRedo && <div className="relative z-10 flex justify-end px-3 pt-2"><button type="button" onClick={p.onRedo} className="min-h-11 bg-black/45 px-3 text-[14px] font-bold">Redo</button></div>}
       <div className="pointer-events-none relative z-10 mt-auto space-y-3 px-4 pb-[max(20px,env(safe-area-inset-bottom))]">
         {p.gen.error && <p role="alert" className="pointer-events-auto bg-red-600/90 px-3 py-2 text-[13px] font-semibold">{p.gen.error}</p>}
         <div className="flex items-center gap-2.5">

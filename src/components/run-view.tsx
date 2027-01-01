@@ -39,6 +39,8 @@ const HistoryPanel = dynamic(() => loadHistoryPanel().then(m => m.HistoryPanel))
 /** Hovering My files fetches its code and its list, so the click opens it at once (founder 2026-11-09). */
 const warmFiles = () => { void loadHistoryPanel(); void loadFiles().catch(() => undefined); };
 import { ProductStep, newHookLines, readProduct, writeScript } from "@/components/product-step";
+import { PhoneAppStep } from "@/components/phone-app-step";
+import type { SellerApp } from "@/lib/apps";
 import { RunPreview, claimPlayback } from "@/components/run-preview";
 import { LowHooksBar, OutOfHooksDialog } from "@/components/out-of-hooks";
 import type { HookAccount } from "@/lib/out-of-hooks";
@@ -339,6 +341,30 @@ export function RunView() {
   }, [id, takeAI, save]);
 
   /** Analyze: the site is read in the background; step 1 stays open for the optional context until Send or step 2. */
+  // Phone step 1 "Which app is this reel for?": the seller's apps from past reels (one small read, no AI), loaded with
+  // the page so the step never waits on it.
+  const [apps, setApps] = useState<SellerApp[] | null>(null);
+  // Loaded again after this reel's app changes, so the list never points at an app that moved (Codex).
+  const [appsKey, setAppsKey] = useState(0);
+  useEffect(() => {
+    if (!phoneWidth) return;
+    let live = true;
+    fetch("/api/apps", { signal: AbortSignal.timeout(5000) })
+      .then((r) => (r.ok ? r.json() : { apps: [] }))
+      .then((d: { apps?: unknown }) => { if (live) setApps(Array.isArray(d.apps) ? (d.apps as SellerApp[]) : []); })
+      .catch(() => { if (live) setApps([]); });
+    return () => { live = false; };
+  }, [phoneWidth, appsKey]);
+  /** Takes the app fields of a run the server sent back (copy or clear), keeping every other unsaved edit. */
+  const takeApp = useCallback((u: Run) => {
+    setRun((r) => {
+      if (r?.id !== u.id) return r;
+      const next = { ...r, product: u.product ?? null, productNotes: u.productNotes ?? "", productScreens: u.productScreens ?? [], script: u.script ?? null };
+      runRef.current = next;
+      return next;
+    });
+  }, []);
+
   const analyzeProduct = useCallback((url: string) => {
     setProductJob({ runId: id, url });
     setAnalyzedHere(id);
@@ -346,8 +372,11 @@ export function RunView() {
     setPicked(stayOnComputer);
     void readProduct(id, url).then(({ run: r, error }) => {
       if (liveId.current !== id) return;
+      // A read the seller moved away from (a new app picked on the phone) never comes back on screen (Codex).
+      if (productJobRef.current?.url !== url) return;
       if (r?.product) {
         takeAI(r);
+        setAppsKey((k) => k + 1);
         setProductJob((job) => (job?.url === url ? null : job));
         // The clip may already be picked: write the script now. Otherwise picking it does.
         const cur = runRef.current;
@@ -1304,6 +1333,51 @@ export function RunView() {
                 }}
               />
   );
+  // Phone step 1 (phone plan 2027-01-01, founder-approved app-step mockup).
+  const appStep = (
+    <PhoneAppStep
+      product={run.product ?? null}
+      reading={productReading}
+      host={host}
+      error={job?.error ?? null}
+      apps={apps}
+      onRead={analyzeProduct}
+      words={Boolean(run.productNotes?.trim() || run.productScreens?.length)}
+      onUseApp={async (app) => {
+        // Queued edits land first, so an older save can never bring the last app's words back; a save that failed (it
+        // would retry later) stops the switch (Codex).
+        if (!(await waitRunSaves(run.id))) return false;
+        const res = await fetch(`/api/runs/${run.id}/product`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ fromRun: app.runId, url: app.url }) }).catch(() => null);
+        const u = res?.ok ? ((await res.json().catch(() => null)) as Run | null) : null;
+        setAppsKey((k) => k + 1);
+        if (!u?.product) return false;
+        takeApp(u);
+        // The hook may already be picked: the script is written again for this app.
+        const cur = runRef.current;
+        if (cur?.sourceRefId || (cur?.hook.source === "describe" && cur.hook.describeReady)) void writePlan();
+        return true;
+      }}
+      onNewApp={async () => {
+        if (!(await waitRunSaves(run.id))) return false;
+        const res = await fetch(`/api/runs/${run.id}/product`, { method: "DELETE" }).catch(() => null);
+        const u = res?.ok ? ((await res.json().catch(() => null)) as Run | null) : null;
+        if (!u) return false;
+        takeApp(u);
+        // A site read still running belongs to the old app: forgotten now, not on the next render (Codex).
+        productJobRef.current = null;
+        setProductJob(null);
+        setAppsKey((k) => k + 1);
+        return true;
+      }}
+      onWords={(words) => {
+        // The latest copy: a new app was just cleared, so the old words are already gone (Codex rule: no mixing).
+        if (words !== ((runRef.current ?? run).productNotes ?? "")) save({ productNotes: words });
+        const cur = runRef.current ?? run;
+        if (cur.sourceRefId || (cur.hook.source === "describe" && cur.hook.describeReady)) requestScript(words);
+        setProductSent((n) => n + 1);
+      }}
+    />
+  );
   const sendDescribe = (describe: string) => {
     hookUploadSeq.current++;
     save({ hook: { ...hook, source: "describe", describe, describeReady: true } });
@@ -1417,7 +1491,7 @@ export function RunView() {
           productPassed={productOk === run.id || appStepPassed(run.id)}
           sent={productSent}
           onProductDone={() => { passAppStep(run.id); setProductOk(run.id); setPicked(undefined); }}
-          productStep={productStep}
+          appStep={appStep}
           hookTab={hook.source === "upload" || hook.source === "describe" ? hook.source : "library"}
           onHookTab={(t) => { hookUploadSeq.current++; save({ hook: { ...hook, source: t === "library" ? undefined : t } }); }}
           hookLibrary={refs.length ? <SourcePicker onLoadMore={refCursor ? async () => { const p = await libraryMore(refCursor); setRefs(old => [...new Map([...p.items, ...(old ?? [])].map(r => [r.id,r])).values()]); setRefCursor(p.next); } : undefined} refs={refs} source={null} onRefsChange={setRefs} onPick={pickHook} onClear={() => undefined} /> : <p className="py-8 text-center text-[14px] text-muted">No viral hooks to show right now. Use Upload or Describe.</p>}

@@ -49,7 +49,7 @@ export async function listPage(kind: Kind, who: string, request: Request) {
     let batchAfter = after;
     let continuation = false;
     for (let batch = 0; batch < (size === ALL_REFERENCES ? 8 : 1) && rows.length < size; batch++) {
-      let query = createSupabaseAdminClient().from(table).select(kind === "assets" ? "media_id,name,kind,created_at" : kind === "references" ? (compact ? compactSelect : refSummary ? "id,owner,created_at,refStyle:data->ai->style," + refKeys.map(k => k + ":data->" + k).join(",") : "id,owner,data,created_at") : runSelect ?? (summary ? "id,created_at,title:data->>title,updatedAt:data->>updatedAt,sourceRefId:data->>sourceRefId,hook:data->hook,demo:data->demo,product:data->product,sounds:data->sounds,sound:data->sound" : "id,data,created_at"));
+      let query = createSupabaseAdminClient().from(table).select(kind === "assets" ? "media_id,name,kind,created_at" : kind === "references" ? (compact ? compactSelect : refSummary ? "id,owner,created_at,refStyle:data->ai->style," + refKeys.map(k => k + ":data->" + k).join(",") : "id,owner,data,created_at") : runSelect ?? (summary ? "id,created_at,title:data->>title,updatedAt:data->>updatedAt,sourceRefId:data->>sourceRefId,hook:data->hook,demo:data->demo,product:data->product,sounds:data->sounds,sound:data->sound,productNotes:data->>productNotes,exports:data->exports" : "id,data,created_at"));
       query = kind === "references" ? curatedOnly ? query.eq("owner", "curated") : query.or(`owner.eq.curated,user_id.eq.${who}`) : query.eq("user_id", who);
       // A deleted video is hidden from every list (Delete video keeps it stored for My files).
       if (kind === "runs") query = query.is("data->>deletedAt", null);
@@ -82,9 +82,11 @@ export async function listPage(kind: Kind, who: string, request: Request) {
   if (summary) items = items.map(value => {
     const run = value as Run;
     return { id: run.id, title: run.title, createdAt: run.createdAt, updatedAt: run.updatedAt, sourceRefId: run.sourceRefId,
-      hook: { source: run.hook.source, describeReady: run.hook.describeReady, describe: run.hook.describe?.trim() ? "yes" : "", face: run.hook.face ? {} : null, generated: run.hook.generated ? {src: run.hook.generated.src} : undefined },
+      hook: { text: run.hook.text, source: run.hook.source, describeReady: run.hook.describeReady, describe: run.hook.describe?.trim() ? "yes" : "", face: run.hook.face ? {} : null, generated: run.hook.generated ? {src: run.hook.generated.src} : undefined },
       demo: { clip: run.demo.clip, clips: run.demo.clips?.map(c => ({ id: c.id, mediaId: c.mediaId, src: c.src })) },
-      product: run.product?.brief ? {brief: {}} : null, productNotes: run.productNotes?.trim() ? "yes" : undefined, sounds: run.sounds?.length ? [{}] : run.sounds, sound: run.sound ? {} : null
+      // The phone home groups reels by app (name, else website) and shows the newest finished reel only.
+      product: run.product?.brief ? {url: run.product.url, brief: {name: run.product.brief.name}} : null,
+      exports: run.exports?.length ? [run.exports.at(-1)!].map(x => ({ src: x.src, seconds: x.seconds, at: x.at })) : undefined, productNotes: run.productNotes?.trim() ? "yes" : undefined, sounds: run.sounds?.length ? [{}] : run.sounds, sound: run.sound ? {} : null
     } as Run;
   });
   if (summary) {

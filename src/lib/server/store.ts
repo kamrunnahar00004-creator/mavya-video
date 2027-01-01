@@ -6,6 +6,7 @@ import path from "node:path";
 import { r2Enabled, downloadTo, objectInfo, objectSize, putObject, putObjectIfUnchanged, signedGet, signedPut } from "@/lib/server/r2";
 import { authEnabled, createSupabaseAdminClient } from "@/lib/supabase/server";
 import type { Asset, Reference, Run } from "@/lib/types";
+import { distinctApps, type SellerApp } from "@/lib/apps";
 import { byGeneration, ownSaves, saveIdOf, staleEdit } from "@/lib/edit-version";
 
 /**
@@ -193,6 +194,21 @@ export async function getRunStored(id: string, who: string): Promise<Run | null>
   const { data, error } = await db().from("runs").select("data").eq("id", id).eq("user_id", who).maybeSingle<Pick<RunRow, "data">>();
   if (error) throw error;
   return data?.data ?? null;
+}
+
+/** The seller's apps from their past reels, newest first, each once (phone step 1; src/lib/apps.ts). */
+export async function recentApps(who: string): Promise<SellerApp[]> {
+  type Row = { id: string; product: Run["product"] | null };
+  let rows: Row[];
+  if (!cloud()) {
+    rows = (await readDb()).runs.filter((x) => x.product?.brief && !x.deletedAt).sort((a, b) => (b.product!.at > a.product!.at ? 1 : -1)).map((r) => ({ id: r.id, product: r.product ?? null }));
+  } else {
+    const { data, error } = await db().from("runs").select("id, product:data->product")
+      .eq("user_id", who).is("data->>deletedAt", null).not("data->product->>at", "is", null).order("data->product->>at", { ascending: false }).limit(60).returns<Row[]>();
+    if (error) throw error;
+    rows = data ?? [];
+  }
+  return distinctApps(rows);
 }
 
 /**

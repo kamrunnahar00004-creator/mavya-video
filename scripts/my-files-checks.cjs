@@ -203,7 +203,7 @@ finish('my-files-checks', EXPECTED, () => checks, async () => {
     // Codex 2026-11-09 round 3: product delete refuses a deleted video; the used-hooks read is batched too; a save
     // records the video's current picks before replacing them.
     const product = fs.readFileSync('src/app/api/runs/[id]/product/route.ts', 'utf8');
-    ok(/if \(!\(await getRun\(id, who\)\)\) return Response\.json\(\{ error: "Not found" \}, \{ status: 404 \}\);\n  const updated = await updateRun\(id, \{ product: null, script: null \}, who\);/.test(product), 'product delete on a deleted video: refused');
+    ok(/if \(!\(await getRun\(id, who\)\)\) return Response\.json\(\{ error: "Not found" \}, \{ status: 404 \}\);\n[\s\S]{0,200}const updated = await updateRun\(id, \{ product: null, script: null, productNotes: "", productScreens: \[\] \}, who\);/.test(product), 'product delete on a deleted video: refused');
     ok(/slices\.map\(\(slice\) => every\(\(a, b\) => db\.from\("library"\)/.test(server), 'the used-hooks read is batched');
     ok(/const seeded = pickedWith\(current\.picked, current, current\.updatedAt\);/.test(route), 'a save records the current picks first');
     {
