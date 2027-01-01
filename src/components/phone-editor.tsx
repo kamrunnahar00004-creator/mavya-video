@@ -455,6 +455,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
             { icon: SplitSquareHorizontal, label: "Split", on: split },
             { icon: Gauge, label: "Speed", on: () => setSheet({ kind: "speed", id: seg.id }) },
             { icon: Trash2, label: "Delete", on: remove },
+            // Live test 2027-01-01: a picked shot had no way back to Text / Sound (the hook and text rows have Close).
+            { icon: X, label: "Close", on: () => setPick(null) },
           ]} />
         )}
         {tools === "hook" && (

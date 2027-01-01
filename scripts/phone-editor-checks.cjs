@@ -541,4 +541,11 @@ check('My files face pick from the editor is one Undo step; a saved app forgets 
   assert.match(use, /takeApp\(u\);[\s\S]*productJobRef\.current = null;\s*setProductJob\(null\);/);
 });
 
+check('every tool row (shot, hook, text) has Close back to the main tools (live test 2027-01-01)', () => {
+  const clip = src.slice(src.indexOf('{tools === "clip" && seg && ('), src.indexOf('{tools === "hook" && ('));
+  assert.match(clip, /\{ icon: X, label: "Close", on: \(\) => setPick\(null\) \}/);
+  const hook = src.slice(src.indexOf('{tools === "hook" && ('), src.indexOf('{tools === "text" && pickedText && ('));
+  assert.match(hook, /label: "Close"/);
+});
+
 console.log(`phone-editor: ${n} checks pass`);
