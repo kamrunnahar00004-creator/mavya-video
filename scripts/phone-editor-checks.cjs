@@ -498,6 +498,7 @@ check('Save tapped again after edits during a save queues a new one; the last re
   const fn = src.slice(src.indexOf('function SaveScreen('), src.indexOf('function LikeThis('));
   assert.match(fn, /error && !exp\.busy && !done && !queued \?/);
   assert.match(fn, /done && !exp\.busy && !queued \?/);
+  assert.match(fn, /\{done && !queued && <video src=\{done\.src\}/, 'no older reel playing behind a queued save');
 });
 check('a filmed hook that lands after the hook changed never takes the new hook off', () => {
   assert.match(src, /const was = hookKey\(p\.currentRun\(\)\);/);

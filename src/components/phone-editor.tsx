@@ -903,7 +903,7 @@ function SaveScreen({ title, exp, error, queued, onClose, onRetry }: { title: st
   const pct = Math.round((exp.progress ?? 0) * 100);
   return (
     <div ref={box} role="dialog" aria-modal="true" aria-label="Save your reel" className="fixed inset-0 z-50 flex flex-col overflow-hidden text-white" style={{ background: INK }}>
-      {done && <video src={done.src} muted loop playsInline autoPlay className="absolute inset-0 h-full w-full object-cover" />}
+      {done && !queued && <video src={done.src} muted loop playsInline autoPlay className="absolute inset-0 h-full w-full object-cover" />}
       <div aria-hidden className="absolute inset-0" style={{ background: "linear-gradient(rgba(0,0,0,0.45) 0%, transparent 16%, transparent 46%, rgba(13,17,23,0.96) 70%)" }} />
       <div className="relative z-10 flex shrink-0 items-center px-2 pt-[max(4px,env(safe-area-inset-top))]" style={{ height: 52 }}>
         <button type="button" onClick={close} className="flex min-h-11 items-center gap-1 pr-3 text-[15px] font-bold"><ArrowLeft className="h-6 w-6" />Keep editing</button>
