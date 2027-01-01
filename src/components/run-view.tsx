@@ -43,6 +43,7 @@ const warmFiles = () => { void loadHistoryPanel(); void loadFiles().catch(() => 
 import { ProductStep, newHookLines, readProduct, writeScript } from "@/components/product-step";
 import { PhoneAppStep } from "@/components/phone-app-step";
 import { PhoneHookStep, useSheetHistory } from "@/components/phone-hook-step";
+import { markUploads } from "@/lib/phone-uploads";
 import type { SellerApp } from "@/lib/apps";
 import { RunPreview, claimPlayback } from "@/components/run-preview";
 import { LowHooksBar, OutOfHooksDialog } from "@/components/out-of-hooks";
@@ -1385,6 +1386,10 @@ export function RunView() {
         setAppsKey((k) => k + 1);
         if (!u?.product) return false;
         takeApp(u);
+        // A site read still running belongs to the app before: forgotten, so its late answer never replaces this one
+        // (Codex 2027-01-01, same as New app).
+        productJobRef.current = null;
+        setProductJob(null);
         // The hook may already be picked: the script is written again for this app.
         const cur = runRef.current;
         if (cur?.sourceRefId || (cur?.hook.source === "describe" && cur.hook.describeReady)) void writePlan();
@@ -1955,6 +1960,7 @@ export function RunView() {
                 setToast("Hook replaced");
               }}
               onUseFace={(face) => {
+                phoneEditorSnap.current?.();
                 save({ hook: { ...hook, face, faceMode: undefined } });
                 closeLibrary();
                 setToast("Character replaced");
@@ -1982,13 +1988,16 @@ export function RunView() {
                 // before the clips load, so a second pick meanwhile can't send these to its shot (Codex 2027-01-01).
                 const target = filesTarget.current;
                 filesTarget.current = null;
+                // Still loading counts as uploading, so the phone editor's Save waits for these clips (Codex 2027-01-01).
+                const loading = `files:${uid()}`;
+                markUploads(id, [loading], true);
                 void Promise.all(assets.map((asset) => clipFromAsset({ ...asset, kind: asset.kind === "image" ? "image" : "video" }))).then((cs) => {
                   phoneEditorSnap.current?.();
                   placeInSlots(cs, target);
                   // A computer stays on the tab it was on (founder 2026-12-07).
                   setPicked((p) => (phoneWidth ? [5] : p));
                   setToast(cs.length > 1 ? `${cs.length} clips added` : "Clip added");
-                }).catch(() => setToast(assets.length > 1 ? "Couldn't add the clips. Try again." : "Couldn't add the clip. Try again."));
+                }).catch(() => setToast(assets.length > 1 ? "Couldn't add the clips. Try again." : "Couldn't add the clip. Try again.")).finally(() => markUploads(id, [loading], false));
               }}
               onUseDemo={(demo) => {
                 // The demo becomes that one finished clip (its texts are in the picture), replacing every demo clip, so

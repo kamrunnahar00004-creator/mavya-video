@@ -1,7 +1,7 @@
 "use client";
 import { MediaVideo } from "@/components/media-video";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, Loader2, X } from "lucide-react";
 import { uploadFile, waitRunSaves } from "@/lib/client";
 import { uploadWhileAlive } from "@/lib/upload-put";
@@ -110,7 +110,8 @@ export function useExport({ run, beforeExport, onToast, onDone }: { run: Run; be
   // be clicked only once every clip of the video is ready (founder 2026-11-11). `clear` is the clip list last found
   // ready. A failed check never lets Export through: it keeps checking, more slowly (Codex 2026-11-11).
   // Videos on top too: their light copy is what an HDR one exports from (browser-export.ts preparePips).
-  const uploads=exportUploads(timeline(run,null).filter(s=>s.src).flatMap(s=>[s,...s.layers.filter(l=>l.kind==="video").map(l=>({id:l.id,src:`/api/media/${l.mediaId}`}))])).join(",");
+  // Worked out again only when the video changes: the phone editor draws every frame while it plays (Codex 2027-01-01).
+  const uploads=useMemo(()=>exportUploads(timeline(run,null).filter(s=>s.src).flatMap(s=>[s,...s.layers.filter(l=>l.kind==="video").map(l=>({id:l.id,src:`/api/media/${l.mediaId}`}))])).join(","),[run]);
   const [clear,setClear]=useState<string|null>(null);
   const [prep,setPrep]=useState<{key:string;seconds:number;at:number}|null>(null);
   const [recheck,setRecheck]=useState(0);

@@ -6,7 +6,7 @@
  * computer through run-view's own handlers, so saving, texts moving with clips and the export all stay the same.
  * Loaded only when opened (its own chunk), so the wizard stays small.
  */
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { AArrowDown, AArrowUp, ArrowLeft, Check, Download, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Scissors, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Lightbulb, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
 import { ClipLayers } from "@/components/clip-layers";
 import { SegmentVideos, SyncedAudio, TextOverlay, claimPlayback, soundAt, usePlaybackClaims, usePreviewClock } from "@/components/run-preview";
@@ -19,10 +19,11 @@ import { downloadHref } from "@/lib/export-name";
 import { previewOf } from "@/lib/media-preview";
 import { ThumbImg } from "@/components/thumb-img";
 import { type Adjust, speedOf } from "@/lib/adjust";
-import { type Seg, clipSrc, demoClips, fileAt, segAt, showsAt, splitDemoClip } from "@/lib/edit";
-import { MIN_TRIM, PX, type Pick, type Snap, SPEEDS, nextSize, trimParts, textWindow, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, shotsToCheck, swapShots, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
+import { type Seg, clipSrc, demoClips, fileAt, segAt, showsAt, splitDemoClip, timeline } from "@/lib/edit";
+import { MIN_TRIM, PX, type Pick, type Snap, SPEEDS, nextSize, trimParts, textWindow, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, shotsToCheck, swapShots, moveTexts, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
 import { pieceEnd, refSoundSrc, soundName, soundPieces } from "@/lib/sound";
 import { clipFromFile, uid } from "@/lib/client";
+import { markUploads, subscribeUploads, uploadsFor } from "@/lib/phone-uploads";
 import { thumbOf } from "@/lib/thumb";
 import { type Clip, type DemoClip, type Part, type Reference, type Run, type SoundPiece, type TextLayer, fmtViews } from "@/lib/types";
 
@@ -112,31 +113,45 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const [page, setPage] = useState(false);
   // "Check your shots" after several clips went into shots at once: their ids (founder-approved editor mockup 0d).
   const [check, setCheck] = useState<string[]>([]);
+  // Read from the latest render: an upload that lands later records the video as it is then, not as it was when
+  // the upload started (Codex 2027-01-01).
+  const latest = useRef({ run, texts, total });
+  useEffect(() => { latest.current = { run, texts, total }; });
   // Shots uploading (their ids), "hook" for a filmed hook, "up:<n>" for clips going in at the end.
-  const [busy, setBusy] = useState<string[]>([]);
+  const busy = useSyncExternalStore(subscribeUploads, () => uploadsFor(run.id), () => uploadsFor(""));
+  const setBusy = (keys: string[], on: boolean) => markUploads(run.id, keys, on);
   // Off while a clip or the hook is still uploading: a reel saved then would miss it (Codex 2027-01-01).
   const canSave = segs.some((x) => x.src) && busy.length === 0;
-  const busyRef = useRef(busy);
-  useEffect(() => { busyRef.current = busy; }, [busy]);
+  // Read live in handlers (an upload that landed a moment ago is already gone from it).
+  const busyRef = { get current() { return uploadsFor(run.id); } };
   // Save: the export lives here (not in its screen), so "Keep editing" never stops a reel being saved.
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const exp = useExport({ run, beforeExport: p.beforeExport, onToast: setSaveError, onDone: p.onExported });
   // Save tapped while clips were still being prepared (a ref: the screen already says "Getting your clips ready").
   const wantSave = useRef(false);
+  // A save waiting its turn (edits made while the last one was still saving): the screen shows it saving, never the
+  // last reel as this one (Codex 2027-01-01).
+  const [queued, setQueued] = useState(false);
+  // What the running save is of, to tell whether Save tapped again has anything new.
+  const savedOf = useRef<string | null>(null);
+  const launch = () => { savedOf.current = contentKey(latest.current.run); void exp.start(); };
 
   const startSave = () => {
     setSaveError(null);
-    if (exp.busy) return;
+    if (exp.busy) {
+      if (contentKey(latest.current.run) !== savedOf.current) { wantSave.current = true; setQueued(true); }
+      return;
+    }
     // A reel saved before these edits never shows as the result of this save.
     exp.setDone(null);
     if (exp.preparing || busyRef.current.length) { wantSave.current = true; return; }
-    void exp.start();
+    launch();
   };
   // Clips still being prepared when Save was tapped: it starts by itself once they are ready. In an effect, never while
   // rendering: starting saves the run first, which updates the page around the editor.
-  const startRef = useRef(exp.start);
-  useEffect(() => { startRef.current = exp.start; });
+  const startRef = useRef(() => {});
+  useEffect(() => { startRef.current = () => { setQueued(false); exp.setDone(null); launch(); }; });
   // The export found clips still being prepared after it started (useExport "still being prepared"): it waits again and
   // starts by itself once they are ready, instead of spinning forever (Codex 2027-01-01).
   const wasBusy = useRef(false);
@@ -169,10 +184,6 @@ export function PhoneEditor(p: PhoneEditorProps) {
   // Undo / Redo: each edit keeps what was there before it.
   const [past, setPast] = useState<Snap[]>([]);
   const [future, setFuture] = useState<Snap[]>([]);
-  // Read from the latest render: an upload that lands later records the video as it is then, not as it was when
-  // the upload started (Codex 2027-01-01).
-  const latest = useRef({ run, texts, total });
-  useEffect(() => { latest.current = { run, texts, total }; });
   const snap = useCallback((): Snap => {
     const { run: r, texts: x, total: len } = latest.current;
     return { hook: r.hook, demo: r.demo, texts: x, sounds: soundPieces(r, len), sourceRefId: r.sourceRefId ?? null };
@@ -226,14 +237,17 @@ export function PhoneEditor(p: PhoneEditorProps) {
       // One filmed hook at a time (two could land in either order; Codex).
       if (busyRef.current.includes("hook")) return;
       closeSheet();
-      setBusy((b) => [...b, "hook"]);
+      setBusy(["hook"], true);
+      // The hook it replaces: a new hook made or picked while this uploads is never taken off by it (Codex 2027-01-01).
+      const was = hookKey(latest.current.run);
       try {
         const [c] = await uploadInOrder(files.slice(0, 1));
-        act(() => p.onOwnHook(c));
+        if (hookKey(latest.current.run) !== was) setToast("The hook changed meanwhile. Your video is in My files.");
+        else act(() => p.onOwnHook(c));
       } catch {
         setToast("Couldn't add your video. Try again.");
       } finally {
-        setBusy((b) => b.filter((x) => x !== "hook"));
+        setBusy(["hook"], false);
       }
       return;
     }
@@ -245,7 +259,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
     const wait = one && id ? [id] : [...(id ? [id] : []), ...empty.map((c) => c.id).filter((x) => x !== id && !busyRef.current.includes(x))];
     // Clips with no shot to go in still count as uploading, so Save waits for them too (Codex 2027-01-01).
     const mark = [...wait, `up:${uid()}`];
-    setBusy((b) => [...b, ...mark]);
+    setBusy(mark, true);
     try {
       const ups = await uploadInOrder(one ? files.slice(0, 1) : files);
       // The undo step is taken when the videos land, so a failed upload leaves history alone.
@@ -254,12 +268,14 @@ export function PhoneEditor(p: PhoneEditorProps) {
         // The shots they really went in (a shot filled meanwhile, by Undo, sends its clip to the end; Codex).
         let placed: string[] = [];
         act(() => { placed = p.onPlaceMany(ups, wait); });
+        // Check your shots covers the player: it stops first (no sound behind it; Codex 2027-01-01).
+        if (placed.length >= 2) setPlaying(false);
         setCheck(placed);
       }
     } catch {
       setToast("Couldn't add your clip. Try again.");
     } finally {
-      setBusy((b) => b.filter((x) => !mark.includes(x)));
+      setBusy(mark, false);
     }
   };
 
@@ -460,11 +476,16 @@ export function PhoneEditor(p: PhoneEditorProps) {
 
       {slotClip && <SlotSheet clip={slotClip} n={shotNumber(clips, slotClip.id)} onClose={() => setSheet(null)} onFilm={() => openFiles(slotClip.id, "film")} onPhone={() => openFiles(slotClip.id, "phone", true)} onFiles={() => { const id = slotClip.id; closeThen(() => p.onShotFiles(id)); }} />}
       {saveOpen && (
-        <SaveScreen title={run.title} exp={exp} error={saveError} onClose={() => setSaveOpen(false)} onRetry={startSave} />
+        <SaveScreen title={run.title} exp={exp} error={saveError} queued={queued} onClose={() => setSaveOpen(false)} onRetry={startSave} />
       )}
       {shotsToCheck(clips, check).length > 0 && !page && !sheet && (
         <CheckShots ids={shotsToCheck(clips, check)} clips={clips} onClose={() => setCheck([])}
-          onSwap={(a, b) => act(() => { const r = latest.current.run; p.save({ demo: { ...r.demo, clips: swapShots(demoClips(r), a, b) } }); })} />
+          onSwap={(a, b) => act(() => {
+            const { run: r, texts: x } = latest.current;
+            const demo = { ...r.demo, clips: swapShots(demoClips(r), a, b) };
+            const moved = moveTexts(x, timeline(r, p.source), timeline({ ...r, demo }, p.source));
+            p.save({ demo, ...(moved.some((t, i) => t !== x[i]) ? { texts: moved } : {}) });
+          })} />
       )}
       {page && (
         <FilmPage clips={clips} views={p.views} busy={busy} onClose={() => setPage(false)}
@@ -529,6 +550,12 @@ export function PhoneEditor(p: PhoneEditorProps) {
 }
 
 /** Uploads up to 3 videos at once and gives them back in the order picked (like the computer's fillShots). */
+/** What a saved reel is made of: a save with the same key has nothing new to save. */
+const contentKey = (r: Run) => JSON.stringify([r.hook, r.demo, r.texts, r.sounds, r.sound]);
+
+/** Which hook video is in (made, picked or uploaded); trims, speed and texts do not change it. */
+const hookKey = (r: Run) => `${r.hook.generated?.src ?? ""}|${r.hook.mode}|${r.hook.source ?? ""}|${r.sourceRefId ?? ""}`;
+
 async function uploadInOrder(files: File[]): Promise<Clip[]> {
   const out: Clip[] = new Array(files.length);
   let next = 0;
@@ -629,7 +656,7 @@ function Timeline({ total, time, onScrub, track }: { total: number; time: number
   );
 }
 
-type TrackProps = { run: Run; segs: Seg[]; texts: TextLayer[]; total: number; pick: Pick; busy: string[]; hookThumb: string | null; onPick: (p: Pick) => void; onSlot: (id: string) => void; onAdd: () => void };
+type TrackProps = { run: Run; segs: Seg[]; texts: TextLayer[]; total: number; pick: Pick; busy: readonly string[]; hookThumb: string | null; onPick: (p: Pick) => void; onSlot: (id: string) => void; onAdd: () => void };
 
 /** The timeline's rows. Memoized: playing redraws only the scroll, never every tile and picture. */
 const Track = memo(function Track({ run, segs, texts, total, pick, busy, hookThumb, onPick, onSlot, onAdd }: TrackProps) {
@@ -833,7 +860,7 @@ function TextSheet({ initial, isNew, onClose, onSave, all, onPickText }: { initi
  * "Saved in My files", Post on Instagram and Save to phone (the phone's own share sheet; a website cannot put a video
  * in Photos by itself, so it never says "saved to Photos" before they do it), and Make another reel.
  */
-function SaveScreen({ title, exp, error, onClose, onRetry }: { title: string; exp: ReturnType<typeof useExport>; error: string | null; onClose: () => void; onRetry: () => void }) {
+function SaveScreen({ title, exp, error, queued, onClose, onRetry }: { title: string; exp: ReturnType<typeof useExport>; error: string | null; queued: boolean; onClose: () => void; onRetry: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const close = useSheetHistory(onClose, box);
   const done = exp.done;
@@ -878,13 +905,13 @@ function SaveScreen({ title, exp, error, onClose, onRetry }: { title: string; ex
         <button type="button" onClick={close} className="flex min-h-11 items-center gap-1 pr-3 text-[15px] font-bold"><ArrowLeft className="h-6 w-6" />Keep editing</button>
       </div>
       <div className="relative z-10 mt-auto px-5 pb-[max(28px,env(safe-area-inset-bottom))]">
-        {error && !exp.busy && !done ? (
+        {error && !exp.busy && !done && !queued ? (
           <>
             <h2 style={{ color: "#fff" }} className="text-[26px] font-black leading-tight">Couldn&apos;t save your reel</h2>
             <p role="alert" className="mt-1 text-[15px] text-white/80">{error}</p>
             <button type="button" onClick={onRetry} className="btn-primary mt-4 flex min-h-14 w-full items-center justify-center text-[17px] font-bold [border-color:#fff] [box-shadow:3px_3px_0_#fff]">Try again</button>
           </>
-        ) : done && !exp.busy ? (
+        ) : done && !exp.busy && !queued ? (
           <>
             {/* Made, but the copy for My files did not save: the reel is still here to post or save (useExport). */}
             {error ? <p role="alert" className="text-[14px] font-bold text-amber-200">{error}</p> : <p className="flex items-center gap-1.5 text-[14px] font-bold text-[#9fe3c9]"><Check className="h-4 w-4" strokeWidth={3} />Saved in My files</p>}
@@ -945,7 +972,8 @@ function CheckShots({ ids, clips, onSwap, onClose }: { ids: string[]; clips: Dem
                 )}
                 <button type="button" onClick={() => tap(id)} aria-pressed={on} aria-label={`Shot ${shotNumber(clips, id)}: your clip${on ? ", picked. Tap another to swap" : ""}`}
                   className="relative aspect-[9/16] w-full overflow-hidden bg-black">
-                  {src && <video src={`${src}#t=${(c.start ?? 0).toFixed(2)}`} muted playsInline preload="metadata" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />}
+                  {/* A still, loaded when near the screen: no video per clip on a phone (Codex 2027-01-01). */}
+                  {src && <ThumbImg src={src} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />}
                   <span className="absolute left-0 top-0 bg-black/70 px-1 text-[10px] font-bold">Yours</span>
                   {/* Over the video: a ring under it would be hidden. */}
                   {on && <span aria-hidden className="pointer-events-none absolute inset-0 border-[3px] border-[#4da3ff]" />}
@@ -979,7 +1007,7 @@ function LikeThis({ ex, play, className, small = false }: { ex: NonNullable<Demo
  * "What to film" (founder-approved editor mockup, screen 5): the viral reel's shots one by one, each with its moment,
  * how to film it and the ways to add a clip. The next shot to film is open; tap another to open it.
  */
-function FilmPage({ clips, views, busy, onClose, onFilm, onPhone, onFiles }: { clips: DemoClip[]; views: number | null; busy: string[]; onClose: () => void; onFilm: (id: string) => void; onPhone: (id: string, many: boolean) => void; onFiles: (id: string) => void }) {
+function FilmPage({ clips, views, busy, onClose, onFilm, onPhone, onFiles }: { clips: DemoClip[]; views: number | null; busy: readonly string[]; onClose: () => void; onFilm: (id: string) => void; onPhone: (id: string, many: boolean) => void; onFiles: (id: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const close = useSheetHistory(onClose, box);
   // One card per shot (halves of a cut clip are one shot).

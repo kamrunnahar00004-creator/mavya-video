@@ -132,7 +132,13 @@ export function PhoneWizard(p: Props) {
   // entries, so the page never reloads.
   // A video opened straight at step 3 gets entries for 2 and 3, so back walks 3, 2, 1 like the arrow (Codex). The
   // making screen gets none (it always shows while making); Ready and the computer screen get theirs.
+  // The editor's "Pick another viral hook" / "Change the face": a new entry on top of the editor's, so Back comes back
+  // to the editor (replacing it left Done behind, and Back jumped forward to it; Codex 2027-01-01).
+  const shown = useRef<number | null>(null);
   useEffect(() => {
+    const from = shown.current;
+    shown.current = screen;
+    if (from === EDIT && (screen === 2 || screen === 3)) { window.history.pushState({ mavyaStep: screen }, ""); return; }
     const at = (window.history.state as { mavyaStep?: number } | null)?.mavyaStep ?? 1;
     const fix = stepFix((window.history.state as { mavyaStep?: number } | null)?.mavyaStep, screen);
     if (fix !== null) window.history.replaceState({ mavyaStep: fix }, "");

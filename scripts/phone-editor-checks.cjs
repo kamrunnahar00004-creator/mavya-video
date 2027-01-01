@@ -352,8 +352,8 @@ check('Save waits for clips being prepared and starts in an effect, never while 
 });
 check('a reel saved before the edits never shows as this save', () => {
   const fn = src.slice(src.indexOf('const startSave = () => {'), src.indexOf('const startRef'));
-  assert.ok(fn.indexOf('exp.setDone(null)') > fn.indexOf('if (exp.busy) return;'));
-  assert.ok(fn.indexOf('exp.setDone(null)') < fn.indexOf('void exp.start()'));
+  assert.ok(fn.indexOf('exp.setDone(null)') > fn.indexOf('if (exp.busy) {'));
+  assert.ok(fn.indexOf('exp.setDone(null)') < fn.lastIndexOf('launch();'));
 });
 check('the screen stays on while saving', () => {
   assert.match(src, /wakeLock\.request\("screen"\)/);
@@ -427,27 +427,26 @@ check('Check your shots shows only 2+ filled, unsplit shots that still exist', (
   assert.deepEqual(plain(ed.shotsToCheck(clips, ['a', 'd', 'gone'])), []);
 });
 check('Check your shots opens after a multi-pick, over nothing else, and a swap is one Undo step', () => {
-  assert.match(src, /act\(\(\) => \{ placed = p\.onPlaceMany\(ups, wait\); \}\);\s*setCheck\(placed\);/, 'the shots the clips really went in');
+  assert.match(src, /act\(\(\) => \{ placed = p\.onPlaceMany\(ups, wait\); \}\);[\s\S]{0,300}setCheck\(placed\);/, 'the shots the clips really went in');
   assert.match(rv, /if \(i < slots\.length && free\(slots\[i\]\)\) \{ placeClip\(slots\[i\], c\); placed\.push\(slots\[i\]\); \}/);
   assert.match(rv, /\}\);\s*return placed;\s*\};/);
   assert.match(src, /\{shotsToCheck\(clips, check\)\.length > 0 && !page && !sheet && \(/);
-  assert.match(src, /onSwap=\{\(a, b\) => act\(\(\) => \{ const r = latest\.current\.run; p\.save\(\{ demo: \{ \.\.\.r\.demo, clips: swapShots\(demoClips\(r\), a, b\) \} \}\); \}\)\}/);
+  assert.match(src, /onSwap=\{\(a, b\) => act\(\(\) => \{\s*const \{ run: r, texts: x \} = latest\.current;\s*const demo = \{ \.\.\.r\.demo, clips: swapShots\(demoClips\(r\), a, b\) \};/);
   const fn = src.slice(src.indexOf('function CheckShots('), src.indexOf('function LikeThis('));
   assert.match(fn, /useSheetHistory\(onClose, box\)/);
   assert.match(fn, /Tap two to swap\./);
   assert.match(fn, /Looks right/);
   assert.match(fn, /<LikeThis ex=\{c\.example\} play=\{on\}/, 'only the picked shot plays');
-  assert.match(fn, /preload="metadata"/);
   assert.doesNotMatch(fn, /best 2 seconds/, 'Mavya does not cut clips to their best part');
 });
 
 // Codex round 6 (2027-01-01).
 check('Save and its auto-start wait for every upload, clips going in at the end too', () => {
-  assert.match(src, /const mark = \[\.\.\.wait, `up:\$\{uid\(\)\}`\];\s*setBusy\(\(b\) => \[\.\.\.b, \.\.\.mark\]\);/);
-  assert.match(src, /setBusy\(\(b\) => b\.filter\(\(x\) => !mark\.includes\(x\)\)\);/);
+  assert.match(src, /const mark = \[\.\.\.wait, `up:\$\{uid\(\)\}`\];\s*setBusy\(mark, true\);/);
+  assert.match(src, /setBusy\(mark, false\);/);
   assert.match(src, /const ready = !exp\.preparing && !exp\.busy && busy\.length === 0;/);
   assert.match(src, /if \(exp\.preparing \|\| busyRef\.current\.length\) \{ wantSave\.current = true; return; \}/);
-  assert.ok(src.indexOf('const [busy, setBusy]') < src.indexOf('const exp = useExport'));
+  assert.ok(src.indexOf('const busy = useSyncExternalStore') < src.indexOf('const exp = useExport'));
 });
 check('a failed share says what really happened (a download, not saved to the phone)', () => {
   assert.match(src, /setNote\("Downloaded\. Find it in your downloads, then post it on Instagram\."\);/);
@@ -466,6 +465,74 @@ check('Check your shots: grid centred for 2 or 3 shots, picked ring drawn over t
   assert.match(fn, /gridTemplateColumns: `repeat\(\$\{Math\.min\(4, ids\.length\)\}, minmax\(0, 150px\)\)`/);
   assert.match(fn, /grid justify-center/);
   assert.ok(fn.indexOf('<video') < fn.indexOf('border-[3px] border-[#4da3ff]'), 'ring after the video, so on top');
+});
+
+// Full Codex review (2027-01-01).
+const up = load('src/lib/phone-uploads.ts');
+check('uploads are kept outside the editor, per video: leaving and coming back still knows (and My files picks count)', () => {
+  let heard = 0;
+  const off = up.subscribeUploads(() => heard++);
+  assert.equal(up.uploadsFor('r1').length, 0);
+  up.markUploads('r1', ['c3', 'up:1'], true);
+  const a = up.uploadsFor('r1');
+  assert.deepEqual(plain(a), ['c3', 'up:1']);
+  assert.equal(up.uploadsFor('r1'), a, 'same list until it changes (no endless redraws)');
+  assert.equal(up.uploadsFor('r2').length, 0, 'per video');
+  up.markUploads('r1', ['c3'], false);
+  assert.deepEqual(plain(up.uploadsFor('r1')), ['up:1']);
+  up.markUploads('r1', ['nope'], false);
+  assert.equal(heard, 2, 'no change, no news');
+  up.markUploads('r1', ['up:1'], false);
+  assert.equal(up.uploadsFor('r1').length, 0);
+  off();
+  assert.match(src, /const busy = useSyncExternalStore\(subscribeUploads, \(\) => uploadsFor\(run\.id\), \(\) => uploadsFor\(""\)\);/);
+  assert.doesNotMatch(src, /useState<string\[\]>\(\[\]\);\s*\/\/ Off while/);
+  assert.match(rv, /const loading = `files:\$\{uid\(\)\}`;\s*markUploads\(id, \[loading\], true\);/);
+  assert.match(rv, /\.finally\(\(\) => markUploads\(id, \[loading\], false\)\);/);
+});
+check('Save tapped again after edits during a save queues a new one; the last reel never shows as it', () => {
+  assert.match(src, /if \(contentKey\(latest\.current\.run\) !== savedOf\.current\) \{ wantSave\.current = true; setQueued\(true\); \}/);
+  assert.match(src, /startRef\.current = \(\) => \{ setQueued\(false\); exp\.setDone\(null\); launch\(\); \};/);
+  const fn = src.slice(src.indexOf('function SaveScreen('), src.indexOf('function LikeThis('));
+  assert.match(fn, /error && !exp\.busy && !done && !queued \?/);
+  assert.match(fn, /done && !exp\.busy && !queued \?/);
+});
+check('a filmed hook that lands after the hook changed never takes the new hook off', () => {
+  assert.match(src, /const was = hookKey\(latest\.current\.run\);/);
+  assert.match(src, /if \(hookKey\(latest\.current\.run\) !== was\) setToast\("The hook changed meanwhile\. Your video is in My files\."\);\s*else act\(\(\) => p\.onOwnHook\(c\)\);/);
+});
+check('moveTexts: texts stay on the clip they start on when clips change length', () => {
+  const before = [{ id: 'hook', offset: 0, len: 2 }, { id: 'a', offset: 2, len: 5 }, { id: 'm', offset: 7, len: 2 }, { id: 'b', offset: 9, len: 1 }];
+  const after = [{ id: 'hook', offset: 0, len: 2 }, { id: 'a', offset: 2, len: 1 }, { id: 'm', offset: 3, len: 2 }, { id: 'b', offset: 5, len: 5 }];
+  const texts = [
+    { id: 'h', start: 0.2, end: 1.8 },
+    { id: 'onm', start: 7.5, end: 8.5 },
+    { id: 'ona', start: 3, end: 6 },
+  ];
+  const out = plain(ed.moveTexts(texts, before, after));
+  assert.deepEqual(out[0], texts[0], 'hook text untouched');
+  assert.deepEqual([out[1].start, out[1].end], [3.5, 4.5], 'a text on the shot between moves with it');
+  assert.ok(out[2].start >= 2 && out[2].end <= 3 && out[2].end > out[2].start, 'kept inside a clip that got shorter');
+  assert.match(src, /const moved = moveTexts\(x, timeline\(r, p\.source\), timeline\(\{ \.\.\.r, demo \}, p\.source\)\);/);
+});
+check('Check your shots stops the player and shows stills, not a video per clip', () => {
+  assert.match(src, /if \(placed\.length >= 2\) setPlaying\(false\);\s*setCheck\(placed\);/);
+  const fn = src.slice(src.indexOf('function CheckShots('), src.indexOf('function LikeThis('));
+  assert.match(fn, /<ThumbImg src=\{src\}/);
+  assert.doesNotMatch(fn, /<video/);
+});
+check('useExport works out the upload list only when the video changes (not every frame)', () => {
+  assert.match(exb, /const uploads=useMemo\(\(\)=>exportUploads\(/);
+  assert.match(exb, /\.join\(","\),\[run\]\);/);
+});
+check('leaving the editor for step 2 or 3 adds an entry, so Back comes back to the editor', () => {
+  assert.match(wiz, /if \(from === EDIT && \(screen === 2 \|\| screen === 3\)\) \{ window\.history\.pushState\(\{ mavyaStep: screen \}, ""\); return; \}/);
+  assert.ok(wiz.indexOf('shown.current = screen;') < wiz.indexOf('const at = (window.history.state'));
+});
+check('My files face pick from the editor is one Undo step; a saved app forgets the old site read', () => {
+  assert.match(rv, /onUseFace=\{\(face\) => \{\s*phoneEditorSnap\.current\?\.\(\);/);
+  const use = rv.slice(rv.indexOf('onUseApp={async (app) => {'), rv.indexOf('onNewApp={async () => {'));
+  assert.match(use, /takeApp\(u\);[\s\S]*productJobRef\.current = null;\s*setProductJob\(null\);/);
 });
 
 console.log(`phone-editor: ${n} checks pass`);

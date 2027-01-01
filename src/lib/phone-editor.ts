@@ -135,7 +135,7 @@ const HELD = ["mediaId", "src", "name", "seconds", "start", "end", "parts", "adj
 
 /**
  * "Check your shots" (founder-approved editor mockup 0d): two shots trade their videos; each shot keeps its place,
- * label and example. Texts are not moved: right after a multi-pick the new clips have none.
+ * label and example. Texts move with the shots they are on (moveTexts).
  */
 export function swapShots(clips: DemoClip[], a: string, b: string): DemoClip[] {
   const x = clips.find((c) => c.id === a), y = clips.find((c) => c.id === b);
@@ -149,4 +149,25 @@ export function swapShots(clips: DemoClip[], a: string, b: string): DemoClip[] {
 export function shotsToCheck(clips: DemoClip[], ids: string[]): string[] {
   const ok = ids.filter((id) => clips.some((c) => c.id === id && !c.group && clipSrc(c)));
   return ok.length >= 2 ? ok : [];
+}
+
+type Span = { id: string; offset: number; len: number };
+/**
+ * Texts after the clips changed length (a swap): each text stays on the clip it starts on, moved by how far that clip
+ * moved, and kept inside it when the clip got shorter (Codex 2027-01-01: texts on a shot between two swapped shots
+ * were left at their old times).
+ */
+export function moveTexts(texts: TextLayer[], before: Span[], after: Span[]): TextLayer[] {
+  const r = (x: number) => Math.round(x * 1000) / 1000;
+  return texts.map((t) => {
+    const was = before.find((s) => t.start >= s.offset - 0.001 && t.start < s.offset + s.len - 0.001);
+    const now = was && after.find((s) => s.id === was.id);
+    if (!was || !now || (now.offset === was.offset && now.len === was.len)) return t;
+    const end = now.offset + now.len;
+    let start = t.start + now.offset - was.offset;
+    let stop = Math.min(end, t.end + now.offset - was.offset);
+    if (start >= end - 0.1) start = Math.max(now.offset, end - Math.min(0.5, now.len));
+    if (stop <= start) stop = Math.min(end, start + 0.5);
+    return { ...t, start: r(start), end: r(stop) };
+  });
 }
