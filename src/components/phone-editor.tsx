@@ -50,7 +50,8 @@ export type PhoneEditorProps = {
   onPlace: (clipId: string, clip: Clip) => void;
   /** Several uploaded videos into these shots, in order (chosen when the upload started, so a shot uploading
    *  elsewhere is never taken); extras, or a shot gone meanwhile, go at the end. */
-  onPlaceMany: (clips: Clip[], slots: string[]) => void;
+  /** Returns the shots the clips really went in (the rest went in at the end). */
+  onPlaceMany: (clips: Clip[], slots: string[]) => string[];
   onDeleteClip: (clipId: string) => void;
   /** No shots yet: put the script's shots in as empty slots (free; never writes a new script). */
   onStartShots: () => void;
@@ -111,6 +112,12 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const [page, setPage] = useState(false);
   // "Check your shots" after several clips went into shots at once: their ids (founder-approved editor mockup 0d).
   const [check, setCheck] = useState<string[]>([]);
+  // Shots uploading (their ids), "hook" for a filmed hook, "up:<n>" for clips going in at the end.
+  const [busy, setBusy] = useState<string[]>([]);
+  // Off while a clip or the hook is still uploading: a reel saved then would miss it (Codex 2027-01-01).
+  const canSave = segs.some((x) => x.src) && busy.length === 0;
+  const busyRef = useRef(busy);
+  useEffect(() => { busyRef.current = busy; }, [busy]);
   // Save: the export lives here (not in its screen), so "Keep editing" never stops a reel being saved.
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -123,7 +130,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
     if (exp.busy) return;
     // A reel saved before these edits never shows as the result of this save.
     exp.setDone(null);
-    if (exp.preparing) { wantSave.current = true; return; }
+    if (exp.preparing || busyRef.current.length) { wantSave.current = true; return; }
     void exp.start();
   };
   // Clips still being prepared when Save was tapped: it starts by itself once they are ready. In an effect, never while
@@ -137,7 +144,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
     if (wasBusy.current && !exp.busy && exp.preparing && !exp.done) wantSave.current = true;
     wasBusy.current = exp.busy;
   }, [exp.busy, exp.preparing, exp.done]);
-  const ready = !exp.preparing && !exp.busy;
+  // Never while a clip is still uploading, or the reel would miss it (Codex 2027-01-01).
+  const ready = !exp.preparing && !exp.busy && busy.length === 0;
   useEffect(() => {
     if (!ready || !wantSave.current) return;
     wantSave.current = false;
@@ -151,11 +159,6 @@ export function PhoneEditor(p: PhoneEditorProps) {
     void (navigator as Navigator & { wakeLock: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } }).wakeLock.request("screen").then((l) => { if (stop) void l.release(); else lock = l; }).catch(() => undefined);
     return () => { stop = true; void lock?.release().catch(() => undefined); };
   }, [exp.busy]);
-  const [busy, setBusy] = useState<string[]>([]);
-  // Off while a clip or the hook is still uploading: a reel saved then would miss it (Codex 2027-01-01).
-  const canSave = segs.some((x) => x.src) && busy.length === 0;
-  const busyRef = useRef(busy);
-  useEffect(() => { busyRef.current = busy; }, [busy]);
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
     if (!toast) return;
@@ -240,19 +243,23 @@ export function PhoneEditor(p: PhoneEditorProps) {
     // Replace and Film it: one video for that shot. From your phone / Add clip: all picked, in order.
     const one = Boolean(id) && (!many || files.length === 1);
     const wait = one && id ? [id] : [...(id ? [id] : []), ...empty.map((c) => c.id).filter((x) => x !== id && !busyRef.current.includes(x))];
-    setBusy((b) => [...b, ...wait]);
+    // Clips with no shot to go in still count as uploading, so Save waits for them too (Codex 2027-01-01).
+    const mark = [...wait, `up:${uid()}`];
+    setBusy((b) => [...b, ...mark]);
     try {
       const ups = await uploadInOrder(one ? files.slice(0, 1) : files);
       // The undo step is taken when the videos land, so a failed upload leaves history alone.
       if (one && id) act(() => p.onPlace(id, ups[0]));
       else {
-        act(() => p.onPlaceMany(ups, wait));
-        setCheck(wait.slice(0, ups.length));
+        // The shots they really went in (a shot filled meanwhile, by Undo, sends its clip to the end; Codex).
+        let placed: string[] = [];
+        act(() => { placed = p.onPlaceMany(ups, wait); });
+        setCheck(placed);
       }
     } catch {
       setToast("Couldn't add your clip. Try again.");
     } finally {
-      setBusy((b) => b.filter((x) => !wait.includes(x)));
+      setBusy((b) => b.filter((x) => !mark.includes(x)));
     }
   };
 
@@ -851,7 +858,7 @@ function SaveScreen({ title, exp, error, onClose, onRetry }: { title: string; ex
       }
     }
     download(href, `${name}.mp4`);
-    setNote("Saved. Open Instagram and pick it from your videos.");
+    setNote("Downloaded. Find it in your downloads, then post it on Instagram.");
   };
   const save = async () => {
     if (!done) return;
@@ -920,7 +927,7 @@ function CheckShots({ ids, clips, onSwap, onClose }: { ids: string[]; clips: Dem
       </div>
       <p className="px-5 text-[15px] text-white/70">Each clip should match the one above it. Wrong place? Tap two to swap.</p>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        <div className="mt-4 grid grid-cols-4 gap-2 px-4 pb-4">
+        <div className="mt-4 grid justify-center gap-2 px-4 pb-4" style={{ gridTemplateColumns: `repeat(${Math.min(4, ids.length)}, minmax(0, 150px))` }}>
           {ids.map((id) => {
             const c = clips.find((x) => x.id === id);
             if (!c) return null;
@@ -933,9 +940,11 @@ function CheckShots({ ids, clips, onSwap, onClose }: { ids: string[]; clips: Dem
                   <div className="flex aspect-[9/16] w-full items-center justify-center bg-white/10 px-1 text-center text-[10.5px] font-bold leading-tight text-white/60">{c.label}</div>
                 )}
                 <button type="button" onClick={() => tap(id)} aria-pressed={on} aria-label={`Shot ${shotNumber(clips, id)}: your clip${on ? ", picked. Tap another to swap" : ""}`}
-                  className="relative aspect-[9/16] w-full overflow-hidden bg-black" style={on ? { boxShadow: "inset 0 0 0 3px #4da3ff" } : undefined}>
+                  className="relative aspect-[9/16] w-full overflow-hidden bg-black">
                   {src && <video src={`${src}#t=${(c.start ?? 0).toFixed(2)}`} muted playsInline preload="metadata" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />}
                   <span className="absolute left-0 top-0 bg-black/70 px-1 text-[10px] font-bold">Yours</span>
+                  {/* Over the video: a ring under it would be hidden. */}
+                  {on && <span aria-hidden className="pointer-events-none absolute inset-0 border-[3px] border-[#4da3ff]" />}
                   {on && <span className="absolute inset-x-0 bottom-1 flex justify-center"><span className="bg-[#4da3ff] px-1 text-[10.5px] font-bold text-black">Swap</span></span>}
                 </button>
               </div>

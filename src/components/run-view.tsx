@@ -1170,16 +1170,18 @@ export function RunView() {
   };
   /** Clips into these shots, in order (the phone editor picks them when the upload starts, skipping shots already
    *  uploading). A shot that was filled or removed meanwhile, and any extra clip, goes in at the end (never lost). */
-  const placeInto = (got: Awaited<ReturnType<typeof clipFromFile>>[], slots: string[]) => {
+  const placeInto = (got: Awaited<ReturnType<typeof clipFromFile>>[], slots: string[]): string[] => {
     const free = (sid: string) => demoClips(runRef.current ?? run).some((c) => c.id === sid && !clipSrc(c));
+    const placed: string[] = [];
     got.forEach((c, i) => {
-      if (i < slots.length && free(slots[i])) placeClip(slots[i], c);
+      if (i < slots.length && free(slots[i])) { placeClip(slots[i], c); placed.push(slots[i]); }
       else {
         const seconds = clipSeconds(c.length);
         const count = demoClips(runRef.current ?? run).length;
         insertClips([{ id: uid(), label: `Clip ${count + 1}`, mediaId: c.mediaId ?? undefined, name: c.name, seconds, start: 0, end: seconds }]);
       }
     });
+    return placed;
   };
   const placePhoneClips = async (list: { key: string; mediaId: string; seconds: number | null }[]): Promise<number | void> => {
     if (layerPhoneOwner.current) return placeLayerPhone(layerPhoneOwner.current, list);

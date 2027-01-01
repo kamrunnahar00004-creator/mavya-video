@@ -128,7 +128,7 @@ check('text bars and tools are big enough to tap (32 px and up)', () => {
 });
 
 check('uploads: the undo step is taken when the videos land, never before; a failed upload leaves history alone (Codex)', () => {
-  const body = src.slice(src.indexOf('const onFiles = async'), src.indexOf('const onFiles = async') + 1800);
+  const body = src.slice(src.indexOf('const onFiles = async'), src.indexOf('const onFiles = async') + 2600);
   assert.ok(body.indexOf('await uploadInOrder') < body.indexOf('act(() => p.onPlace'), 'placed after the upload');
   assert.match(body, /catch \{\s*setToast\("Couldn't add your clip\. Try again\."\);/);
   assert.doesNotMatch(body.slice(0, body.indexOf('await uploadInOrder')), /act\(/, 'no undo step before the upload lands');
@@ -185,9 +185,9 @@ check('sound: volume and remove save the whole line; the viral sound comes back 
 });
 
 check('bulk uploads go only into the shots picked when they started; a shot gone meanwhile gets the clip at the end (Codex)', () => {
-  assert.match(src, /else \{\s*act\(\(\) => p\.onPlaceMany\(ups, wait\)\);/);
+  assert.match(src, /act\(\(\) => \{ placed = p\.onPlaceMany\(ups, wait\); \}\);/);
   const fn = rv.slice(rv.indexOf('const placeInto = '), rv.indexOf('const placePhoneClips = async'));
-  assert.match(fn, /if \(i < slots\.length && free\(slots\[i\]\)\) placeClip\(slots\[i\], c\);/);
+  assert.match(fn, /if \(i < slots\.length && free\(slots\[i\]\)\) \{ placeClip\(slots\[i\], c\);/);
   assert.match(fn, /insertClips\(\[/);
 });
 check('volume saves however the slider moved (touch cancel, keys, screen reader) and when the sheet closes (Codex)', () => {
@@ -347,7 +347,6 @@ check('one export: the computer button and the phone Save share useExport', () =
   assert.match(rv, /onExported=\{/);
 });
 check('Save waits for clips being prepared and starts in an effect, never while rendering', () => {
-  assert.match(src, /if \(exp\.preparing\) \{ wantSave\.current = true; return; \}/);
   assert.match(src, /useEffect\(\(\) => \{\s*if \(!ready \|\| !wantSave\.current\) return;\s*wantSave\.current = false;\s*void startRef\.current\(\);\s*\}, \[ready\]\);/);
   assert.doesNotMatch(src, /^\s*if \(wantSave/m);
 });
@@ -428,7 +427,9 @@ check('Check your shots shows only 2+ filled, unsplit shots that still exist', (
   assert.deepEqual(plain(ed.shotsToCheck(clips, ['a', 'd', 'gone'])), []);
 });
 check('Check your shots opens after a multi-pick, over nothing else, and a swap is one Undo step', () => {
-  assert.match(src, /act\(\(\) => p\.onPlaceMany\(ups, wait\)\);\s*setCheck\(wait\.slice\(0, ups\.length\)\);/);
+  assert.match(src, /act\(\(\) => \{ placed = p\.onPlaceMany\(ups, wait\); \}\);\s*setCheck\(placed\);/, 'the shots the clips really went in');
+  assert.match(rv, /if \(i < slots\.length && free\(slots\[i\]\)\) \{ placeClip\(slots\[i\], c\); placed\.push\(slots\[i\]\); \}/);
+  assert.match(rv, /\}\);\s*return placed;\s*\};/);
   assert.match(src, /\{shotsToCheck\(clips, check\)\.length > 0 && !page && !sheet && \(/);
   assert.match(src, /onSwap=\{\(a, b\) => act\(\(\) => \{ const r = latest\.current\.run; p\.save\(\{ demo: \{ \.\.\.r\.demo, clips: swapShots\(demoClips\(r\), a, b\) \} \}\); \}\)\}/);
   const fn = src.slice(src.indexOf('function CheckShots('), src.indexOf('function LikeThis('));
@@ -438,6 +439,19 @@ check('Check your shots opens after a multi-pick, over nothing else, and a swap 
   assert.match(fn, /<LikeThis ex=\{c\.example\} play=\{on\}/, 'only the picked shot plays');
   assert.match(fn, /preload="metadata"/);
   assert.doesNotMatch(fn, /best 2 seconds/, 'Mavya does not cut clips to their best part');
+});
+
+// Codex round 6 (2027-01-01).
+check('Save and its auto-start wait for every upload, clips going in at the end too', () => {
+  assert.match(src, /const mark = \[\.\.\.wait, `up:\$\{uid\(\)\}`\];\s*setBusy\(\(b\) => \[\.\.\.b, \.\.\.mark\]\);/);
+  assert.match(src, /setBusy\(\(b\) => b\.filter\(\(x\) => !mark\.includes\(x\)\)\);/);
+  assert.match(src, /const ready = !exp\.preparing && !exp\.busy && busy\.length === 0;/);
+  assert.match(src, /if \(exp\.preparing \|\| busyRef\.current\.length\) \{ wantSave\.current = true; return; \}/);
+  assert.ok(src.indexOf('const [busy, setBusy]') < src.indexOf('const exp = useExport'));
+});
+check('a failed share says what really happened (a download, not saved to the phone)', () => {
+  assert.match(src, /setNote\("Downloaded\. Find it in your downloads, then post it on Instagram\."\);/);
+  assert.doesNotMatch(src, /Saved\. Open Instagram/);
 });
 
 console.log(`phone-editor: ${n} checks pass`);
