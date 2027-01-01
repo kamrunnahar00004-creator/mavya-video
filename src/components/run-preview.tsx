@@ -488,7 +488,7 @@ export function usePlaybackClaims(who: string, setPlaying: (v: boolean) => void)
 export const sizeLabel = (size: number) => Math.round(size * 10);
 
 /** Text layer positioned like on the phone. With `onMove`: drag to move, corner handle to resize. The parent needs `[container-type:size]` (text sizes are in cqh). */
-export const TextOverlay = memo(function TextOverlay({ x, onMove: onMoveProp, onPatch, onPick }: { x: TextLayer; onMove?: (p: { x?: number; y?: number; size?: number }) => void; onPatch?: (id: string, p: { x?: number; y?: number; size?: number }) => void; onPick?: (id: string, add?: boolean) => void }) {
+export const TextOverlay = memo(function TextOverlay({ x, onMove: onMoveProp, onPatch, onPick, picked = false }: { x: TextLayer; onMove?: (p: { x?: number; y?: number; size?: number }) => void; onPatch?: (id: string, p: { x?: number; y?: number; size?: number }) => void; onPick?: (id: string, add?: boolean) => void; /** Phones have no hover: the picked text shows its dashed frame all the time. */ picked?: boolean }) {
   const onMove = onMoveProp ?? (onPatch ? (p: { x?: number; y?: number; size?: number }) => onPatch(x.id, p) : undefined);
   // While resizing: the size, shown next to the cursor.
   const [badge, setBadge] = useState<{ left: number; top: number; size: number } | null>(null);
@@ -530,7 +530,7 @@ export const TextOverlay = memo(function TextOverlay({ x, onMove: onMoveProp, on
     <div
       onPointerDown={(e) => drag(e, "move")}
       onClick={(e) => onMove && e.stopPropagation()}
-      className={`group/text absolute ${onMove ? "cursor-move touch-none select-none hover:outline-dashed hover:outline-[1.5px] hover:outline-offset-4 hover:outline-white/80" : "pointer-events-none"}`}
+      className={`group/text absolute ${onMove ? "cursor-move touch-none select-none hover:outline-dashed hover:outline-[1.5px] hover:outline-offset-4 hover:outline-white/80" : "pointer-events-none"} ${picked ? "outline-dashed outline-[1.5px] outline-offset-4 outline-white/80" : ""}`}
       style={{ left: `${x.x}%`, top: `${x.y}%`, transform: "translate(-50%, -50%)", width: "88%" }}
     >
       <TextRender x={x} editing={false} onDone={() => undefined} />

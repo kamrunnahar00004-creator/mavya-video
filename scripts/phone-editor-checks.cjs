@@ -127,4 +127,60 @@ check('text bars and tools are big enough to tap (32 px and up)', () => {
   assert.match(src, /min-h-\[60px\] flex-col/);
 });
 
+check('uploads: the undo step is taken when the videos land, never before; a failed upload leaves history alone (Codex)', () => {
+  const body = src.slice(src.indexOf('const onFiles = async'), src.indexOf('const onFiles = async') + 1800);
+  assert.ok(body.indexOf('await uploadInOrder') < body.indexOf('act(() => p.onPlace'), 'placed after the upload');
+  assert.match(body, /catch \{\s*setToast\("Couldn't add your clip\. Try again\."\);/);
+  assert.doesNotMatch(body.slice(0, body.indexOf('await uploadInOrder')), /act\(/, 'no undo step before the upload lands');
+  assert.match(src, /const latest = useRef\(\{ run, texts, total \}\);/, 'the undo snapshot reads the latest video');
+});
+check('a shot already uploading takes nothing more (two uploads could land out of order; Codex)', () => {
+  assert.match(src, /if \(id && busyRef\.current\.includes\(id\)\) return;/);
+  assert.match(src, /disabled=\{busy\.includes\(c\.id\)\}/);
+});
+check('Replace and Film it take one video for that shot; From your phone takes all picked', () => {
+  assert.match(src, /const one = Boolean\(id\) && \(!many \|\| files\.length === 1\);/);
+  assert.match(src, /label: "Replace", lead: true, on: \(\) => openFiles\(seg\.id, "phone"\) \}/);
+  assert.match(src, /onPhone=\{\(\) => openFiles\(slotClip\.id, "phone", true\)\}/);
+  assert.match(rv, /onPlace=\{\(cid, c\) => placeClip\(cid, c, undefined, undefined, true\)\}/);
+  assert.match(rv, /onPlaceMany=\{\(cs, from\) => placeInSlots\(cs, from\)\}/);
+});
+check('uploads run at most 3 at once and come back in the order picked', () => {
+  const fn = src.slice(src.indexOf('async function uploadInOrder'), src.indexOf('/** What plays at the playhead'));
+  assert.match(fn, /Math\.min\(3, files\.length\)/);
+  assert.match(fn, /out\[i\] = await clipFromFile\(files\[i\]\)/);
+});
+check('playing redraws only the scroll: the rows are memoized with stable handlers (Codex)', () => {
+  assert.match(src, /const Track = memo\(function Track/);
+  for (const h of ['scrub', 'pickOn', 'openSlot', 'addClip']) assert.match(src, new RegExp(`const ${h} = useCallback\\(`));
+});
+check('a clip landing under a scrolled line moves the preview to the line (Codex)', () => {
+  assert.match(src, /if \(lastTotal\.current === total\) return;[\s\S]*?onScrub\(timeFor\(el\.scrollLeft, total\)\);/);
+});
+check('Bigger / Smaller step through sizes inside the computer range', () => {
+  assert.equal(ed.nextSize(3.4, 1), 4.2);
+  assert.equal(ed.nextSize(3.4, -1), 2.6);
+  assert.equal(ed.nextSize(3.0, 1), 3.4, 'between steps goes to the next step up');
+  assert.equal(ed.nextSize(12, 1), 12);
+  assert.equal(ed.nextSize(2.6, -1), 2.6);
+  for (const v of ed.TEXT_SIZES) assert.ok(v >= 2 && v <= 12);
+});
+check('a new text sits on the clip under the playhead, at most 2 s, never a sliver, never past the clip', () => {
+  const segs = [{ offset: 0, len: 6 }, { offset: 6, len: 2 }];
+  assert.deepEqual(plain(ed.textWindow(segs, 1)), [1, 3]);
+  assert.deepEqual(plain(ed.textWindow(segs, 7)), [7, 8]);
+  assert.deepEqual(plain(ed.textWindow(segs, 7.9)), [7.5, 8]);
+  assert.deepEqual(plain(ed.textWindow(segs, 99)), [7.5, 8]);
+  assert.equal(ed.textWindow([], 0), null);
+});
+check('texts: only the picked one drags; a drag is one undo step; empty words take a text away', () => {
+  assert.match(src, /onPatch=\{x\.id === moving \? onMove : undefined\}/);
+  assert.match(src, /if \(!dragSnap\.current\) \{[\s\S]*?window\.addEventListener\("pointerup", \(\) => \{ dragSnap\.current = false; \}, \{ once: true \}\);/);
+  assert.match(src, /if \(!text\) \{ act\(\(\) => p\.onRemoveText\(id\)\);/);
+});
+check('sound: volume and remove save the whole line; the viral sound comes back free', () => {
+  assert.match(rv, /onPieces=\{\(sounds\) => save\(\{ sounds, sound: null \}\)\}/);
+  assert.match(src, /kind: "hook", src: viral, name: soundName\(src\), refId: src\.id, at: 0, end: total/);
+});
+
 console.log(`phone-editor: ${n} checks pass`);

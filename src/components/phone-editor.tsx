@@ -6,19 +6,19 @@
  * computer through run-view's own handlers, so saving, texts moving with clips and the export all stay the same.
  * Loaded only when opened (its own chunk), so the wizard stays small.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Camera, Gauge, Image as ImageIcon, Lightbulb, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AArrowDown, AArrowUp, ArrowLeft, Camera, Gauge, Pencil, Volume2, VolumeX, Image as ImageIcon, Lightbulb, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
 import { ClipLayers } from "@/components/clip-layers";
 import { SegmentVideos, SyncedAudio, TextOverlay, claimPlayback, soundAt, usePlaybackClaims, usePreviewClock } from "@/components/run-preview";
 import { Sheet } from "@/components/phone-hook-step";
 import { ThumbImg } from "@/components/thumb-img";
 import { type Adjust, speedOf } from "@/lib/adjust";
 import { type Seg, clipSrc, demoClips, fileAt, segAt, showsAt, splitDemoClip } from "@/lib/edit";
-import { PX, type Pick, type Snap, SPEEDS, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
-import { pieceEnd, soundPieces } from "@/lib/sound";
-import { uid } from "@/lib/client";
+import { PX, type Pick, type Snap, SPEEDS, nextSize, textWindow, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
+import { pieceEnd, refSoundSrc, soundName, soundPieces } from "@/lib/sound";
+import { clipFromFile, uid } from "@/lib/client";
 import { thumbOf } from "@/lib/thumb";
-import type { DemoClip, Reference, Run, TextLayer } from "@/lib/types";
+import type { Clip, DemoClip, Reference, Run, SoundPiece, TextLayer } from "@/lib/types";
 
 const INK = "#0d1117";
 const BAR = "#161b22";
@@ -41,16 +41,21 @@ export type PhoneEditorProps = {
   /** A plain change to the run (split, speed), saved like any other. */
   save: (patch: Partial<Run>) => void;
   onAdjust: (clipId: string, adjust: Partial<Adjust>) => void;
-  /** A video into one shot (its suggested text comes with it). */
-  onFill: (clipId: string, file: File) => Promise<void>;
-  /** Several videos: the empty shots from `from` take them in the order picked, extras go at the end. */
-  onFillMany: (files: File[], from?: string) => Promise<void>;
+  /** An uploaded video into one shot (its suggested text comes with it). Called once the upload is done. */
+  onPlace: (clipId: string, clip: Clip) => void;
+  /** Several uploaded videos: shot `from` first, then the empty shots, in the order picked; extras go at the end. */
+  onPlaceMany: (clips: Clip[], from: string | null) => void;
   onDeleteClip: (clipId: string) => void;
   /** No shots yet: put the script's shots in as empty slots (free; never writes a new script). */
   onStartShots: () => void;
+  onPatchText: (id: string, patch: Partial<TextLayer>) => void;
+  onAddText: (afterId: string | null, window: [number, number], text?: string) => void;
+  onRemoveText: (id: string) => void;
+  /** The sound line, saved whole. */
+  onPieces: (sounds: SoundPiece[]) => void;
 };
 
-type SheetKind = { kind: "slot"; id: string } | { kind: "speed"; id: string } | null;
+type SheetKind = { kind: "slot"; id: string } | { kind: "speed"; id: string } | { kind: "text"; id: string | null } | { kind: "sound" } | null;
 
 export function PhoneEditor(p: PhoneEditorProps) {
   const { run, segs, texts, videoLen: total } = p;
@@ -79,6 +84,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const pick = pickAlive(pickRaw, segs, texts);
   const [sheet, setSheet] = useState<SheetKind>(null);
   const [busy, setBusy] = useState<string[]>([]);
+  const busyRef = useRef(busy);
+  useEffect(() => { busyRef.current = busy; }, [busy]);
   const [toast, setToast] = useState<string | null>(null);
   useEffect(() => {
     if (!toast) return;
@@ -89,7 +96,14 @@ export function PhoneEditor(p: PhoneEditorProps) {
   // Undo / Redo: each edit keeps what was there before it.
   const [past, setPast] = useState<Snap[]>([]);
   const [future, setFuture] = useState<Snap[]>([]);
-  const snap = useCallback((): Snap => ({ hook: run.hook, demo: run.demo, texts, sounds: soundPieces(run, total) }), [run, texts, total]);
+  // Read from the latest render: an upload that lands later records the video as it is then, not as it was when
+  // the upload started (Codex 2027-01-01).
+  const latest = useRef({ run, texts, total });
+  useEffect(() => { latest.current = { run, texts, total }; });
+  const snap = useCallback((): Snap => {
+    const { run: r, texts: x, total: len } = latest.current;
+    return { hook: r.hook, demo: r.demo, texts: x, sounds: soundPieces(r, len) };
+  }, []);
   const act = (fn: () => void) => {
     setPast((s) => pushSnap(s, snap()));
     setFuture([]);
@@ -120,21 +134,35 @@ export function PhoneEditor(p: PhoneEditorProps) {
     target.current = { id, many };
     (how === "film" ? filmInput : pickInput).current?.click();
   };
-  const onFiles = (list: FileList | null) => {
+  const onFiles = async (list: FileList | null) => {
     const files = Array.from(list ?? []).filter((f) => f.type.startsWith("video/") || /\.(mp4|mov|webm|m4v)$/i.test(f.name));
     if (!files.length) return;
     const { id, many } = target.current;
-    const into = id ? [id] : [];
-    const wait = many ? empty.map((c) => c.id) : into;
-    setBusy((b) => [...b, ...wait]);
+    // A shot already uploading takes nothing more until it lands (two uploads could land out of order; Codex).
+    if (id && busyRef.current.includes(id)) return;
     closeSheet();
-    const done = () => setBusy((b) => b.filter((x) => !wait.includes(x)));
-    const fail = () => setToast("Couldn't add your clip. Try again.");
-    act(() => {
-      const job = many || files.length > 1 || !id ? p.onFillMany(files, id ?? undefined) : p.onFill(id, files[0]);
-      void job.catch(fail).finally(done);
-    });
+    // Replace and Film it: one video for that shot. From your phone / Add clip: all picked, in order.
+    const one = Boolean(id) && (!many || files.length === 1);
+    const wait = one && id ? [id] : [...(id ? [id] : []), ...empty.map((c) => c.id).filter((x) => x !== id && !busyRef.current.includes(x))];
+    setBusy((b) => [...b, ...wait]);
+    try {
+      const ups = await uploadInOrder(one ? files.slice(0, 1) : files);
+      // The undo step is taken when the videos land, so a failed upload leaves history alone.
+      if (one && id) act(() => p.onPlace(id, ups[0]));
+      else act(() => p.onPlaceMany(ups, id));
+    } catch {
+      setToast("Couldn't add your clip. Try again.");
+    } finally {
+      setBusy((b) => b.filter((x) => !wait.includes(x)));
+    }
   };
+
+
+  // Stable, so the memoized timeline rows never redraw while playing.
+  const scrub = useCallback((x: number) => { setPlaying(false); setT(x); }, [setT]);
+  const pickOn = useCallback((x: Pick) => setPick((old) => (old && x && old.kind === x.kind && ("id" in old ? old.id : "") === ("id" in x ? x.id : "") ? null : x)), []);
+  const openSlot = useCallback((id: string) => setSheet({ kind: "slot", id }), []);
+  const addClip = useCallback(() => { target.current = { id: null, many: true }; pickInput.current?.click(); }, []);
 
   const closeSheet = () => {
     if (sheet) window.history.back();
@@ -161,14 +189,49 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const slotClip = sheet?.kind === "slot" ? clips.find((x) => x.id === sheet.id) ?? null : null;
   const speedSeg = sheet?.kind === "speed" ? segs.find((x) => x.id === sheet.id) ?? null : null;
 
+  // Texts: a drag on the player is one undo step (taken at its first move).
+  const dragSnap = useRef(false);
+  const moveText = (id: string, patch: { x?: number; y?: number; size?: number }) => {
+    if (!dragSnap.current) {
+      dragSnap.current = true;
+      setPast((st) => pushSnap(st, snap()));
+      setFuture([]);
+      window.addEventListener("pointerup", () => { dragSnap.current = false; }, { once: true });
+    }
+    p.onPatchText(id, patch);
+  };
+  const saveText = (id: string | null, words: string) => {
+    const text = words.trim();
+    closeSheet();
+    if (id) {
+      const cur = texts.find((x) => x.id === id);
+      if (!cur || cur.text === text) return;
+      if (!text) { act(() => p.onRemoveText(id)); setPick(null); return; }
+      act(() => p.onPatchText(id, { text }));
+      return;
+    }
+    if (!text) return;
+    const w = textWindow(segs, time);
+    if (w) act(() => p.onAddText(null, w, text));
+  };
+  const pickedText = pick?.kind === "text" ? texts.find((x) => x.id === pick.id) ?? null : null;
+  const sizeText = (dir: 1 | -1) => {
+    if (!pickedText) return;
+    const size = nextSize(pickedText.size, dir);
+    if (size !== pickedText.size) act(() => p.onPatchText(pickedText.id, { size }));
+  };
+  const pieces = soundPieces(run, total);
+  const viral = p.source ? refSoundSrc(p.source) : null;
+  const setPieces = (next: SoundPiece[]) => act(() => p.onPieces(next));
+
   const tools = toolsFor(pick);
   const firstEmpty = empty[0] ?? null;
   const showStart = !hasDemo(run) && !pick;
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-white" style={{ background: INK }}>
-      <input ref={filmInput} type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
-      <input ref={pickInput} type="file" accept="video/*" multiple className="hidden" onChange={(e) => { onFiles(e.target.files); e.target.value = ""; }} />
+      <input ref={filmInput} type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
+      <input ref={pickInput} type="file" accept="video/*" multiple className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
 
       {/* Top: back to the hook, the title, (Save comes with the export step). */}
       <div className="flex shrink-0 items-center gap-2 px-2 pt-[max(4px,env(safe-area-inset-top))]" style={{ height: 52 }}>
@@ -182,7 +245,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
         <div role="button" tabIndex={0} aria-label={playing ? "Pause" : "Play"} onClick={togglePlay}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); togglePlay(); } }}
           className="relative h-full max-w-full overflow-hidden bg-black [container-type:size]" style={{ aspectRatio: "9 / 16" }}>
-          <Player segs={segs} texts={texts} time={time} playing={playing} masterRef={masterRef} />
+          <Player segs={segs} texts={texts} time={time} playing={playing} masterRef={masterRef} moving={pickedText?.id ?? null} onMove={moveText} />
           {!playing && total > 0 && !showStart && (
             <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
               <span className="flex h-14 w-14 items-center justify-center bg-black/45"><Play className="ml-1 h-6 w-6" fill="currentColor" /></span>
@@ -221,18 +284,15 @@ export function PhoneEditor(p: PhoneEditorProps) {
         </span>
       </div>
 
-      <Timeline run={run} segs={segs} texts={texts} total={total} time={time} pick={pick} busy={busy} hookThumb={p.hookThumb}
-        onScrub={(x) => { setPlaying(false); setT(x); }}
-        onPick={(x) => setPick((old) => (old && x && old.kind === x.kind && ("id" in old ? old.id : "") === ("id" in x ? x.id : "") ? null : x))}
-        onSlot={(id) => setSheet({ kind: "slot", id })}
-        onAdd={() => openFiles(null, "phone")} />
+      <Timeline total={total} time={time} onScrub={scrub}
+        track={<Track run={run} segs={segs} texts={texts} total={total} pick={pick} busy={busy} hookThumb={p.hookThumb} onPick={pickOn} onSlot={openSlot} onAdd={addClip} />} />
 
       <div className="mt-auto shrink-0 border-t border-white/10 px-2 pb-[max(12px,env(safe-area-inset-bottom))] pt-1.5" style={{ background: BAR }}>
         {tools === "main" && (
           <Tools items={[
             { icon: Lightbulb, label: "What to film", lead: Boolean(firstEmpty), on: () => firstEmpty ? setSheet({ kind: "slot", id: firstEmpty.id }) : setToast("All your shots are in.") },
-            { icon: Type, label: "Text", on: () => setToast("Text is coming next.") },
-            { icon: Music, label: "Sound", on: () => setToast("Sound is coming next.") },
+            { icon: Type, label: "Text", on: () => (textWindow(segs, time) ? setSheet({ kind: "text", id: null }) : setToast("Add a clip first.")) },
+            { icon: Music, label: "Sound", on: () => setSheet({ kind: "sound" }) },
             { icon: Plus, label: "Add clip", on: () => openFiles(null, "phone") },
           ]} />
         )}
@@ -251,10 +311,18 @@ export function PhoneEditor(p: PhoneEditorProps) {
             { icon: X, label: "Close", on: () => setPick(null) },
           ]} />
         )}
-        {tools === "text" && <Tools title="Text" items={[{ icon: X, label: "Close", on: () => setPick(null) }]} />}
+        {tools === "text" && pickedText && (
+          <Tools title="Text: drag it on the video to move it" items={[
+            { icon: Pencil, label: "Edit", lead: true, on: () => setSheet({ kind: "text", id: pickedText.id }) },
+            { icon: AArrowUp, label: "Bigger", on: () => sizeText(1) },
+            { icon: AArrowDown, label: "Smaller", on: () => sizeText(-1) },
+            { icon: Trash2, label: "Delete", on: () => { const id = pickedText.id; act(() => p.onRemoveText(id)); setPick(null); } },
+            { icon: X, label: "Close", on: () => setPick(null) },
+          ]} />
+        )}
       </div>
 
-      {slotClip && <SlotSheet clip={slotClip} n={shotNumber(clips, slotClip.id)} onClose={() => setSheet(null)} onFilm={() => openFiles(slotClip.id, "film")} onPhone={() => openFiles(slotClip.id, "phone")} />}
+      {slotClip && <SlotSheet clip={slotClip} n={shotNumber(clips, slotClip.id)} onClose={() => setSheet(null)} onFilm={() => openFiles(slotClip.id, "film")} onPhone={() => openFiles(slotClip.id, "phone", true)} />}
       {speedSeg && (
         <Sheet title="Speed" onClose={() => setSheet(null)}>
           <div className="mt-3 grid grid-cols-4 gap-2 pb-2">
@@ -269,13 +337,60 @@ export function PhoneEditor(p: PhoneEditorProps) {
         </Sheet>
       )}
 
+      {sheet?.kind === "text" && (
+        <TextSheet key={sheet.id ?? "new"} initial={sheet.id ? texts.find((x) => x.id === sheet.id)?.text ?? "" : ""} isNew={!sheet.id} onClose={() => setSheet(null)} onSave={(w) => saveText(sheet.id, w)} />
+      )}
+      {sheet?.kind === "sound" && (
+        <Sheet title="Sound" onClose={() => setSheet(null)}>
+          <div className="mt-2 divide-y divide-line pb-2">
+            {pieces.map((s0) => (
+              <div key={s0.id} className="py-3">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-soundtrack-tint text-soundtrack"><Music className="h-5 w-5" /></span>
+                  <p className="min-w-0 flex-1 truncate text-[16px] font-semibold">{s0.kind === "hook" ? "Sound from the viral reel" : s0.name}</p>
+                  <button type="button" onClick={() => setPieces(pieces.filter((x) => x.id !== s0.id))} className="min-h-11 px-2 text-[14px] font-bold text-red-600">Remove</button>
+                </div>
+                <label className="mt-2 flex items-center gap-3 text-[14px] text-muted">
+                  {s0.volume ? <Volume2 className="h-5 w-5 shrink-0" /> : <VolumeX className="h-5 w-5 shrink-0" />}
+                  <span className="sr-only">Volume</span>
+                  <input type="range" min={0} max={100} step={5} defaultValue={s0.volume} aria-label="Volume"
+                    onPointerUp={(e) => { const v = Number((e.target as HTMLInputElement).value); if (v !== s0.volume) setPieces(pieces.map((x) => (x.id === s0.id ? { ...x, volume: v } : x))); }}
+                    onKeyUp={(e) => { const v = Number((e.target as HTMLInputElement).value); if (v !== s0.volume) setPieces(pieces.map((x) => (x.id === s0.id ? { ...x, volume: v } : x))); }}
+                    className="h-11 min-w-0 flex-1 accent-[var(--color-accent)]" />
+                </label>
+              </div>
+            ))}
+            {!pieces.length && <p className="py-3 text-[15px] text-muted">No sound yet.</p>}
+            {viral && p.source && !pieces.some((x) => x.kind === "hook") && (
+              <button type="button" onClick={() => { const src = p.source; if (src) setPieces([...pieces, { id: uid(), kind: "hook", src: viral, name: soundName(src), refId: src.id, at: 0, end: total, start: 0, volume: 100, row: pieces.length ? Math.max(...pieces.map((x) => x.row ?? 0)) + 1 : 0 }]); closeSheet(); }}
+                className="flex min-h-12 w-full items-center gap-3 py-3 text-left text-[16px] font-bold text-accent">
+                <Plus className="h-5 w-5" />Use the sound from the viral reel
+              </button>
+            )}
+          </div>
+        </Sheet>
+      )}
       {toast && <div role="status" className="fixed bottom-28 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 bg-white px-4 py-2.5 text-center text-[14px] font-semibold" style={{ color: INK }}>{toast}</div>}
     </div>
   );
 }
 
+/** Uploads up to 3 videos at once and gives them back in the order picked (like the computer's fillShots). */
+async function uploadInOrder(files: File[]): Promise<Clip[]> {
+  const out: Clip[] = new Array(files.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < files.length) {
+      const i = next++;
+      out[i] = await clipFromFile(files[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(3, files.length) }, worker));
+  return out;
+}
+
 /** What plays at the playhead: the clip's video (two players taking turns), its layers, the texts, and the sounds. */
-function Player({ segs, texts, time, playing, masterRef }: { segs: Seg[]; texts: TextLayer[]; time: number; playing: boolean; masterRef: ReturnType<typeof usePreviewClock>["masterRef"] }) {
+function Player({ segs, texts, time, playing, masterRef, moving, onMove }: { segs: Seg[]; texts: TextLayer[]; time: number; playing: boolean; masterRef: ReturnType<typeof usePreviewClock>["masterRef"]; moving: string | null; onMove: (id: string, p: { x?: number; y?: number; size?: number }) => void }) {
   const hit = segAt(segs, time);
   const seg = hit ?? segs[segs.length - 1];
   const { file: at, i: piece } = seg ? fileAt(seg, time - seg.offset) : { file: 0, i: 0 };
@@ -287,7 +402,8 @@ function Player({ segs, texts, time, playing, masterRef }: { segs: Seg[]; texts:
           <ClipLayers layers={seg.layers} rel={time - seg.offset} playing={playing} />
         </>
       ) : null}
-      {texts.filter((x) => x.text.trim() && showsAt(x, time)).map((x) => <TextOverlay key={x.id} x={x} />)}
+      {/* The picked text can be dragged (the rest ignore taps, so a tap plays or pauses). */}
+      {texts.filter((x) => x.text.trim() && showsAt(x, time)).map((x) => <TextOverlay key={x.id} x={x} onPatch={x.id === moving ? onMove : undefined} picked={x.id === moving} />)}
     </>
   );
 }
@@ -301,11 +417,9 @@ function Sounds({ run, total, time, playing }: { run: Run; total: number; time: 
 /**
  * The timeline (CapCut / Edits, simple): a ruler, one row of clips (hook, then the shots; empty shots wait as dashed
  * slots after the video), texts, then sound. The white line in the middle is the playhead: scrolling moves it.
+ * Only the scroll follows the clock; the rows themselves (Track) redraw only when the video changes.
  */
-function Timeline({ run, segs, texts, total, time, pick, busy, hookThumb, onScrub, onPick, onSlot, onAdd }: {
-  run: Run; segs: Seg[]; texts: TextLayer[]; total: number; time: number; pick: Pick; busy: string[]; hookThumb: string | null;
-  onScrub: (t: number) => void; onPick: (p: Pick) => void; onSlot: (id: string) => void; onAdd: () => void;
-}) {
+function Timeline({ total, time, onScrub, track }: { total: number; time: number; onScrub: (t: number) => void; track: React.ReactElement<TrackProps> }) {
   const box = useRef<HTMLDivElement>(null);
   const [half, setHalf] = useState(180);
   useEffect(() => {
@@ -327,6 +441,17 @@ function Timeline({ run, segs, texts, total, time, pick, busy, hookThumb, onScru
     const want = Math.round(time * PX);
     if (Math.abs(el.scrollLeft - want) > 1) { expect.current = want; el.scrollLeft = want; }
   }, [time, half]);
+  // The video got longer or shorter under a scrolled line (a clip landed in the shot it sat on): the preview catches
+  // up with the line instead of the line pointing at a time the preview is not showing (Codex 2027-01-01).
+  const lastTotal = useRef(total);
+  useEffect(() => {
+    if (lastTotal.current === total) return;
+    lastTotal.current = total;
+    const el = box.current;
+    if (!el) return;
+    fromScroll.current = true;
+    onScrub(timeFor(el.scrollLeft, total));
+  }, [total, onScrub]);
   const onScroll = () => {
     const el = box.current;
     if (!el) return;
@@ -335,7 +460,22 @@ function Timeline({ run, segs, texts, total, time, pick, busy, hookThumb, onScru
     fromScroll.current = true;
     onScrub(timeFor(el.scrollLeft, total));
   };
+  return (
+    <div className="relative mt-2 shrink-0">
+      <div aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 z-10 w-[2px] -translate-x-1/2 bg-white" style={{ boxShadow: "0 0 0 1px rgba(0,0,0,0.35)" }}>
+        <span className="keep-round absolute -left-[4px] -top-px h-[10px] w-[10px] rounded-full bg-white" />
+      </div>
+      <div ref={box} onScroll={onScroll} className="overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ touchAction: "pan-x" }}>
+        <div style={{ paddingLeft: half, paddingRight: half, width: "max-content" }}>{track}</div>
+      </div>
+    </div>
+  );
+}
 
+type TrackProps = { run: Run; segs: Seg[]; texts: TextLayer[]; total: number; pick: Pick; busy: string[]; hookThumb: string | null; onPick: (p: Pick) => void; onSlot: (id: string) => void; onAdd: () => void };
+
+/** The timeline's rows. Memoized: playing redraws only the scroll, never every tile and picture. */
+const Track = memo(function Track({ run, segs, texts, total, pick, busy, hookThumb, onPick, onSlot, onAdd }: TrackProps) {
   const clips = demoClips(run);
   const slots = clips.filter((c) => !clipSrc(c));
   const rows = textRows(texts);
@@ -343,70 +483,62 @@ function Timeline({ run, segs, texts, total, time, pick, busy, hookThumb, onScru
   const end = total * PX;
   const width = end + slots.length * (SLOT + GAP) + 48;
   const rowsShown = Math.min(2, Math.max(1, ...rows.map((r) => r.row + 1)));
-
   return (
-    <div className="relative mt-2 shrink-0">
-      <div aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 z-10 w-[2px] -translate-x-1/2 bg-white" style={{ boxShadow: "0 0 0 1px rgba(0,0,0,0.35)" }}>
-        <span className="keep-round absolute -left-[4px] -top-px h-[10px] w-[10px] rounded-full bg-white" />
+    <div className="relative" style={{ width }}>
+      {/* Ruler: a number every 2 seconds. */}
+      <div className="relative h-[14px]" style={{ width: Math.max(end, 1) }}>
+        {Array.from({ length: Math.ceil(total) + 1 }, (_, i) => i % 2 === 0 && (
+          <span key={i} className="absolute top-0 text-[10px] font-semibold tabular-nums text-white/45" style={{ left: i * PX }}>{i}s</span>
+        ))}
       </div>
-      <div ref={box} onScroll={onScroll} className="overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ touchAction: "pan-x" }}>
-        <div className="relative" style={{ width: width + half * 2, paddingLeft: half, paddingRight: half }}>
-          {/* Ruler: a number every 2 seconds, a dot each half second. */}
-          <div className="relative h-[14px]" style={{ width: Math.max(end, 1) }}>
-            {Array.from({ length: Math.ceil(total) + 1 }, (_, i) => i % 2 === 0 && (
-              <span key={i} className="absolute top-0 text-[10px] font-semibold tabular-nums text-white/45" style={{ left: i * PX }}>{i}s</span>
-            ))}
-          </div>
-          {/* Clips, then empty shots, then + */}
-          <div className="relative mt-1 h-[62px]" style={{ width }}>
-            {segs.map((s) => {
-              const on = pick && ((pick.kind === "hook" && s.id === "hook") || (pick.kind === "clip" && pick.id === s.id));
-              const name = s.id === "hook" ? "Hook" : `Shot ${shotNumber(clips, s.id)}`;
-              return (
-                <button key={s.id} type="button" aria-label={name} aria-pressed={Boolean(on)} onClick={() => onPick(s.id === "hook" ? { kind: "hook" } : { kind: "clip", id: s.id })}
-                  className="absolute top-0 h-full overflow-hidden bg-black" style={{ left: s.offset * PX, width: Math.max(8, s.len * PX - GAP), outline: on ? "3px solid #fff" : undefined, outlineOffset: -3 }}>
-                  <Strip src={s.src} still={s.id === "hook" && !(s.src && thumbOf(s.src)) ? hookThumb : null} w={s.len * PX} />
-                  <span className="absolute left-0 top-0 bg-black/65 px-1 text-[10.5px] font-bold">{name}</span>
-                </button>
-              );
-            })}
-            {slots.map((c, k) => (
-              <button key={c.id} type="button" onClick={() => onSlot(c.id)} aria-label={`Shot ${shotNumber(clips, c.id)}: add a clip`}
-                className="absolute top-0 flex h-full flex-col items-center justify-center border-2 border-dashed border-white/30 text-center" style={{ left: end + k * (SLOT + GAP), width: SLOT }}>
-                {busy.includes(c.id) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                <span className="text-[11px] font-bold">Shot {shotNumber(clips, c.id)}</span>
-              </button>
-            ))}
-            <button type="button" onClick={onAdd} aria-label="Add a clip" className="absolute top-0 flex h-full items-center justify-center bg-white/10" style={{ left: end + slots.length * (SLOT + GAP), width: 44 }}>
-              <Plus className="h-5 w-5" />
+      {/* Clips, then empty shots, then + */}
+      <div className="relative mt-1 h-[62px]" style={{ width }}>
+        {segs.map((s) => {
+          const on = pick && ((pick.kind === "hook" && s.id === "hook") || (pick.kind === "clip" && pick.id === s.id));
+          const name = s.id === "hook" ? "Hook" : `Shot ${shotNumber(clips, s.id)}`;
+          return (
+            <button key={s.id} type="button" aria-label={name} aria-pressed={Boolean(on)} onClick={() => onPick(s.id === "hook" ? { kind: "hook" } : { kind: "clip", id: s.id })}
+              className="absolute top-0 h-full overflow-hidden bg-black" style={{ left: s.offset * PX, width: Math.max(8, s.len * PX - GAP), outline: on ? "3px solid #fff" : undefined, outlineOffset: -3 }}>
+              <Strip src={s.src} still={s.id === "hook" && !(s.src && thumbOf(s.src)) ? hookThumb : null} w={s.len * PX} />
+              <span className="absolute left-0 top-0 bg-black/65 px-1 text-[10.5px] font-bold">{name}</span>
             </button>
-          </div>
-          {/* Texts */}
-          <div className="relative mt-1.5" style={{ width, height: rowsShown * 35 - 3 }}>
-            {rows.filter((r) => r.row < 2).map(({ t: x, row }) => {
-              const on = pick?.kind === "text" && pick.id === x.id;
-              return (
-                <button key={x.id} type="button" onClick={() => onPick({ kind: "text", id: x.id })} aria-label={`Text: ${x.text}`} aria-pressed={on}
-                  className="absolute flex h-8 items-center gap-1 overflow-hidden pl-1.5 text-left" style={{ left: x.start * PX, top: row * 35, width: Math.max(16, (x.end - x.start) * PX - GAP), background: "#24435c", color: "#dcebf7", outline: on ? "2px solid #fff" : undefined, outlineOffset: -2 }}>
-                  <Type className="h-3 w-3 shrink-0 opacity-70" />
-                  <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[12.5px] font-medium" style={{ maskImage: "linear-gradient(90deg,#000 70%,transparent)", WebkitMaskImage: "linear-gradient(90deg,#000 70%,transparent)" }}>{x.text}</span>
-                </button>
-              );
-            })}
-          </div>
-          {/* Sound */}
-          <div className="relative mt-1.5 h-6" style={{ width }}>
-            {pieces.map((s, i, all) => (
-              <span key={s.id} className="absolute flex h-6 items-center gap-1.5 overflow-hidden px-2 text-[12px] font-semibold" style={{ left: s.at * PX, width: Math.max(16, (pieceEnd(all, i, total) - s.at) * PX - GAP), background: "#1f4a3c", color: "#c8f1e1" }}>
-                <Music className="h-3.5 w-3.5 shrink-0" /><span className="whitespace-nowrap">{s.kind === "hook" ? "Sound from the viral reel" : s.name}</span>
-              </span>
-            ))}
-          </div>
-        </div>
+          );
+        })}
+        {slots.map((c, k) => (
+          <button key={c.id} type="button" disabled={busy.includes(c.id)} onClick={() => onSlot(c.id)} aria-label={busy.includes(c.id) ? `Shot ${shotNumber(clips, c.id)}: adding your clip` : `Shot ${shotNumber(clips, c.id)}: add a clip`}
+            className="absolute top-0 flex h-full flex-col items-center justify-center border-2 border-dashed border-white/30 text-center" style={{ left: end + k * (SLOT + GAP), width: SLOT }}>
+            {busy.includes(c.id) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+            <span className="text-[11px] font-bold">Shot {shotNumber(clips, c.id)}</span>
+          </button>
+        ))}
+        <button type="button" onClick={onAdd} aria-label="Add a clip" className="absolute top-0 flex h-full items-center justify-center bg-white/10" style={{ left: end + slots.length * (SLOT + GAP), width: 44 }}>
+          <Plus className="h-5 w-5" />
+        </button>
+      </div>
+      {/* Texts */}
+      <div className="relative mt-1.5" style={{ width, height: rowsShown * 35 - 3 }}>
+        {rows.filter((r) => r.row < 2).map(({ t: x, row }) => {
+          const on = pick?.kind === "text" && pick.id === x.id;
+          return (
+            <button key={x.id} type="button" onClick={() => onPick({ kind: "text", id: x.id })} aria-label={`Text: ${x.text}`} aria-pressed={on}
+              className="absolute flex h-8 items-center gap-1 overflow-hidden pl-1.5 text-left" style={{ left: x.start * PX, top: row * 35, width: Math.max(16, (x.end - x.start) * PX - GAP), background: "#24435c", color: "#dcebf7", outline: on ? "2px solid #fff" : undefined, outlineOffset: -2 }}>
+              <Type className="h-3 w-3 shrink-0 opacity-70" />
+              <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[12.5px] font-medium" style={{ maskImage: "linear-gradient(90deg,#000 70%,transparent)", WebkitMaskImage: "linear-gradient(90deg,#000 70%,transparent)" }}>{x.text}</span>
+            </button>
+          );
+        })}
+      </div>
+      {/* Sound */}
+      <div className="relative mt-1.5 h-6" style={{ width }}>
+        {pieces.map((s, i, all) => (
+          <span key={s.id} className="absolute flex h-6 items-center gap-1.5 overflow-hidden px-2 text-[12px] font-semibold" style={{ left: s.at * PX, width: Math.max(16, (pieceEnd(all, i, total) - s.at) * PX - GAP), background: "#1f4a3c", color: "#c8f1e1" }}>
+            <Music className="h-3.5 w-3.5 shrink-0" /><span className="whitespace-nowrap">{s.kind === "hook" ? "Sound from the viral reel" : s.name}</span>
+          </span>
+        ))}
       </div>
     </div>
   );
-}
+});
 
 /** A clip as a filmstrip: its still repeated (one small picture, never a video per frame: phones stay fast). */
 function Strip({ src, still, w }: { src: string | null; still: string | null; w: number }) {
@@ -434,6 +566,21 @@ function Tools({ title, items }: { title?: string; items: { icon: React.Componen
         ))}
       </div>
     </div>
+  );
+}
+
+/** Type the words for a new text, or change one. Empty words on a text take it away. */
+function TextSheet({ initial, isNew, onClose, onSave }: { initial: string; isNew: boolean; onClose: () => void; onSave: (words: string) => void }) {
+  const [words, setWords] = useState(initial);
+  return (
+    <Sheet title={isNew ? "Add text" : "Edit text"} onClose={onClose}>
+      <form className="mt-3 pb-2" onSubmit={(e) => { e.preventDefault(); onSave(words); }}>
+        <label className="sr-only" htmlFor="phone-text">The words</label>
+        <textarea id="phone-text" value={words} onChange={(e) => setWords(e.target.value)} rows={2} maxLength={120} placeholder="e.g. how is this free"
+          className="w-full resize-none border-2 border-line-strong bg-bg p-3 text-[17px] text-text outline-none focus:border-accent" />
+        <button type="submit" disabled={isNew && !words.trim()} className="btn-primary mt-3 flex min-h-12 w-full items-center justify-center text-[16px] font-bold">{isNew ? "Add text" : "Save"}</button>
+      </form>
+    </Sheet>
   );
 }
 

@@ -1560,8 +1560,12 @@ export function RunView() {
               onRestore={(x) => { dropQueuedLayers(); save({ hook: x.hook, demo: x.demo, texts: x.texts, sounds: x.sounds, sound: null }); }}
               save={save}
               onAdjust={liveAdjust}
-              onFill={(cid, f) => fillClip(cid, f)}
-              onFillMany={(files, from) => fillShots(files, from)}
+              onPlace={(cid, c) => placeClip(cid, c, undefined, undefined, true)}
+              onPlaceMany={(cs, from) => placeInSlots(cs, from)}
+              onPatchText={patchText}
+              onAddText={addText}
+              onRemoveText={removeText}
+              onPieces={(sounds) => save({ sounds, sound: null })}
               onDeleteClip={deleteClip}
               onStartShots={() => {
                 const cur = runRef.current ?? run;

@@ -90,3 +90,24 @@ export function textRows(texts: TextLayer[]): { t: TextLayer; row: number }[] {
     return { t, row };
   });
 }
+
+/** Text sizes the phone steps through with Bigger / Smaller (the computer's range is 2 to 12). */
+export const TEXT_SIZES = [2.6, 3.4, 4.2, 5.2, 6.4, 8, 10, 12] as const;
+
+/** The next size up or down from `size` (a size between steps goes to the nearest step that way). */
+export function nextSize(size: number, dir: 1 | -1): number {
+  if (dir > 0) return TEXT_SIZES.find((v) => v > size + 0.01) ?? size;
+  return [...TEXT_SIZES].reverse().find((v) => v < size - 0.01) ?? size;
+}
+
+/** Where a new text goes: from the playhead to the end of the clip under it, at most 2 seconds. A playhead in the
+ *  clip's last half second starts half a second before the end, so a text is never a sliver. Past the video: the last
+ *  clip. null: no clip at all (nothing to put words on). */
+export function textWindow(segs: Seg[], t: number): [number, number] | null {
+  const seg = segs.find((s) => t >= s.offset && t < s.offset + s.len) ?? segs[segs.length - 1];
+  if (!seg) return null;
+  const end = seg.offset + seg.len;
+  const r = (x: number) => Math.round(x * 1000) / 1000;
+  const start = Math.max(seg.offset, Math.min(t, end - 0.5));
+  return [r(start), r(Math.min(end, start + 2))];
+}
