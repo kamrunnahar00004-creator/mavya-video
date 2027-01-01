@@ -492,14 +492,17 @@ check('uploads are kept outside the editor, per video: leaving and coming back s
 });
 check('Save tapped again after edits during a save queues a new one; the last reel never shows as it', () => {
   assert.match(src, /if \(contentKey\(latest\.current\.run\) !== savedOf\.current\) \{ wantSave\.current = true; setQueued\(true\); \}/);
-  assert.match(src, /startRef\.current = \(\) => \{ setQueued\(false\); exp\.setDone\(null\); launch\(\); \};/);
+  assert.match(src, /startRef\.current = \(\) => \{ setQueued\(false\); setSaveError\(null\); exp\.setDone\(null\); launch\(\); \};/);
+  const ss = src.slice(src.indexOf('function SaveScreen('), src.indexOf('function LikeThis('));
+  assert.match(ss, /const f = \(file\?\.of === done\.src \? file\.f : null\) \?\?/, 'a newer reel never shares the last one');
   const fn = src.slice(src.indexOf('function SaveScreen('), src.indexOf('function LikeThis('));
   assert.match(fn, /error && !exp\.busy && !done && !queued \?/);
   assert.match(fn, /done && !exp\.busy && !queued \?/);
 });
 check('a filmed hook that lands after the hook changed never takes the new hook off', () => {
-  assert.match(src, /const was = hookKey\(latest\.current\.run\);/);
-  assert.match(src, /if \(hookKey\(latest\.current\.run\) !== was\) setToast\("The hook changed meanwhile\. Your video is in My files\."\);\s*else act\(\(\) => p\.onOwnHook\(c\)\);/);
+  assert.match(src, /const was = hookKey\(p\.currentRun\(\)\);/);
+  assert.match(rv, /currentRun=\{\(\) => runRef\.current \?\? run\}/);
+  assert.match(src, /if \(hookKey\(p\.currentRun\(\)\) !== was\) setToast\("The hook changed meanwhile\. Your video is in My files\."\);\s*else act\(\(\) => p\.onOwnHook\(c\)\);/);
 });
 check('moveTexts: texts stay on the clip they start on when clips change length', () => {
   const before = [{ id: 'hook', offset: 0, len: 2 }, { id: 'a', offset: 2, len: 5 }, { id: 'm', offset: 7, len: 2 }, { id: 'b', offset: 9, len: 1 }];

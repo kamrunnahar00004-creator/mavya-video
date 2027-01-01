@@ -71,6 +71,8 @@ export type PhoneEditorProps = {
   onShotFiles: (clipId: string) => void;
   /** run-view calls this right before a My files pick lands, so it is one Undo step here too. */
   snapRef: React.RefObject<(() => void) | null>;
+  /** The video as it is now (run-view's latest), also after this editor was left. */
+  currentRun: () => Run;
   /** Saves pending edits before the export reads the run (run-view's beforeExport). */
   beforeExport: () => Promise<void>;
   /** A finished export (kept in My files). */
@@ -151,7 +153,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
   // Clips still being prepared when Save was tapped: it starts by itself once they are ready. In an effect, never while
   // rendering: starting saves the run first, which updates the page around the editor.
   const startRef = useRef(() => {});
-  useEffect(() => { startRef.current = () => { setQueued(false); exp.setDone(null); launch(); }; });
+  useEffect(() => { startRef.current = () => { setQueued(false); setSaveError(null); exp.setDone(null); launch(); }; });
   // The export found clips still being prepared after it started (useExport "still being prepared"): it waits again and
   // starts by itself once they are ready, instead of spinning forever (Codex 2027-01-01).
   const wasBusy = useRef(false);
@@ -239,10 +241,11 @@ export function PhoneEditor(p: PhoneEditorProps) {
       closeSheet();
       setBusy(["hook"], true);
       // The hook it replaces: a new hook made or picked while this uploads is never taken off by it (Codex 2027-01-01).
-      const was = hookKey(latest.current.run);
+      // From run-view, not this editor: it may have been left (and its copy gone stale) before the upload lands (Codex).
+      const was = hookKey(p.currentRun());
       try {
         const [c] = await uploadInOrder(files.slice(0, 1));
-        if (hookKey(latest.current.run) !== was) setToast("The hook changed meanwhile. Your video is in My files.");
+        if (hookKey(p.currentRun()) !== was) setToast("The hook changed meanwhile. Your video is in My files.");
         else act(() => p.onOwnHook(c));
       } catch {
         setToast("Couldn't add your video. Try again.");
@@ -867,21 +870,22 @@ function SaveScreen({ title, exp, error, queued, onClose, onRetry }: { title: st
   const name = exp.name || (title || "Mavya reel").trim();
   const href = done ? downloadHref(done.src, name) : "";
   // The video loads ahead, so a tap can open the share sheet at once (iPhone needs it straight from the tap).
-  const [file, setFile] = useState<File | null>(null);
+  // Kept with the reel it is of: a newer reel never shares the last one's file (Codex 2027-01-01).
+  const [file, setFile] = useState<{ of: string; f: File } | null>(null);
   // iPhone: `prepare` fetches it for Save to phone, and Post shares that same copy (one download on a phone, Codex).
   // Elsewhere (Android: its share sheet lists Instagram) Post fetches its own.
   useEffect(() => {
     if (!done) return;
     if (canSaveToPhone()) { prepare(href); return; }
     let stop = false;
-    void fetch(done.src).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b && !stop) setFile(new File([b], `${name}.mp4`, { type: b.type || "video/mp4" })); }).catch(() => undefined);
+    void fetch(done.src).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b && !stop) setFile({ of: done.src, f: new File([b], `${name}.mp4`, { type: b.type || "video/mp4" }) }); }).catch(() => undefined);
     return () => { stop = true; };
   }, [done, href, name]);
   const [note, setNote] = useState<string | null>(null);
   const post = async () => {
     if (!done) return;
     const blob = preparedBlob(href);
-    const f = file ?? (blob ? new File([blob], `${name}.mp4`, { type: blob.type || "video/mp4" }) : null);
+    const f = (file?.of === done.src ? file.f : null) ?? (blob ? new File([blob], `${name}.mp4`, { type: blob.type || "video/mp4" }) : null);
     if (f && typeof navigator.canShare === "function" && navigator.canShare({ files: [f] })) {
       try { await navigator.share({ files: [f] }); return; } catch (e) {
         // Closed the sheet: nothing to do. Any other failure falls back to a download (Codex 2027-01-01).

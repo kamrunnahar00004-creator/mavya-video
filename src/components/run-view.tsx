@@ -1590,6 +1590,7 @@ export function RunView() {
               // Saved on the server already; only the page's copy needs it (My files).
               onExported={(x) => setRun((r) => (r?.id === run.id ? { ...r, exports: [...(r.exports ?? []), x] } : r))}
               snapRef={phoneEditorSnap}
+              currentRun={() => runRef.current ?? run}
               onShotFiles={(cid) => { filesTarget.current = cid; setLayerPick(null); setShotFiles(true); setEditorFiles(true); setLibraryTab("uploads"); setLibraryOpen(true); }}
               onParts={(cid, parts) => setParts(cid, parts)}
               onHookFiles={() => { setLayerPick(null); setEditorFiles(true); setLibraryTab("generated"); setLibraryOpen(true); }}
