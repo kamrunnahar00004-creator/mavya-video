@@ -25,17 +25,19 @@ const PAGES = [
   ["step5", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Add your demo"],
   ["hook-preview", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Steal a hook that already works", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse hooks')`, `[...document.querySelectorAll('[role=dialog] button')].find(b=>b.querySelector('img'))`]],
   ["wiz-1", "/studio/aaaaaaaa-2222-4222-8222-222222222222"],
-  ["wiz-2", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Skip for now"],
-  ["wiz-2-details", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Skip for now", [`[...document.querySelectorAll('button')].find(b=>b.querySelector('img')&&b.closest('.grid'))`]],
-  ["wiz-2-upload", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Skip for now", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Upload')`]],
-  ["wiz-2-describe", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Skip for now", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Describe')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Jaw drop'))`]],
+  ["wiz-2", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going"],
+  ["wiz-2-details", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`[...document.querySelectorAll('button')].find(b=>b.querySelector('img')&&b.closest('.grid'))`]],
+  ["wiz-2-upload", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Upload')`]],
+  ["wiz-2-describe", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Describe')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Jaw drop'))`]],
   ["wiz-3", "/studio/aaaaaaaa-3333-4333-8333-333333333333"],
   ["wiz-3-pick", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('[role=tablist] ~ div button img, div button img')].find(i=>i.alt==='Emma')?.closest('button')`]],
-  // Step 1 with the app already read (tap Your app in the step bar).
-  ["wiz-1-read", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('nav[aria-label=Steps] button')][0]`]],
+  // Step 1 with the app already read (back arrow twice: step 3, step 2, step 1).
+  ["wiz-1-read", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`document.querySelector('button[aria-label=Back]')`, `document.querySelector('button[aria-label=Back]')`]],
+  // A new app: the one field (website or name).
+  ["wiz-1-new", "/studio/aaaaaaaa-2222-4222-8222-222222222222", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='No, a different app')`]],
   // No website: only words typed in Describe your app; then Continue and back to Your app.
-  ["wiz-1-typed", "/studio/aaaaaaaa-2222-4222-8222-222222222222", null, [`(()=>{const t=document.querySelector('textarea');const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;set.call(t,'A budgeting app for college students. You snap a receipt and it sorts your spending. Show the receipt turning into a chart.');t.dispatchEvent(new Event('input',{bubbles:true}));return document.body})()`]],
-  ["wiz-1-typed-back", "/studio/aaaaaaaa-2222-4222-8222-222222222222", null, [`(()=>{const t=document.querySelector('textarea');const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;set.call(t,'A budgeting app for college students. You snap a receipt and it sorts your spending. Show the receipt turning into a chart.');t.dispatchEvent(new Event('input',{bubbles:true}));return document.body})()`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Continue'))`, `[...document.querySelectorAll('nav[aria-label=Steps] button')][0]`]],
+  ["wiz-1-typed", "/studio/aaaaaaaa-2222-4222-8222-222222222222", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='No, a different app')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='No website? Describe your app')`, `(()=>{const t=document.querySelector('textarea');const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;set.call(t,'A budgeting app for college students. You snap a receipt and it sorts your spending. Show the receipt turning into a chart.');t.dispatchEvent(new Event('input',{bubbles:true}));return document.body})()`]],
+  ["wiz-1-typed-back", "/studio/aaaaaaaa-2222-4222-8222-222222222222", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='No, a different app')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='No website? Describe your app')`, `(()=>{const t=document.querySelector('textarea');const set=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;set.call(t,'A budgeting app for college students. You snap a receipt and it sorts your spending. Show the receipt turning into a chart.');t.dispatchEvent(new Event('input',{bubbles:true}));return document.body})()`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Continue'))`, `document.querySelector('button[aria-label=Back]')`]],
   ["wiz-3-upload", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Upload'&&b.closest('[aria-label="Who is in the video"]'))`]],
   ["wiz-3-describe", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Describe')`]],
   ["wiz-5", "/studio/aaaaaaaa-1111-4111-8111-111111111111"],
@@ -59,7 +61,7 @@ const PAGES = [
 ].filter(([name]) => !process.env.PAGES || process.env.PAGES.split(",").includes(name));
 
 const chrome = spawn(CHROME, ["--headless=new", "--no-sandbox", "--remote-debugging-port=9343", `--user-data-dir=${PROFILE}`, "--window-size=390,844", "about:blank"], { stdio: "ignore" });
-const watchdog = setTimeout(() => { console.error("phone: did not finish within 6 min"); chrome.kill(); process.exit(1); }, 6 * 60_000);
+const watchdog = setTimeout(() => { console.error("phone: did not finish in time"); chrome.kill(); process.exit(1); }, (process.env.MATRIX ? 36 : 6) * 60_000);
 let tabs;
 for (let i = 0; i < 100; i++) { try { tabs = await (await fetch("http://127.0.0.1:9343/json")).json(); if (tabs.some((t) => t.type === "page")) break; } catch {} await sleep(200); }
 const ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
@@ -93,17 +95,31 @@ await send("Fetch.enable", { patterns: [{ urlPattern: "*/api/posts*" }, { urlPat
 // DESKTOP=1: the same pages at laptop size (1440 x 900, mouse), e.g. for pictures of the computer version.
 const DESKTOP = Boolean(process.env.DESKTOP);
 // WIDTH: phone screen width (default 390, iPhone 15), e.g. 375 (iPhone SE) or 360 (small Android).
-const W = Math.round(Number(process.env.WIDTH)) > 0 ? Math.round(Number(process.env.WIDTH)) : 390;
+// MATRIX=1 (phone-matrix plan 2027-01-01): every page at every phone size below; pictures are phone-<device>-<name>.png.
+const DEVICES = process.env.MATRIX
+  ? [["se", 375, 667], ["13", 390, 844], ["promax", 430, 932], ["s8", 360, 740], ["tiny", 320, 658], ["pixel7", 412, 915]]
+  : [["", Math.round(Number(process.env.WIDTH)) > 0 ? Math.round(Number(process.env.WIDTH)) : 390, Math.round(Number(process.env.HEIGHT)) > 0 ? Math.round(Number(process.env.HEIGHT)) : 844]];
+let W = DEVICES[0][1];
+let H = DEVICES[0][2];
+let DEV = DEVICES[0][0];
 if (DESKTOP) await send("Emulation.setDeviceMetricsOverride", { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 else {
-  await send("Emulation.setDeviceMetricsOverride", { width: W, height: 844, deviceScaleFactor: 2, mobile: true });
   await send("Emulation.setUserAgentOverride", { userAgent: UA, platform: "iPhone" });
   await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 }
+let problems = 0;
+const say = (line) => { problems++; console.log(line); };
 
 try {
-  for (const [name, path, open, then] of PAGES) {
-    fakeBusy = name.startsWith("making");
+  for (const [dev, dw, dh] of DEVICES) {
+  W = dw; H = dh; DEV = dev;
+  if (!DESKTOP) await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: true });
+  for (const [name0, path, open, then] of PAGES) {
+    const name = DEV ? `${DEV}-${name0}` : name0;
+    fakeBusy = name0.startsWith("making");
+    // Each page starts fresh: a step passed on an earlier page (same test video) is remembered in local storage and
+    // would skip step 1 (Codex).
+    await send("Storage.clearDataForOrigin", { origin: new URL(B).origin, storageTypes: "local_storage" });
     await send("Page.navigate", { url: B + path });
     // Settled: the document loaded and nothing is still showing a spinner or skeleton.
     for (let i = 0; i < 120; i++) { if (await ev(`document.readyState==="complete" && !document.querySelector('.shimmer,.animate-spin')`)) break; await sleep(250); }
@@ -120,19 +136,22 @@ try {
     }
     await sleep(1500);
     const wide = await ev(`document.documentElement.scrollWidth - innerWidth`);
-    if (wide > 0) console.log(`phone: ${name} scrolls sideways by ${wide}px`);
+    if (wide > 0) say(`phone: ${name} scrolls sideways by ${wide}px`);
     // Anything poking past either side of the screen (a cause of "not lining up"), outside sideways scrollers.
     const out = await ev(`[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();if(!r.width||!r.height)return false;let p=e.parentElement;while(p){const s=getComputedStyle(p);if(/(auto|scroll|hidden|clip)/.test(s.overflowX))return false;p=p.parentElement;}return r.right>innerWidth+1||r.left<-1}).slice(0,8).map(e=>e.tagName+'.'+String(e.className).slice(0,60)+' '+Math.round(e.getBoundingClientRect().left)+'..'+Math.round(e.getBoundingClientRect().right))`);
-    if (out?.length) console.log(`phone: ${name} past the edge: ${out.join(' | ')}`);
+    if (out?.length) say(`phone: ${name} past the edge: ${out.join(' | ')}`);
     // Words cut inside their own box (a button too narrow), not counting boxes meant to cut with "..." or scroll.
-    const cut = await ev(`[...document.querySelectorAll('button,a,label,h1,h2,p,span')].filter(e=>{const r=e.getBoundingClientRect();if(!r.width||!r.height)return false;const s=getComputedStyle(e);if(s.textOverflow==='ellipsis'||/(auto|scroll)/.test(s.overflowX))return false;return e.scrollWidth>e.clientWidth+1}).slice(0,8).map(e=>e.tagName+' "'+e.textContent.trim().slice(0,24)+'" '+e.scrollWidth+'>'+e.clientWidth)`);
-    if (cut?.length) console.log(`phone: ${name} words cut: ${cut.join(' | ')}`);
+    const cut = await ev(`[...document.querySelectorAll('button,a,label,h1,h2,p,span')].filter(e=>{const r=e.getBoundingClientRect();if(!r.width||!r.height||e.closest('.sr-only'))return false;const s=getComputedStyle(e);if(s.textOverflow==='ellipsis'||/(auto|scroll)/.test(s.overflowX))return false;return e.scrollWidth>e.clientWidth+1}).slice(0,8).map(e=>e.tagName+' "'+e.textContent.trim().slice(0,24)+'" '+e.scrollWidth+'>'+e.clientWidth)`);
+    if (cut?.length) say(`phone: ${name} words cut: ${cut.join(' | ')}`);
+    // Too small to tap (Apple: 44 pt): visible buttons and links under 32 px tall or wide (icons in a row included).
+    const tiny = await ev(`[...document.querySelectorAll('button,a,[role=button]')].filter(e=>{const r=e.getBoundingClientRect();if(!r.width||!r.height||r.bottom<0||r.top>innerHeight)return false;if(getComputedStyle(e).visibility==='hidden')return false;return r.height<32||r.width<32}).slice(0,8).map(e=>e.tagName+' "'+(e.textContent.trim()||e.getAttribute('aria-label')||'').slice(0,20)+'" '+Math.round(e.getBoundingClientRect().width)+'x'+Math.round(e.getBoundingClientRect().height))`);
+    if (tiny?.length) say(`phone: ${name} small tap targets: ${tiny.join(' | ')}`);
     const screen = await send("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(`phone-${name}.png`, Buffer.from(screen.result.data, "base64"));
     // SCREENS=1: the page one phone screen at a time, as someone scrolls it (phone-<name>-1.png, -2.png, ...).
     if (process.env.SCREENS) {
       const total = await ev(`document.documentElement.scrollHeight`);
-      for (let k = 1, y = 0; y < total && k <= 12; k++, y += 760) {
+      for (let k = 1, y = 0; y < total && k <= 12; k++, y += H - 80) {
         await ev(`window.scrollTo(0, ${y})`); await sleep(700);
         const m = await send("Page.captureScreenshot", { format: "png" });
         fs.writeFileSync(`phone-${name}-${k}.png`, Buffer.from(m.result.data, "base64"));
@@ -146,10 +165,12 @@ try {
       await sleep(800);
       const full = await send("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(`phone-${name}-full.png`, Buffer.from(full.result.data, "base64"));
-      await send("Emulation.setDeviceMetricsOverride", { width: W, height: 844, deviceScaleFactor: 2, mobile: true });
+      await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: true });
     }
     console.log(`phone: ${name} done`);
   }
+  }
+  console.log(`phone: ${problems} problem line(s)`);
 } finally {
   clearTimeout(watchdog);
   chrome.kill();
