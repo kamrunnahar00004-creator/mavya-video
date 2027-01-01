@@ -590,14 +590,22 @@ async function uploadInOrder(files: File[]): Promise<Clip[]> {
 /** What plays at the playhead: the clip's video (two players taking turns), its layers, the texts, and the sounds. */
 function Player({ segs, texts, time, playing, masterRef, moving, onMove }: { segs: Seg[]; texts: TextLayer[]; time: number; playing: boolean; masterRef: ReturnType<typeof usePreviewClock>["masterRef"]; moving: string | null; onMove: (id: string, p: { x?: number; y?: number; size?: number }) => void }) {
   const hit = segAt(segs, time);
-  const seg = hit ?? segs[segs.length - 1];
-  const { file: at, i: piece } = seg ? fileAt(seg, time - seg.offset) : { file: 0, i: 0 };
+  // At the very end (the white line after the last clip) the last clip's last frame stays up, not a black box
+  // (live test 2027-01-01).
+  const tail = hit ? null : [...segs].reverse().find((s) => s.src && time >= s.offset) ?? null;
+  const seg = hit ?? tail;
+  const rel = seg ? (hit ? time - seg.offset : Math.max(0, seg.len - 0.04)) : 0;
+  const { file: at, i: piece } = seg ? fileAt(seg, rel) : { file: 0, i: 0 };
+  const still = seg && seg.id !== "hook" && !seg.place && seg.src && thumbOf(seg.src) ? seg.src : null;
   return (
     <>
-      {!seg ? null : hit && seg.src ? (
+      {seg?.src ? (
         <>
-          <SegmentVideos segs={segs} seg={seg} at={at} piece={piece} playing={playing} masterRef={masterRef} />
-          <ClipLayers layers={seg.layers} rel={time - seg.offset} playing={playing} />
+          {/* The clip's picture under its video: a tapped or scrubbed-to clip still loading shows it, not black
+              (live test 2027-01-01). Hidden by the video once it draws. */}
+          {still && <ThumbImg key={still} src={still} eager className="pointer-events-none absolute inset-0 h-full w-full object-cover" />}
+          <SegmentVideos segs={segs} seg={seg} at={at} piece={piece} playing={playing && Boolean(hit)} masterRef={masterRef} />
+          <ClipLayers layers={seg.layers} rel={rel} playing={playing && Boolean(hit)} />
         </>
       ) : null}
       {/* The picked text can be dragged (the rest ignore taps, so a tap plays or pauses). */}
@@ -793,6 +801,8 @@ function TrimSheet({ seg, onClose, onDone }: { seg: Seg; onClose: () => void; on
     <Sheet title="Trim" onClose={onClose}>
       <div className="mt-2 flex gap-3 pb-2">
         <div className="relative h-[150px] w-[84px] shrink-0 overflow-hidden bg-black">
+          {/* Its picture first, under the video (live test 2027-01-01: black while a big clip loaded). */}
+          {seg.src && seg.id !== "hook" && thumbOf(seg.src) && <ThumbImg src={seg.src} eager className="pointer-events-none absolute inset-0 h-full w-full object-cover" />}
           {seg.src && <video ref={video} src={`${seg.id === "hook" ? seg.src : previewOf(seg.src)}#t=${first.start.toFixed(2)}`} muted playsInline preload="auto" className="absolute inset-0 h-full w-full object-cover" />}
         </div>
         <div className="min-w-0 flex-1">
@@ -914,7 +924,7 @@ function SaveScreen({ title, exp, error, queued, onClose, onRetry }: { title: st
   const pct = Math.round((exp.progress ?? 0) * 100);
   return (
     <div ref={box} role="dialog" aria-modal="true" aria-label="Save your reel" className="fixed inset-0 z-50 flex flex-col overflow-hidden text-white" style={{ background: INK }}>
-      {done && !queued && <video src={done.src} muted loop playsInline autoPlay className="absolute inset-0 h-full w-full object-cover" />}
+      {done && !queued && <video src={done.src} muted loop playsInline autoPlay className="absolute inset-0 h-full w-full object-contain object-top" />}
       <div aria-hidden className="absolute inset-0" style={{ background: "linear-gradient(rgba(0,0,0,0.45) 0%, transparent 16%, transparent 46%, rgba(13,17,23,0.96) 70%)" }} />
       <div className="relative z-10 flex shrink-0 items-center px-2 pt-[max(4px,env(safe-area-inset-top))]" style={{ height: 52 }}>
         <button type="button" onClick={close} className="flex min-h-11 items-center gap-1 pr-3 text-[15px] font-bold"><ArrowLeft className="h-6 w-6" />Keep editing</button>
@@ -1010,9 +1020,18 @@ function CheckShots({ ids, clips, onSwap, onClose }: { ids: string[]; clips: Dem
  *  elsewhere its first frame. */
 function LikeThis({ ex, play, className, small = false }: { ex: NonNullable<DemoClip["example"]>; play: boolean; className: string; small?: boolean }) {
   const src = `${ex.media ? `/api/media/${ex.media}` : `/api/examples/${ex.code}`}#t=${ex.start.toFixed(2)},${ex.end.toFixed(2)}`;
+  const v = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = v.current;
+    if (!el) return;
+    if (play) void el.play().catch(() => undefined);
+    else el.pause();
+  }, [play]);
   return (
     <div className={`relative shrink-0 overflow-hidden bg-black ${className}`}>
-      <video key={play ? "p" : "s"} src={src} muted loop={play} autoPlay={play} playsInline preload={play ? "auto" : "metadata"} className="absolute inset-0 h-full w-full object-cover" />
+      {/* One player that pauses, never a new one: a new paused player showed black on phones (live test 2027-01-01,
+          Shot 1 after a swap). */}
+      <video ref={v} src={src} muted loop={play} autoPlay={play} playsInline preload={play ? "auto" : "metadata"} className="absolute inset-0 h-full w-full object-cover" />
       <span className={`absolute left-0 top-0 bg-black/70 px-1.5 py-0.5 font-bold text-white ${small ? "text-[10px]" : "text-[11px]"}`}>Like this</span>
     </div>
   );

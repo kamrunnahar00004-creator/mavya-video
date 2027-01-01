@@ -569,4 +569,21 @@ check('tapping a shot or a text moves the white line onto it when it is elsewher
   assert.ok(src.includes('useEffect(() => { here.current = { segs, texts, time, pick }; });'));
 });
 
+check('no black boxes (live test 2027-01-01 verifier): player end + loading clip, Like this after swap, Trim, Save screen', () => {
+  const player = src.slice(src.indexOf('function Player('), src.indexOf('function Sounds('));
+  // The end of the video keeps the last clip's last frame up, paused.
+  assert.match(player, /const tail = hit \? null : \[\.\.\.segs\]\.reverse\(\)\.find\(\(s\) => s\.src && time >= s\.offset\) \?\? null;/);
+  assert.match(player, /const rel = seg \? \(hit \? time - seg\.offset : Math\.max\(0, seg\.len - 0\.04\)\) : 0;/);
+  assert.match(player, /playing=\{playing && Boolean\(hit\)\}/);
+  // A clip's picture sits under its video, before the video in the page (so the video covers it).
+  assert.ok(player.indexOf('<ThumbImg key={still}') > -1 && player.indexOf('<ThumbImg key={still}') < player.indexOf('<SegmentVideos'));
+  const like = src.slice(src.indexOf('function LikeThis('), src.indexOf('function FilmPage('));
+  assert.ok(!/key=\{play/.test(like), 'Like this keeps one player');
+  assert.match(like, /if \(play\) void el\.play\(\)\.catch\(\(\) => undefined\);\s*else el\.pause\(\);/);
+  const trim = src.slice(src.indexOf('function TrimSheet('), src.indexOf('function Volume('));
+  assert.ok(trim.indexOf('<ThumbImg') > -1 && trim.indexOf('<ThumbImg') < trim.indexOf('<video'));
+  // The finished reel shows whole on tall phones (Pixel 7 cut the hook text at both sides).
+  assert.match(src, /<video src=\{done\.src\} muted loop playsInline autoPlay className="absolute inset-0 h-full w-full object-contain object-top" \/>/);
+});
+
 console.log(`phone-editor: ${n} checks pass`);
