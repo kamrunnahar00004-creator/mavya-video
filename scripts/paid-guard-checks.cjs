@@ -7,6 +7,9 @@ assert.equal(g.noPaidCalls(null,'a'),false);
 const A='6761b474-0000-4000-8000-000000000001',B='6761b474-0000-4000-8000-000000000002';
 assert.equal(g.noPaidCalls(A,`${B}, ${A} ,x`),true);
 assert.equal(g.noPaidCalls(A,B),false);
+// Codex 2027-01-01: an id typed in capitals still blocks the (lowercase) Supabase id, and the other way round.
+assert.equal(g.noPaidCalls(A,A.toUpperCase()),true);
+assert.equal(g.noPaidCalls(A.toUpperCase(),A),true);
 assert.equal(JSON.stringify(g.noPaidUsers(`${A},not-an-id, ${B}`)),JSON.stringify([A,B]));
 const read=(p)=>fs.readFileSync(p,'utf8');
 const call=(s)=>{const m=s.search(/geminiJSON(<[^(]*>)?\(/);assert.ok(m>-1,'gemini call found');return m;};

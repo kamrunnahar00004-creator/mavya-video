@@ -93,7 +93,18 @@ check('Confirm fits small phones: the phone shrinks with the screen height', () 
   assert.match(read('src/components/phone-frame.tsx'), /export function Phone\(/);
 });
 check('a new reel asks about a hook in progress only once it exists (live test 2027-01-01: 404 on every new reel)', () => {
-  assert.match(rv, /const pending = peekLoad\(runId\);\s*const created = pending\?\.kind === "create" \? pending\.job\.catch\(\(\) => null\) : Promise\.resolve\(null\);\s*void created\.then\(\(\) => fetch\(`\/api\/runs\/\$\{runId\}\/generate`/);
-  assert.match(rv, /import \{ pageLoad, peekLoad, startCreate \} from "@\/lib\/pending-runs";/);
+  assert.match(rv, /const pending = peekLoad\(runId\);[\s\S]{0,200}void videoExists\(pending\)\.then\(\(ok\) => \(ok \? fetch\(`\/api\/runs\/\$\{runId\}\/generate`/);
+  assert.match(rv, /if \(abort\.signal\.aborted \|\| submitting\.current \|\| !reply\?\.job\) return;/);
+  assert.match(rv, /import \{ pageLoad, peekLoad, startCreate, videoExists \} from "@\/lib\/pending-runs";/);
 });
-console.log(`phone-generate-checks: ${n} checks pass`);
+// Codex 2027-01-01: a create that failed or went to pricing made no video, so the page never asks the server about it.
+const pr = require('./check-module.cjs').load('src/lib/pending-runs.ts', {}, {}, { setTimeout, AbortSignal, fetch: () => Promise.reject(new Error('no fetch')) });
+(async () => {
+  assert.equal(await pr.videoExists(undefined), true);
+  assert.equal(await pr.videoExists({ kind: 'prefetch', job: Promise.resolve(null) }), true);
+  assert.equal(await pr.videoExists({ kind: 'create', job: Promise.resolve({ run: { id: 'a' }, source: null }) }), true);
+  assert.equal(await pr.videoExists({ kind: 'create', job: Promise.resolve({ pricing: true }) }), false);
+  assert.equal(await pr.videoExists({ kind: 'create', job: Promise.resolve({ error: true }) }), false);
+  assert.equal(await pr.videoExists({ kind: 'create', job: Promise.reject(new Error('x')) }), false);
+  console.log(`phone-generate-checks: ${n + 1} checks pass`);
+})().catch((e) => { console.error(e); process.exit(1); });

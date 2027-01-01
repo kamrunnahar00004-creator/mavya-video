@@ -25,7 +25,7 @@ import { type Seg, clipGroup, clipSrc, cutOutTexts, exampleShots, containTexts, 
 import { loadFiles } from "@/lib/files-client";
 import { AVATAR_TONES, STALE_RUN_EVENT, abandonCopy, adoptGeneratedVersion, hookTextItem, generationFollows, refusedByGeneration, setEditVersion, takeRefusedSections, unsavedSections, TEXT_Y, clipFromAsset, clipFromFile, saveStateOf, saveErrorOf, subscribeSaves, flushRunSaves, waitRunSaves, patchRun, remixHook, round1, runTexts, uid, uploadFile } from "@/lib/client";
 import { STALE_MESSAGE } from "@/lib/edit-version";
-import { pageLoad, peekLoad, startCreate } from "@/lib/pending-runs";
+import { pageLoad, peekLoad, startCreate, videoExists } from "@/lib/pending-runs";
 import { fmtTime, type DemoClip, type Frame, type Part, type Reference, type Run, type TextLayer, type TextPos } from "@/lib/types";
 import { type ClipLayer, type Place, MAX_LAYERS } from "@/lib/layers";
 import { layerFromMedia } from "@/components/clip-layers";
@@ -2536,11 +2536,10 @@ function useHookGeneration(runId: string, onGenerated: (updated: Run) => void, o
     // A video this tab is still creating (Make a new reel opens it at once) is asked about once it exists: asked
     // earlier, the server answered 404 on every new reel (live test 2027-01-01).
     const pending = peekLoad(runId);
-    const created = pending?.kind === "create" ? pending.job.catch(() => null) : Promise.resolve(null);
-    void created.then(() => fetch(`/api/runs/${runId}/generate`, { signal: abort.signal, cache: "no-store" }))
-      .then((r) => r.json())
+    // A create that failed or went to pricing made no video, so there is nothing to ask about (Codex 2027-01-01).
+    void videoExists(pending).then((ok) => (ok ? fetch(`/api/runs/${runId}/generate`, { signal: abort.signal, cache: "no-store" }).then((r) => r.json()) : null))
       .then((reply) => {
-        if (abort.signal.aborted || submitting.current || !reply.job) return;
+        if (abort.signal.aborted || submitting.current || !reply?.job) return;
         setStartedAt(Date.now());
         setBusy(true);
         setJobId(reply.job);

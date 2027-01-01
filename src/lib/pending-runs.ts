@@ -67,6 +67,15 @@ export function peekLoad(id: string): Pending | undefined {
   return pending.get(id);
 }
 
+/**
+ * Whether video `id` exists on the server yet, as far as this tab knows: a create in flight answers once it is done
+ * (false when it failed or went to pricing); otherwise the video is assumed to exist (live test + Codex 2027-01-01).
+ */
+export function videoExists(entry: Pending | undefined): Promise<boolean> {
+  if (entry?.kind !== "create") return Promise.resolve(true);
+  return entry.job.then((c) => "run" in c, () => false);
+}
+
 /** The page has used (or given up on) this entry: a later visit loads the video from the server as usual. */
 export function forgetLoad(id: string, entry: Pending) {
   if (pending.get(id) === entry) pending.delete(id);
