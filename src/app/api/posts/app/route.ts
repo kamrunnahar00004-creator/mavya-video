@@ -1,3 +1,4 @@
+import { noPaidCalls, noPaidReply } from "@/lib/server/paid-guard";
 import { claimAnalysis, saveAnalysis } from "@/lib/server/scheduled-posts";
 import { socialSite } from "@/lib/site-name";
 import { noStore, postsUser, unavailable } from "@/lib/server/posts-route";
@@ -31,6 +32,7 @@ If the site cannot be opened or is not a software product, answer {"name": ""}.`
 export async function POST(request: Request) {
   const user = await postsUser();
   if ("response" in user) return user.response;
+  if (noPaidCalls(user.who)) return noPaidReply();
   const body = (await request.json().catch(() => null)) as { url?: unknown; rev?: unknown } | null;
   if (typeof body?.rev !== "string") return Response.json({ error: "Close this and open it again." }, { status: 400 });
   const rev = body.rev;

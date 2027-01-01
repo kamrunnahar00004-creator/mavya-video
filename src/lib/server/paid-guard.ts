@@ -1,0 +1,17 @@
+import "server-only";
+
+/**
+ * Test accounts that must never start a paid AI call (Gemini, fal/Kling). Founder 2027-01-01: live stress tests on
+ * the QA account may use the approved hook cache, exports and the editor, but no AI call runs without his yes.
+ * Listed by user id in MAVYA_NO_PAID_USERS (comma separated); unset means nobody is blocked.
+ */
+export function noPaidCalls(who: string | null | undefined, list = process.env.MAVYA_NO_PAID_USERS): boolean {
+  if (!who) return false;
+  return (list ?? "").split(",").map((s) => s.trim()).filter(Boolean).includes(who);
+}
+
+export const NO_PAID_MESSAGE = "AI is turned off for this test account.";
+
+export function noPaidReply(): Response {
+  return Response.json({ error: NO_PAID_MESSAGE }, { status: 403 });
+}

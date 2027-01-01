@@ -96,7 +96,7 @@ finish('user-recipe-checks', 30, () => checks, async () => {
   const v = fs.readFileSync('src/lib/server/run-validation.ts', 'utf8');
   ok(/\/\^\[A-Za-z0-9_-\]\{5,40\}\$\/\.test\(x\.code\) \? x\.media === undefined : x\.code === "" && \/\^\[0-9a-f-\]\{36\}\\\.\(mp4\|mov\|webm\)\$\/\.test\(String\(x\.media\)\)/.test(v), 'saved examples: a library code, or a video media id with no code, never both');
   const route = fs.readFileSync('src/app/api/references/route.ts', 'utf8');
-  ok(/if \(ref\.owner === "user"\) after\(\(\) => analyzeUpload\(ref, who\)\);/.test(route) && /export const maxDuration = 300;/.test(route), 'every user upload starts it after the answer, with time to finish');
+  ok(/if \(ref\.owner === "user" && !noPaidCalls\(who\)\) after\(\(\) => analyzeUpload\(ref, who\)\);/.test(route) && /export const maxDuration = 300;/.test(route), 'every user upload starts it after the answer, with time to finish');
   const script = fs.readFileSync('src/app/api/runs/[id]/script/route.ts', 'utf8');
   ok(/return media \? \{ code: "", media, start: shot\.start, end: shot\.end \}/.test(script) && /THE FOUNDER'S OWN HOOK leads \(its breakdown is not ready yet\)/.test(script), 'the script uses their reel\'s moments; before the breakdown is ready it says so honestly');
 });

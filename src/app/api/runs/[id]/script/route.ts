@@ -1,3 +1,4 @@
+import { noPaidCalls, noPaidReply } from "@/lib/server/paid-guard";
 import { beginAI, finishAI } from "@/lib/server/ai-budget";
 import { GeminiError, PRO_MODEL, geminiJSON } from "@/lib/server/gemini";
 import { getRun, getReference, listReferences, mediaAccess, mediaToFile } from "@/lib/server/store";
@@ -132,6 +133,7 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/runs/[id]/
   const { id } = await ctx.params;
   const who = await currentUser();
   if (!who) return signInFirst();
+  if (noPaidCalls(who)) return noPaidReply();
   const run = await getRun(id, who);
   if (!run) return Response.json({ error: "Not found" }, { status: 404 });
   // The website's reading, or only the founder's own description from step 1 (founder 2026-11-27: website or

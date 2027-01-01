@@ -1,3 +1,4 @@
+import { noPaidCalls } from "@/lib/server/paid-guard";
 import { readResponse } from "@/lib/server/read-timing";
 import { listPage, pageResponse, listError } from "@/lib/server/list-pages";
 import { after, connection } from "next/server";
@@ -89,6 +90,6 @@ export async function POST(request: Request) {
   }, who);
   // A user's own reel gets the library breakdown in the background (founder 2026-11-28): its script and "Like this"
   // moments then come from it. The upload never waits for it or fails because of it.
-  if (ref.owner === "user") after(() => analyzeUpload(ref, who));
+  if (ref.owner === "user" && !noPaidCalls(who)) after(() => analyzeUpload(ref, who));
   return Response.json(ref, { status: 201 });
 }

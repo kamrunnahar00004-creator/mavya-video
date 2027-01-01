@@ -8,6 +8,7 @@ import { HookStartUncertain, checkHook, startHook } from "@/lib/server/hookgen";
 import { generationPatch } from "@/lib/generation-edit";
 import { PHOTO_SINCE } from "@/lib/characters";
 import { APPROVED_HOOK_CLIPS } from "@/lib/hook-cache";
+import { NO_PAID_MESSAGE, noPaidCalls } from "@/lib/server/paid-guard";
 import type { Reference, Run } from "@/lib/types";
 
 export type GenerationJob = {
@@ -135,6 +136,8 @@ export async function advanceGeneration(who: string, id: string): Promise<void> 
       return advanceGeneration(who, job.id);
     }
     if (await accountClosing(who)) return;
+    // A test account gets only the approved cache: never a paid clip (founder 2027-01-01).
+    if (noPaidCalls(who)) { await transition(job, "failed", NO_PAID_MESSAGE); return; }
     let task: string;
     try {
       task = await startHook(job.input, job.reference, who, job.note ?? undefined, job.fallback_used);

@@ -1,6 +1,7 @@
 import "server-only";
 import { beginAI, finishAI } from "@/lib/server/ai-budget";
 import { GeminiError, geminiJSON } from "@/lib/server/gemini";
+import { noPaidCalls, noPaidReply } from "@/lib/server/paid-guard";
 import { socialSite } from "@/lib/site-name";
 import type { ProductBrief, Run } from "@/lib/types";
 
@@ -33,6 +34,7 @@ If the site cannot be opened or offers nothing at all, answer {"name": ""}.`;
 
 /** The brief for `input` (a website), saved on the run. Answers like the route: the updated run, or an error. */
 export async function readProduct(who: string, run: Run, input: unknown): Promise<Response> {
+  if (noPaidCalls(who)) return noPaidReply();
   let raw = typeof input === "string" ? input.trim() : "";
   if (raw && !/^https?:\/\//i.test(raw)) raw = `https://${raw}`;
   let url: URL;

@@ -1,3 +1,4 @@
+import { noPaidCalls, noPaidReply } from "@/lib/server/paid-guard";
 import { beginAI, finishAI } from "@/lib/server/ai-budget";
 import { GeminiError, geminiJSON } from "@/lib/server/gemini";
 import { getReference, getRun } from "@/lib/server/store";
@@ -17,6 +18,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/h
   const { id } = await ctx.params;
   const who = await currentUser();
   if (!who) return signInFirst();
+  if (noPaidCalls(who)) return noPaidReply();
   const run = await getRun(id, who);
   if (!run) return Response.json({ error: "Not found" }, { status: 404 });
   // The website's brief, or the seller's own description when they skipped the link (founder 2026-12-07).
