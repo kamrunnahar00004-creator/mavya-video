@@ -40,6 +40,7 @@ const HistoryPanel = dynamic(() => loadHistoryPanel().then(m => m.HistoryPanel))
 const warmFiles = () => { void loadHistoryPanel(); void loadFiles().catch(() => undefined); };
 import { ProductStep, newHookLines, readProduct, writeScript } from "@/components/product-step";
 import { PhoneAppStep } from "@/components/phone-app-step";
+import { PhoneHookStep } from "@/components/phone-hook-step";
 import type { SellerApp } from "@/lib/apps";
 import { RunPreview, claimPlayback } from "@/components/run-preview";
 import { LowHooksBar, OutOfHooksDialog } from "@/components/out-of-hooks";
@@ -343,6 +344,9 @@ export function RunView() {
   /** Analyze: the site is read in the background; step 1 stays open for the optional context until Send or step 2. */
   // Phone step 1 "Which app is this reel for?": the seller's apps from past reels (one small read, no AI), loaded with
   // the page so the step never waits on it.
+  // Phone step 2: the reel being picked (it loads for a moment) and a failed pick's words.
+  const [phonePicking, setPhonePicking] = useState<string | null>(null);
+  const [phonePickError, setPhonePickError] = useState<string | null>(null);
   const [apps, setApps] = useState<SellerApp[] | null>(null);
   // Loaded again after this reel's app changes, so the list never points at an app that moved (Codex).
   const [appsKey, setAppsKey] = useState(0);
@@ -1494,7 +1498,15 @@ export function RunView() {
           appStep={appStep}
           hookTab={hook.source === "upload" || hook.source === "describe" ? hook.source : "library"}
           onHookTab={(t) => { hookUploadSeq.current++; save({ hook: { ...hook, source: t === "library" ? undefined : t } }); }}
-          hookLibrary={refs.length ? <SourcePicker onLoadMore={refCursor ? async () => { const p = await libraryMore(refCursor); setRefs(old => [...new Map([...p.items, ...(old ?? [])].map(r => [r.id,r])).values()]); setRefCursor(p.next); } : undefined} refs={refs} source={null} onRefsChange={setRefs} onPick={pickHook} onClear={() => undefined} /> : <p className="py-8 text-center text-[14px] text-muted">No viral hooks to show right now. Use Upload or Describe.</p>}
+          hookLibrary={<PhoneHookStep refs={refs} busyId={phonePicking} error={phonePickError} onOpenReel={() => setPhonePickError(null)}
+            onMore={refCursor ? async () => { const p = await libraryMore(refCursor); setRefs(old => [...new Map([...p.items, ...(old ?? [])].map(r => [r.id,r])).values()]); setRefCursor(p.next); } : undefined}
+            app={run.product?.brief ? { name: run.product.brief.name, text: [run.product.brief.oneLiner, ...(run.product.brief.features ?? [])].join(". ") } : null}
+            onPick={(r) => {
+              if (phonePicking) return;
+              setPhonePicking(r.id); setPhonePickError(null);
+              void pickHook(r).catch((e) => setPhonePickError(e instanceof Error ? e.message : "Couldn't load the hook. Try again.")).finally(() => setPhonePicking(null));
+            }}
+            onOwn={(kind) => { hookUploadSeq.current++; save({ hook: { ...hook, source: kind } }); }} />}
           uploadPanel={phoneUploadPanel}
           describePanel={phoneDescribePanel}
           // The bottom button on Upload and Describe: it uses the uploaded video or the typed words.

@@ -26,9 +26,12 @@ const PAGES = [
   ["hook-preview", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Steal a hook that already works", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse hooks')`, `[...document.querySelectorAll('[role=dialog] button')].find(b=>b.querySelector('img'))`]],
   ["wiz-1", "/studio/aaaaaaaa-2222-4222-8222-222222222222"],
   ["wiz-2", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going"],
-  ["wiz-2-details", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`[...document.querySelectorAll('button')].find(b=>b.querySelector('img')&&b.closest('.grid'))`]],
-  ["wiz-2-upload", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Upload')`]],
-  ["wiz-2-describe", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Describe')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Jaw drop'))`]],
+  ["wiz-2-preview", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`document.querySelector('button[aria-label^="Reel with"]')`]],
+  ["wiz-2-details", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`document.querySelector('button[aria-label^="Reel with"]')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='More about this reel')`]],
+  ["wiz-2-sort", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim().startsWith('Most views'))`]],
+  ["wiz-2-own", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Use your own')`]],
+  ["wiz-2-upload", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Use your own')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Upload a video'))`], `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Back to viral hooks')`],
+  ["wiz-2-describe", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Yes, keep going", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Use your own')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Describe your idea'))`], `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Back to viral hooks')`],
   ["wiz-3", "/studio/aaaaaaaa-3333-4333-8333-333333333333"],
   ["wiz-3-pick", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('[role=tablist] ~ div button img, div button img')].find(i=>i.alt==='Emma')?.closest('button')`]],
   // Step 1 with the app already read (back arrow twice: step 3, step 2, step 1).
@@ -114,7 +117,7 @@ try {
   for (const [dev, dw, dh] of DEVICES) {
   W = dw; H = dh; DEV = dev;
   if (!DESKTOP) await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: true });
-  for (const [name0, path, open, then] of PAGES) {
+  for (const [name0, path, open, then, after] of PAGES) {
     const name = DEV ? `${DEV}-${name0}` : name0;
     fakeBusy = name0.startsWith("making");
     // Each page starts fresh: a step passed on an earlier page (same test video) is remembered in local storage and
@@ -167,6 +170,8 @@ try {
       fs.writeFileSync(`phone-${name}-full.png`, Buffer.from(full.result.data, "base64"));
       await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: true });
     }
+    // Undo what the page saved to the test video (a switch to Upload is saved), so later pages start clean.
+    for (const sel of [after ?? []].flat()) { await ev(`(${sel})?.click()`); await sleep(1500); }
     console.log(`phone: ${name} done`);
   }
   }

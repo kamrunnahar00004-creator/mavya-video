@@ -39,6 +39,23 @@ cat > "$WORK/.data/db.json" <<JSON
  "hook":{"mode":"upload","text":"","clip":null,"avatarIndex":null,"variationIndex":null,"source":"library"},
  "demo":{"clip":null,"frame":"none","mode":"clips","clips":[]},"texts":[],"project":null}]}
 JSON
+# More library reels, one of each app kind, so the hook step shows real chips and a full grid (phone plan Phase 4).
+python3 - "$WORK/.data/db.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p))
+kinds = ["then demos **Vizard** to turn a podcast into clips", "then demos a wedding RSVP website built with **Replit**",
+  "then demos **Spyglass** for competitor ad research", "then logs an expense into **TapSheet**, a budgeting tracker",
+  "then demos **Mise** to make a weekly meal plan", "then lines up a photo with a pose guide in **Perpic**",
+  "then demos **Arcads** to make UGC videos with avatars", "then demos **Lovable** to build an app from one prompt",
+  "then demos **Carousel Studio** to make Instagram carousels for marketing", "then demos **Stanley Studio** turning raw footage into an edited vlog",
+  "then demos **Mise** to build a grocery list and recipes", "then demonstrates a platform for abandoned patents"]
+for i, k in enumerate(kinds):
+  d["references"].append({"id": f"ref-seed-{i}", "title": f"Seed reel {i}", "platform": "instagram", "sourceUrl": f"https://www.instagram.com/reel/SEED{i:02d}xx/",
+    "views": (i + 1) * 310000, "likes": (i + 1) * 9000, "comments": (i + 1) * 40, "author": f"seed{i}", "mediaId": "", "mime": "",
+    "createdAt": f"2026-11-{10 + i}T00:00:00Z", "postedAt": f"2026-10-{10 + i}T00:00:00Z", "analysis": None, "owner": "curated",
+    "thumbUrl": "/landing/lib-DZAiMMTP2YQ.jpg", "summary": f"A woman reacts to the camera, {k}."})
+json.dump(d, open(p, "w"))
+PY
 NODE_DIR="$(dirname "$(command -v node)")"
 (cd "$WORK" && exec setsid env -i HOME="$HOME" PATH="/usr/local/bin:/usr/bin:/bin:$NODE_DIR" npx next dev -p $PORT > "$WORK/dev.log" 2>&1) &
 SERVER=$!

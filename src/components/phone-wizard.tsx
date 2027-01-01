@@ -156,7 +156,7 @@ export function PhoneWizard(p: Props) {
         {step === 2 && (
           <>
             <h2 className={TITLE}>Pick a viral hook</h2>
-            {!p.picked && p.hookTab === "library" && <p className={SUB}>These already went viral. Pick one and we&apos;ll remake it for your app.</p>}
+            {!p.picked && p.hookTab === "library" && <p className={SUB}>We&apos;ll remake it for your app.</p>}
             {p.picked && (
               <div className="mt-5 flex items-center gap-3 rounded-xl border-2 border-accent bg-panel p-2.5">
                 {p.picked.thumb ? (
@@ -170,19 +170,14 @@ export function PhoneWizard(p: Props) {
                 <button type="button" onClick={p.onClearHook} className="px-2 py-1.5 text-[13px] font-bold text-accent">Change</button>
               </div>
             )}
-            {!p.picked && (
-              <>
-                <div role="group" aria-label="Where the hook comes from" className="mt-5 grid grid-cols-3 gap-1 rounded-xl bg-raised p-1">
-                  {([["library", "Viral hooks"], ["upload", "Upload"], ["describe", "Describe"]] as const).map(([id, label]) => (
-                    <button key={id} type="button" aria-pressed={p.hookTab === id} onClick={() => { if (p.hookTab !== id) p.onHookTab(id); }}
-                      className={`h-10 rounded-lg text-[15px] font-semibold transition-colors ${p.hookTab === id ? "bg-panel text-text shadow-[0_1px_3px_rgba(28,38,51,0.14)]" : "text-muted"}`}>{label}</button>
-                  ))}
-                </div>
-                <div className="mt-4">
-                  {p.hookTab === "library" ? p.hookLibrary : p.hookTab === "upload" ? p.uploadPanel : p.describePanel}
-                </div>
-              </>
-            )}
+            {/* The grid with "Use your own" as its first tile (founder-approved hook-step mockup); upload or describe
+                open in its place, with a way back. */}
+            {!p.picked && (p.hookTab === "library" ? p.hookLibrary : (
+              <div className="mt-4">
+                {p.hookTab === "upload" ? p.uploadPanel : p.describePanel}
+                <button type="button" onClick={() => p.onHookTab("library")} className="mt-3 min-h-11 text-[15px] font-semibold text-accent">Back to viral hooks</button>
+              </div>
+            ))}
           </>
         )}
         {step === 3 && (
@@ -194,7 +189,8 @@ export function PhoneWizard(p: Props) {
         )}
       </div>
 
-      <div className="shrink-0 space-y-1.5 border-t border-line bg-bg px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
+      {/* The grid has no bottom button: a reel's own preview has "Use this hook". */}
+      {!(step === 2 && !p.picked && p.hookTab === "library") && <div className="shrink-0 space-y-1.5 border-t border-line bg-bg px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
         {step === 2 && (p.picked || !p.hookAction ? (
           <button type="button" disabled={!p.done[1]} onClick={() => go(3)} className={BIG_BUTTON}>
             {p.done[1] ? <>Use this hook<ArrowRight className="h-5 w-5" /></> : "Pick a hook first"}
@@ -227,7 +223,7 @@ export function PhoneWizard(p: Props) {
             {p.generated && !p.facePending && <button type="button" onClick={() => go(5)} className="h-11 w-full text-[16px] font-semibold text-muted">Back to my hook</button>}
           </>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
