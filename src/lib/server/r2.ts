@@ -19,7 +19,9 @@ let client: S3Client | null = null;
 function r2(): S3Client {
   return (client ??= new S3Client({
     region: "auto",
-    requestHandler: { connectionTimeout: 5_000, requestTimeout: 20_000 },
+    // A stalled request fails (and the SDK retries it) instead of only logging a warning: live 2027-01-02 an upload hung
+    // until Vercel killed it after 300 s ("a request has exceeded the configured 20000 ms requestTimeout", then 504).
+    requestHandler: { connectionTimeout: 5_000, requestTimeout: 20_000, throwOnRequestTimeout: true },
     requestChecksumCalculation: "WHEN_REQUIRED",
     endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
     credentials: { accessKeyId: process.env.R2_ACCESS_KEY_ID!, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY! },

@@ -28,4 +28,8 @@ async function main(){
  assert.equal(signs-count,8,'provider grants retain their full requested lifetime');
  console.log('PASS: offline upload signature binds Content-Length, avoids empty-body checksum and copies only the HEAD-verified object version');
 }
+// Live 2027-01-02: a stalled R2 request only warned and hung the upload until Vercel's 300 s limit (504). It must throw.
+{const r2src=require('node:fs').readFileSync('src/lib/server/r2.ts','utf8');
+ assert.match(r2src,/requestHandler: \{ connectionTimeout: 5_000, requestTimeout: 20_000, throwOnRequestTimeout: true \}/);
+ console.log('PASS: a stalled R2 request throws (retried by the SDK) instead of hanging');}
 main().catch(e=>{console.error(e);process.exitCode=1;});
