@@ -51,6 +51,11 @@ export function prepare(href: string): void {
   }
 }
 
+/** The video fetched by `prepare`, if it is in already (the phone editor's Post shares it: one download, not two). */
+export function preparedBlob(href: string): Blob | undefined {
+  return blobs.get(href);
+}
+
 /** A normal download (desktop, or no share sheet). */
 export function download(href: string, file: string): void {
   const a = document.createElement("a");

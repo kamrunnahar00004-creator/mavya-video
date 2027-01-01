@@ -129,3 +129,24 @@ export function trimParts(parts: Part[], start: number, end: number, seconds: nu
   const hi = keepB ? parts[last].end : Math.min(seconds, Math.max(end, (last ? parts[last].start : lo) + MIN_TRIM));
   return parts.map((p, i) => ({ ...p, ...(i === 0 ? { start: r(lo) } : {}), ...(i === last ? { end: r(hi) } : {}) }));
 }
+
+/** What a shot holds (its video and how it is cut); the rest (label, how to film it, "Like this") stays with the shot. */
+const HELD = ["mediaId", "src", "name", "seconds", "start", "end", "parts", "adjust", "layers", "place"] as const;
+
+/**
+ * "Check your shots" (founder-approved editor mockup 0d): two shots trade their videos; each shot keeps its place,
+ * label and example. Texts are not moved: right after a multi-pick the new clips have none.
+ */
+export function swapShots(clips: DemoClip[], a: string, b: string): DemoClip[] {
+  const x = clips.find((c) => c.id === a), y = clips.find((c) => c.id === b);
+  if (!x || !y || a === b) return clips;
+  const take = (c: DemoClip) => Object.fromEntries(HELD.map((k) => [k, c[k as keyof DemoClip]])) as Partial<DemoClip>;
+  const tx = take(x), ty = take(y);
+  return clips.map((c) => (c.id === a ? { ...c, ...ty } : c.id === b ? { ...c, ...tx } : c));
+}
+
+/** The shots a multi-pick filled that "Check your shots" shows: two or more, still there, with a video, not split. */
+export function shotsToCheck(clips: DemoClip[], ids: string[]): string[] {
+  const ok = ids.filter((id) => clips.some((c) => c.id === id && !c.group && clipSrc(c)));
+  return ok.length >= 2 ? ok : [];
+}

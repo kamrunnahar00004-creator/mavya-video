@@ -14,13 +14,13 @@ import { Sheet, useSheetHistory } from "@/components/phone-hook-step";
 import { RedoSheet } from "@/components/phone-generate";
 import { useExport } from "@/components/export-button";
 import Link from "@/components/pending-link";
-import { download, prepare, saveToPhone } from "@/lib/save-to-phone";
+import { canSaveToPhone, download, prepare, preparedBlob, saveToPhone } from "@/lib/save-to-phone";
 import { downloadHref } from "@/lib/export-name";
 import { previewOf } from "@/lib/media-preview";
 import { ThumbImg } from "@/components/thumb-img";
 import { type Adjust, speedOf } from "@/lib/adjust";
 import { type Seg, clipSrc, demoClips, fileAt, segAt, showsAt, splitDemoClip } from "@/lib/edit";
-import { MIN_TRIM, PX, type Pick, type Snap, SPEEDS, nextSize, trimParts, textWindow, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
+import { MIN_TRIM, PX, type Pick, type Snap, SPEEDS, nextSize, trimParts, textWindow, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, shotsToCheck, swapShots, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
 import { pieceEnd, refSoundSrc, soundName, soundPieces } from "@/lib/sound";
 import { clipFromFile, uid } from "@/lib/client";
 import { thumbOf } from "@/lib/thumb";
@@ -109,13 +109,15 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const [sheet, setSheet] = useState<SheetKind>(null);
   // "What to film": a full-screen page with its own history entry (never under a sheet).
   const [page, setPage] = useState(false);
+  // "Check your shots" after several clips went into shots at once: their ids (founder-approved editor mockup 0d).
+  const [check, setCheck] = useState<string[]>([]);
   // Save: the export lives here (not in its screen), so "Keep editing" never stops a reel being saved.
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const exp = useExport({ run, beforeExport: p.beforeExport, onToast: setSaveError, onDone: p.onExported });
   // Save tapped while clips were still being prepared (a ref: the screen already says "Getting your clips ready").
   const wantSave = useRef(false);
-  const canSave = segs.some((x) => x.src);
+
   const startSave = () => {
     setSaveError(null);
     if (exp.busy) return;
@@ -128,6 +130,13 @@ export function PhoneEditor(p: PhoneEditorProps) {
   // rendering: starting saves the run first, which updates the page around the editor.
   const startRef = useRef(exp.start);
   useEffect(() => { startRef.current = exp.start; });
+  // The export found clips still being prepared after it started (useExport "still being prepared"): it waits again and
+  // starts by itself once they are ready, instead of spinning forever (Codex 2027-01-01).
+  const wasBusy = useRef(false);
+  useEffect(() => {
+    if (wasBusy.current && !exp.busy && exp.preparing && !exp.done) wantSave.current = true;
+    wasBusy.current = exp.busy;
+  }, [exp.busy, exp.preparing, exp.done]);
   const ready = !exp.preparing && !exp.busy;
   useEffect(() => {
     if (!ready || !wantSave.current) return;
@@ -143,6 +152,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
     return () => { stop = true; void lock?.release().catch(() => undefined); };
   }, [exp.busy]);
   const [busy, setBusy] = useState<string[]>([]);
+  // Off while a clip or the hook is still uploading: a reel saved then would miss it (Codex 2027-01-01).
+  const canSave = segs.some((x) => x.src) && busy.length === 0;
   const busyRef = useRef(busy);
   useEffect(() => { busyRef.current = busy; }, [busy]);
   const [toast, setToast] = useState<string | null>(null);
@@ -234,7 +245,10 @@ export function PhoneEditor(p: PhoneEditorProps) {
       const ups = await uploadInOrder(one ? files.slice(0, 1) : files);
       // The undo step is taken when the videos land, so a failed upload leaves history alone.
       if (one && id) act(() => p.onPlace(id, ups[0]));
-      else act(() => p.onPlaceMany(ups, wait));
+      else {
+        act(() => p.onPlaceMany(ups, wait));
+        setCheck(wait.slice(0, ups.length));
+      }
     } catch {
       setToast("Couldn't add your clip. Try again.");
     } finally {
@@ -441,6 +455,10 @@ export function PhoneEditor(p: PhoneEditorProps) {
       {saveOpen && (
         <SaveScreen title={run.title} exp={exp} error={saveError} onClose={() => setSaveOpen(false)} onRetry={startSave} />
       )}
+      {shotsToCheck(clips, check).length > 0 && !page && !sheet && (
+        <CheckShots ids={shotsToCheck(clips, check)} clips={clips} onClose={() => setCheck([])}
+          onSwap={(a, b) => act(() => { const r = latest.current.run; p.save({ demo: { ...r.demo, clips: swapShots(demoClips(r), a, b) } }); })} />
+      )}
       {page && (
         <FilmPage clips={clips} views={p.views} busy={busy} onClose={() => setPage(false)}
           onFilm={(id) => openFiles(id, "film")} onPhone={(id, many) => openFiles(id, "phone", many)} onFiles={(id) => closeThen(() => p.onShotFiles(id))} />
@@ -463,7 +481,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
       {sheet?.kind === "hook" && (
         <Sheet title="Change the hook" onClose={() => setSheet(null)}>
           <div className="mt-2 divide-y divide-line pb-2">
-            <HookRow icon={FolderOpen} name="Use a hook you made before" sub="Free. From My files" on={() => { closeSheet(); p.onHookFiles(); }} />
+            <HookRow icon={FolderOpen} name="Use a hook you made before" sub="Free. From My files" on={() => closeThen(() => p.onHookFiles())} />
             <HookRow icon={Upload} name="Upload your own" sub={busy.includes("hook") ? "Adding your video..." : "Free. A hook you filmed"} disabled={busy.includes("hook")} on={() => { target.current = { id: null, many: false, hook: true }; pickOne(); }} />
             <HookRow icon={Clapperboard} name="Pick another viral hook" sub="Makes a new hook. Your shots stay" on={() => closeThen(() => p.nav.step(2))} />
             <HookRow icon={UserRound} name="Change the face" sub="Makes a new hook. Same hook, someone else" on={() => closeThen(() => p.nav.step(3))} />
@@ -812,9 +830,11 @@ function SaveScreen({ title, exp, error, onClose, onRetry }: { title: string; ex
   const href = done ? downloadHref(done.src, name) : "";
   // The video loads ahead, so a tap can open the share sheet at once (iPhone needs it straight from the tap).
   const [file, setFile] = useState<File | null>(null);
+  // iPhone: `prepare` fetches it for Save to phone, and Post shares that same copy (one download on a phone, Codex).
+  // Elsewhere (Android: its share sheet lists Instagram) Post fetches its own.
   useEffect(() => {
     if (!done) return;
-    prepare(href);
+    if (canSaveToPhone()) { prepare(href); return; }
     let stop = false;
     void fetch(done.src).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b && !stop) setFile(new File([b], `${name}.mp4`, { type: b.type || "video/mp4" })); }).catch(() => undefined);
     return () => { stop = true; };
@@ -822,9 +842,13 @@ function SaveScreen({ title, exp, error, onClose, onRetry }: { title: string; ex
   const [note, setNote] = useState<string | null>(null);
   const post = async () => {
     if (!done) return;
-    if (file && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
-      try { await navigator.share({ files: [file] }); } catch { /* closed the sheet */ }
-      return;
+    const blob = preparedBlob(href);
+    const f = file ?? (blob ? new File([blob], `${name}.mp4`, { type: blob.type || "video/mp4" }) : null);
+    if (f && typeof navigator.canShare === "function" && navigator.canShare({ files: [f] })) {
+      try { await navigator.share({ files: [f] }); return; } catch (e) {
+        // Closed the sheet: nothing to do. Any other failure falls back to a download (Codex 2027-01-01).
+        if (e instanceof DOMException && e.name === "AbortError") return;
+      }
     }
     download(href, `${name}.mp4`);
     setNote("Saved. Open Instagram and pick it from your videos.");
@@ -869,6 +893,58 @@ function SaveScreen({ title, exp, error, onClose, onRetry }: { title: string; ex
             <p className="mt-2 text-[13.5px] font-bold tabular-nums text-white/70">{exp.busy ? `${pct}%` : <Loader2 className="inline h-4 w-4 animate-spin" />}</p>
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * "Check your shots" (founder-approved editor mockup 0d): after several clips went into shots at once, each shot's
+ * "Like this" over the clip that went in. Tap two clips to swap them. Only the picked shot's example plays.
+ */
+function CheckShots({ ids, clips, onSwap, onClose }: { ids: string[]; clips: DemoClip[]; onSwap: (a: string, b: string) => void; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useSheetHistory(onClose, box);
+  const [sel, setSel] = useState<string | null>(null);
+  const tap = (id: string) => {
+    if (!sel) return setSel(id);
+    if (sel !== id) onSwap(sel, id);
+    setSel(null);
+  };
+  return (
+    <div ref={box} role="dialog" aria-modal="true" aria-label="Check your shots" className="fixed inset-0 z-50 flex flex-col text-white" style={{ background: INK }}>
+      <div className="flex shrink-0 items-center justify-between px-2 pt-[max(4px,env(safe-area-inset-top))]" style={{ height: 52 }}>
+        <button type="button" onClick={close} aria-label="Back" className="flex h-11 w-11 items-center justify-center"><ArrowLeft className="h-6 w-6" /></button>
+        <p className="text-[16px] font-bold">Check your shots</p>
+        <span className="w-11" />
+      </div>
+      <p className="px-5 text-[15px] text-white/70">Each clip should match the one above it. Wrong place? Tap two to swap.</p>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <div className="mt-4 grid grid-cols-4 gap-2 px-4 pb-4">
+          {ids.map((id) => {
+            const c = clips.find((x) => x.id === id);
+            if (!c) return null;
+            const src = clipSrc(c);
+            const on = sel === id;
+            return (
+              <div key={id} className="flex min-w-0 flex-col gap-1.5">
+                <p className="text-[12px] font-bold">Shot {shotNumber(clips, id)}</p>
+                {c.example ? <LikeThis ex={c.example} play={on} small className="aspect-[9/16] w-full" /> : (
+                  <div className="flex aspect-[9/16] w-full items-center justify-center bg-white/10 px-1 text-center text-[10.5px] font-bold leading-tight text-white/60">{c.label}</div>
+                )}
+                <button type="button" onClick={() => tap(id)} aria-pressed={on} aria-label={`Shot ${shotNumber(clips, id)}: your clip${on ? ", picked. Tap another to swap" : ""}`}
+                  className="relative aspect-[9/16] w-full overflow-hidden bg-black" style={on ? { boxShadow: "inset 0 0 0 3px #4da3ff" } : undefined}>
+                  {src && <video src={`${src}#t=${(c.start ?? 0).toFixed(2)}`} muted playsInline preload="metadata" className="pointer-events-none absolute inset-0 h-full w-full object-cover" />}
+                  <span className="absolute left-0 top-0 bg-black/70 px-1 text-[10px] font-bold">Yours</span>
+                  {on && <span className="absolute inset-x-0 bottom-1 flex justify-center"><span className="bg-[#4da3ff] px-1 text-[10.5px] font-bold text-black">Swap</span></span>}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="shrink-0 px-4 pb-[max(20px,env(safe-area-inset-bottom))] pt-2">
+        <button type="button" onClick={close} className="btn-primary flex min-h-14 w-full items-center justify-center text-[17px] font-bold [border-color:#fff] [box-shadow:2px_2px_0_#fff]">Looks right</button>
       </div>
     </div>
   );

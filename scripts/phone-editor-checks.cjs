@@ -185,7 +185,7 @@ check('sound: volume and remove save the whole line; the viral sound comes back 
 });
 
 check('bulk uploads go only into the shots picked when they started; a shot gone meanwhile gets the clip at the end (Codex)', () => {
-  assert.match(src, /else act\(\(\) => p\.onPlaceMany\(ups, wait\)\);/);
+  assert.match(src, /else \{\s*act\(\(\) => p\.onPlaceMany\(ups, wait\)\);/);
   const fn = rv.slice(rv.indexOf('const placeInto = '), rv.indexOf('const placePhoneClips = async'));
   assert.match(fn, /if \(i < slots\.length && free\(slots\[i\]\)\) placeClip\(slots\[i\], c\);/);
   assert.match(fn, /insertClips\(\[/);
@@ -372,14 +372,72 @@ check('Save screen: order of states and honest copy', () => {
   assert.match(fn, /Make another reel/);
   assert.doesNotMatch(fn, /saved to Photos|publish-ready|A few seconds/i);
   assert.doesNotMatch(fn.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /[\u2013\u2014]/);
-  assert.match(fn, /navigator\.canShare\(\{ files: \[file\] \}\)/);
+  assert.match(fn, /navigator\.canShare\(\{ files: \[f\] \}\)/);
   // globals.css colours every h2 dark, unlayered, so it beats Tailwind: on this dark screen each h2 is white inline
   // (bug seen 2027-01-01).
   assert.equal((fn.match(/<h2 /g) || []).length, (fn.match(/<h2 style=\{\{ color: "#fff" \}\}/g) || []).length);
 });
 check('Save is off until the video has a clip', () => {
-  assert.match(src, /const canSave = segs\.some\(\(x\) => x\.src\);/);
+  assert.match(src, /const canSave = segs\.some\(\(x\) => x\.src\) && busy\.length === 0;/);
   assert.match(src, /disabled=\{!canSave\} onClick=\{\(\) => \{ setPlaying\(false\); setSaveOpen\(true\); startSave\(\); \}\}/);
+});
+
+// Codex round 5 (2027-01-01).
+check('My files for the hook opens only after the hook sheet closed (its Back entry is not popped by the sheet)', () => {
+  assert.match(src, /name="Use a hook you made before" sub="Free\. From My files" on=\{\(\) => closeThen\(\(\) => p\.onHookFiles\(\)\)\}/);
+});
+check('an export that found clips still being prepared waits and starts again by itself', () => {
+  assert.match(src, /if \(wasBusy\.current && !exp\.busy && exp\.preparing && !exp\.done\) wantSave\.current = true;/);
+  assert.ok(src.indexOf('wasBusy.current = exp.busy') < src.indexOf('if (!ready || !wantSave.current) return;'), 'armed before the start effect runs');
+  assert.match(exb, /still being prepared\/\.test\(said\)\)\{if\(alive\.current\)\{setProgress\(null\);setClear\(null\);/);
+});
+check('Post shares the copy Save to phone fetched on iPhone (one download), and a failed share downloads', () => {
+  const fn = src.slice(src.indexOf('function SaveScreen('), src.indexOf('function LikeThis('));
+  assert.match(fn, /if \(canSaveToPhone\(\)\) \{ prepare\(href\); return; \}/);
+  assert.match(fn, /const blob = preparedBlob\(href\);/);
+  assert.match(fn, /if \(e instanceof DOMException && e\.name === "AbortError"\) return;\s*\}\s*\}\s*download\(href, `\$\{name\}\.mp4`\);/);
+  assert.match(read('src/lib/save-to-phone.ts'), /export function preparedBlob\(href: string\): Blob \| undefined \{\s*return blobs\.get\(href\);/);
+});
+
+// Check your shots (founder-approved editor mockup 0d).
+check('swapShots trades only the videos; each shot keeps its place, label and example', () => {
+  const clips = [
+    { id: 'a', label: 'Open the app', example: { code: 'x', start: 1, end: 2 }, mediaId: 'm1', name: 'one.mp4', seconds: 5, start: 0, end: 5, gap: 1 },
+    { id: 'b', label: 'Tap the button', example: { code: 'x', start: 3, end: 4 }, mediaId: 'm2', name: 'two.mp4', seconds: 3, start: 0.5, end: 2, parts: [{ id: 'p', start: 0.5, end: 2 }] },
+    { id: 'c', label: 'Result', mediaId: 'm3', seconds: 2, start: 0, end: 2 },
+  ];
+  const out = plain(ed.swapShots(clips, 'a', 'b'));
+  assert.deepEqual(out.map((c) => c.id), ['a', 'b', 'c']);
+  assert.equal(out[0].label, 'Open the app');
+  assert.equal(out[0].example.start, 1);
+  assert.equal(out[0].mediaId, 'm2');
+  assert.equal(out[0].start, 0.5);
+  assert.equal(out[0].parts.length, 1);
+  assert.equal(out[0].gap, 1, 'a gap is where the shot sits, not its video');
+  assert.equal(out[1].mediaId, 'm1');
+  assert.equal(out[1].parts, undefined, 'a cut moves with its video');
+  assert.equal(out[1].label, 'Tap the button');
+  assert.deepEqual(out[2], clips[2]);
+  assert.equal(ed.swapShots(clips, 'a', 'a'), clips);
+  assert.equal(ed.swapShots(clips, 'a', 'zz'), clips);
+});
+check('Check your shots shows only 2+ filled, unsplit shots that still exist', () => {
+  const clips = [{ id: 'a', mediaId: 'm' }, { id: 'b', mediaId: 'n' }, { id: 'c' }, { id: 'd', mediaId: 'o', group: 'g' }];
+  assert.deepEqual(plain(ed.shotsToCheck(clips, ['a', 'b'])), ['a', 'b']);
+  assert.deepEqual(plain(ed.shotsToCheck(clips, ['a', 'c'])), [], 'one filled shot: nothing to check');
+  assert.deepEqual(plain(ed.shotsToCheck(clips, ['a', 'd', 'gone'])), []);
+});
+check('Check your shots opens after a multi-pick, over nothing else, and a swap is one Undo step', () => {
+  assert.match(src, /act\(\(\) => p\.onPlaceMany\(ups, wait\)\);\s*setCheck\(wait\.slice\(0, ups\.length\)\);/);
+  assert.match(src, /\{shotsToCheck\(clips, check\)\.length > 0 && !page && !sheet && \(/);
+  assert.match(src, /onSwap=\{\(a, b\) => act\(\(\) => \{ const r = latest\.current\.run; p\.save\(\{ demo: \{ \.\.\.r\.demo, clips: swapShots\(demoClips\(r\), a, b\) \} \}\); \}\)\}/);
+  const fn = src.slice(src.indexOf('function CheckShots('), src.indexOf('function LikeThis('));
+  assert.match(fn, /useSheetHistory\(onClose, box\)/);
+  assert.match(fn, /Tap two to swap\./);
+  assert.match(fn, /Looks right/);
+  assert.match(fn, /<LikeThis ex=\{c\.example\} play=\{on\}/, 'only the picked shot plays');
+  assert.match(fn, /preload="metadata"/);
+  assert.doesNotMatch(fn, /best 2 seconds/, 'Mavya does not cut clips to their best part');
 });
 
 console.log(`phone-editor: ${n} checks pass`);
