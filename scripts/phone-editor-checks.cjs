@@ -548,13 +548,25 @@ check('every tool row (shot, hook, text) has Close back to the main tools (live 
   assert.match(hook, /label: "Close"/);
 });
 
-check('tapping a shot or a text moves the white line onto it when it is elsewhere (live test 2027-01-01)', () => {
+check('tapping a shot or a text moves the white line onto it when it is elsewhere, never when unpicking (live test 2027-01-01, Codex)', () => {
+  const segs = [{ id: 'hook', offset: 0, len: 3 }, { id: 'a', offset: 3, len: 2.5 }, { id: 'b', offset: 5.5, len: 0.06 }];
+  const texts = [{ id: 't', start: 4, end: 5 }];
+  assert.equal(ed.seekForPick({ kind: 'clip', id: 'a' }, null, segs, texts, 1), 3.05);
+  assert.equal(ed.seekForPick({ kind: 'clip', id: 'a' }, null, segs, texts, 4), null, 'already on it');
+  assert.equal(ed.seekForPick({ kind: 'clip', id: 'a' }, { kind: 'clip', id: 'a' }, segs, texts, 0.5), null, 'unpicking never jumps');
+  assert.equal(ed.seekForPick({ kind: 'hook' }, { kind: 'clip', id: 'a' }, segs, texts, 4), 0.05);
+  assert.equal(ed.seekForPick({ kind: 'text', id: 't' }, null, segs, texts, 0), 4.05);
+  assert.equal(ed.seekForPick({ kind: 'text', id: 't' }, null, segs, texts, 4.5), null);
+  assert.equal(ed.seekForPick({ kind: 'clip', id: 'b' }, null, segs, texts, 0), 5.53, 'a tiny clip: its middle');
+  assert.equal(ed.seekForPick({ kind: 'clip', id: 'gone' }, null, segs, texts, 0), null);
+  assert.equal(ed.seekForPick(null, null, segs, texts, 0), null);
+  assert.equal(ed.samePick({ kind: 'text', id: 't' }, { kind: 'text', id: 't' }), true);
+  assert.equal(ed.samePick({ kind: 'text', id: 't' }, { kind: 'clip', id: 't' }), false);
   const on = src.slice(src.indexOf('const pickOn = useCallback('), src.indexOf('const openSlot = useCallback('));
-  assert.match(on, /here\.current\.segs\.find/);
-  assert.match(on, /if \(x\?\.kind === "text"\) \{ const w = here\.current\.texts\.find\(\(y\) => y\.id === x\.id\); return w \? \[w\.start, w\.end - w\.start\] : null; \}/);
-  assert.match(on, /if \(on && \(now < on\[0\] \|\| now >= on\[0\] \+ on\[1\]\)\) \{ setPlaying\(false\); setT\(on\[0\] \+ Math\.min\(0\.05, on\[1\] \/ 2\)\); \}/);
-  assert.match(on, /\}, \[setT\]\);/);
-  assert.ok(src.indexOf('useEffect(() => { here.current = { segs, texts, time }; });') > -1);
+  assert.match(on, /const \{ segs: all, texts: words, time: now, pick: old \} = here\.current;/);
+  assert.match(on, /setPick\(\(cur\) => \(samePick\(cur, x\) \? null : x\)\);/);
+  assert.match(on, /const to = seekForPick\(x, old, all, words, now\);\s*if \(to !== null\) \{ setPlaying\(false\); setT\(to\); \}/);
+  assert.ok(src.includes('useEffect(() => { here.current = { segs, texts, time, pick }; });'));
 });
 
 console.log(`phone-editor: ${n} checks pass`);

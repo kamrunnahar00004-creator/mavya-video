@@ -20,7 +20,7 @@ import { previewOf } from "@/lib/media-preview";
 import { ThumbImg } from "@/components/thumb-img";
 import { type Adjust, speedOf } from "@/lib/adjust";
 import { type Seg, clipSrc, demoClips, fileAt, segAt, showsAt, splitDemoClip, timeline } from "@/lib/edit";
-import { MIN_TRIM, PX, type Pick, type Snap, SPEEDS, nextSize, trimParts, textWindow, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, shotsToCheck, swapShots, moveTexts, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
+import { MIN_TRIM, PX, type Pick, type Snap, SPEEDS, nextSize, trimParts, textWindow, samePick, seekForPick, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, shotsToCheck, swapShots, moveTexts, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
 import { pieceEnd, refSoundSrc, soundName, soundPieces } from "@/lib/sound";
 import { clipFromFile, uid } from "@/lib/client";
 import { markUploads, subscribeUploads, uploadsFor } from "@/lib/phone-uploads";
@@ -110,9 +110,9 @@ export function PhoneEditor(p: PhoneEditorProps) {
 
   const [pickRaw, setPick] = useState<Pick>(null);
   const pick = pickAlive(pickRaw, segs, texts);
-  // The shots and the white line as last drawn, for the stable timeline tap handler (pickOn).
-  const here = useRef({ segs, texts, time });
-  useEffect(() => { here.current = { segs, texts, time }; });
+  // The shots, texts, white line and pick as last drawn, for the stable timeline tap handler (pickOn).
+  const here = useRef({ segs, texts, time, pick });
+  useEffect(() => { here.current = { segs, texts, time, pick }; });
   const [sheet, setSheet] = useState<SheetKind>(null);
   // "What to film": a full-screen page with its own history entry (never under a sheet).
   const [page, setPage] = useState(false);
@@ -289,16 +289,11 @@ export function PhoneEditor(p: PhoneEditorProps) {
   // Stable, so the memoized timeline rows never redraw while playing.
   const scrub = useCallback((x: number) => { setPlaying(false); setT(x); }, [setT]);
   const pickOn = useCallback((x: Pick) => {
-    setPick((old) => (old && x && old.kind === x.kind && ("id" in old ? old.id : "") === ("id" in x ? x.id : "") ? null : x));
-    // Live test 2027-01-01: a tapped shot or text shows in the player. When the white line is elsewhere it moves to
-    // its start, so the preview, Split and Trim are about the shot picked, and a picked text is on the video to drag.
-    const span = (): [number, number] | null => {
-      if (x?.kind === "text") { const w = here.current.texts.find((y) => y.id === x.id); return w ? [w.start, w.end - w.start] : null; }
-      const at = x && (x.kind === "clip" || x.kind === "hook") ? here.current.segs.find((y) => (x.kind === "hook" ? y.id === "hook" : y.id === x.id)) : undefined;
-      return at ? [at.offset, at.len] : null;
-    };
-    const on = span(), now = here.current.time;
-    if (on && (now < on[0] || now >= on[0] + on[1])) { setPlaying(false); setT(on[0] + Math.min(0.05, on[1] / 2)); }
+    const { segs: all, texts: words, time: now, pick: old } = here.current;
+    setPick((cur) => (samePick(cur, x) ? null : x));
+    // Live test 2027-01-01: a tapped shot or text shows in the player (only when picking it, never when unpicking).
+    const to = seekForPick(x, old, all, words, now);
+    if (to !== null) { setPlaying(false); setT(to); }
   }, [setT]);
   const openSlot = useCallback((id: string) => setSheet({ kind: "slot", id }), []);
   const addClip = useCallback(() => { target.current = { id: null, many: true }; pickInput.current?.click(); }, []);

@@ -6,7 +6,7 @@ import "server-only";
  * Listed by user id in MAVYA_NO_PAID_USERS (comma separated); unset means nobody is blocked.
  */
 export function noPaidUsers(list = process.env.MAVYA_NO_PAID_USERS): string[] {
-  return (list ?? "").split(",").map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/i.test(s));
+  return (list ?? "").split(",").map((s) => s.trim()).filter((s) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s));
 }
 
 export function noPaidCalls(who: string | null | undefined, list = process.env.MAVYA_NO_PAID_USERS): boolean {

@@ -25,4 +25,5 @@ assert.ok(reuse>-1&&guard>reuse&&start>guard,'guard sits between the cache and t
 const paid=['src/lib/server/gemini.ts','src/lib/server/hookgen.ts','src/lib/server/user-recipe.ts','src/lib/server/face-ref.ts','src/lib/server/hook-eval.ts'];
 for (const p of paid) assert.ok(fs.existsSync(p),p);
 const ev=read('src/lib/server/hook-eval.ts');assert.ok(/\.not\("user_id", "in", `\(\$\{\(blocked\.length \? blocked : \["00000000-0000-0000-0000-000000000000"\]\)\.join\(","\)\}\)`\)/.test(ev)&&ev.indexOf('if (noPaidCalls(row.user_id)) continue;')>-1&&ev.indexOf('if (noPaidCalls(row.user_id)) continue;')<ev.indexOf('await evalGeneration(row, judge)'),'the scoring cron skips test accounts');
+assert.equal(JSON.stringify(g.noPaidUsers('------------------------------------,zzzzzzzz-0000-4000-8000-000000000001')),'[]','malformed ids never reach the query');
 console.log('paid-guard checks passed');

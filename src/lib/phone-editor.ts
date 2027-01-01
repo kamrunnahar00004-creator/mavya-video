@@ -66,6 +66,24 @@ export function toolsFor(pick: Pick): "main" | "hook" | "clip" | "text" {
 }
 
 /** The pick still points at something in the video (an undo or a delete can take it away). */
+/** The same shot, hook or text (tapping it again unpicks it). */
+export function samePick(a: Pick, b: Pick): boolean {
+  return Boolean(a && b && a.kind === b.kind && ("id" in a ? a.id : "") === ("id" in b ? b.id : ""));
+}
+
+/**
+ * Where the white line goes when a shot, the hook or a text is tapped on the timeline (live test 2027-01-01): to its
+ * start when the line is elsewhere, so the player shows what was picked. Null = stay (already on it, or unpicking).
+ */
+export function seekForPick(next: Pick, old: Pick, segs: Seg[], texts: TextLayer[], now: number): number | null {
+  if (!next || samePick(next, old)) return null;
+  let span: [number, number] | null = null;
+  if (next.kind === "text") { const w = texts.find((y) => y.id === next.id); span = w ? [w.start, w.end - w.start] : null; }
+  else { const at = segs.find((y) => (next.kind === "hook" ? y.id === "hook" : y.id === next.id)); span = at ? [at.offset, at.len] : null; }
+  if (!span || (now >= span[0] && now < span[0] + span[1])) return null;
+  return span[0] + Math.min(0.05, span[1] / 2);
+}
+
 export function pickAlive(pick: Pick, segs: Seg[], texts: TextLayer[]): Pick {
   if (!pick) return null;
   if (pick.kind === "hook") return segs.some((s) => s.id === "hook") ? pick : null;
