@@ -90,10 +90,10 @@ check('Ready opens the editor; back walks to Ready; history knows screen 8', () 
   assert.equal(steps.screenForPop(9, false), 1);
   assert.deepEqual([...steps.stepEntries(5, 8)], [8]);
   assert.match(wiz, /onDemo=\{\(\) => go\(p\.editor \? EDIT : 6\)\}/);
-  assert.match(wiz, /screen === EDIT && p\.generated && p\.editor\) return <>\{p\.editor\(\(\) => stepBack\(5\)\)\}/);
+  assert.match(wiz, /screen === EDIT && p\.generated && p\.editor\) return <>\{p\.editor\(\{ back: \(\) => stepBack\(5\),/);
 });
 check('undo goes through run-view restore (hook, demo, texts and sounds at once)', () => {
-  assert.match(rv, /editor=\{\(back\) => \(\s*<PhoneEditor[\s\S]*?onRestore=\{\(x\) => \{ dropQueuedLayers\(\); save\(\{ hook: x\.hook, demo: x\.demo, texts: x\.texts, sounds: x\.sounds, sound: null \}\); \}\}/);
+  assert.match(rv, /editor=\{\(nav\) => \(\s*<PhoneEditor[\s\S]*?onRestore=\{\(x\) => \{ dropQueuedLayers\(\); save\(\{ hook: x\.hook, demo: x\.demo, texts: x\.texts, sounds: x\.sounds, sound: null \}\); \}\}/);
   assert.match(src, /const act = \(fn: \(\) => void\) => \{\s*setPast\(\(s\) => pushSnap\(s, snap\(\)\)\);\s*setFuture\(\[\]\);/);
 });
 check('no shots yet: the script shots go in as free slots, never a new script (no paid call)', () => {
@@ -200,6 +200,45 @@ check('volume saves however the slider moved (touch cancel, keys, screen reader)
 check('every text can be reached: the Text sheet lists them all (a third at the same time hides on the rows; Codex)', () => {
   assert.match(src, /all=\{sheet\.id \? \[\] : texts\.filter\(\(x\) => x\.text\.trim\(\)\)\}/);
   assert.match(src, /Your texts/);
+});
+
+check('trim moves only the outer edges, stays inside the file, never shorter than MIN_TRIM', () => {
+  const one = [{ id: 'p0', start: 1, end: 3 }];
+  assert.deepEqual(plain(ed.trimParts(one, 0.5, 2.5, 6)), [{ id: 'p0', start: 0.5, end: 2.5 }]);
+  assert.deepEqual(plain(ed.trimParts(one, -1, 9, 6)), [{ id: 'p0', start: 0, end: 6 }]);
+  const squeezed = ed.trimParts(one, 2.9, 2.9, 6)[0];
+  assert.ok(squeezed.end - squeezed.start >= ed.MIN_TRIM - 1e-9);
+  const cut = [{ id: 'a', start: 0, end: 2 }, { id: 'b', start: 3, end: 5 }];
+  const t = plain(ed.trimParts(cut, 0.4, 4.5, 6));
+  assert.deepEqual(t, [{ id: 'a', start: 0.4, end: 2 }, { id: 'b', start: 3, end: 4.5 }], 'middle edges stay');
+  assert.deepEqual(plain(ed.trimParts([], 0, 1, 2)), []);
+});
+check('an unchanged trim adds no undo step', () => {
+  assert.match(src, /if \(JSON\.stringify\(parts\) !== JSON\.stringify\(trimSeg\.parts\)\) act\(\(\) => p\.onParts\(id, parts\)\);/);
+  assert.match(rv, /onParts=\{\(cid, parts\) => setParts\(cid, parts\)\}/);
+});
+check('change the hook: free ways say Free; ways that make a new hook say so, with no counts, and go through Confirm', () => {
+  assert.match(src, /name="Use a hook you made before" sub="Free\. From My files"/);
+  assert.match(src, /name="Upload your own" sub="Free\. A hook you filmed"/);
+  assert.match(src, /name="Pick another viral hook" sub="Makes a new hook\. Your shots stay" on=\{\(\) => closeThen\(\(\) => p\.nav\.step\(2\)\)\}/);
+  assert.match(src, /window\.addEventListener\("popstate", \(\) => setTimeout\(fn, 0\), \{ once: true \}\);/, 'moves only after the sheet entry is gone');
+  assert.match(src, /name="Change the face" sub="Makes a new hook\. Same hook, someone else" on=\{\(\) => closeThen\(\(\) => p\.nav\.step\(3\)\)\}/);
+  assert.doesNotMatch(src, /Uses \d|\d+ hooks?/);
+  assert.match(wiz, /step: \(n\) => go\(n\)/);
+});
+check('Redo from the editor asks first (the same Redo sheet as Ready) and only when the hook can be made again', () => {
+  assert.match(src, /import \{ RedoSheet \} from "@\/components\/phone-generate";/);
+  assert.match(src, /\.\.\.\(p\.nav\.redo && run\.hook\.generated \?/);
+  assert.match(wiz, /redo: p\.canRedo \? p\.onRedo : undefined/);
+});
+check('own filmed hook: goes in first, then the AI hook leaves the timeline (kept for Undo); never an empty video', () => {
+  const block = rv.slice(rv.indexOf('onOwnHook={(c) => {'), rv.indexOf('onOwnHook={(c) => {') + 1200);
+  assert.ok(block.indexOf('insertClipsChange(cur') < block.indexOf('removeDemoClip(mid, "hook"'), 'inserted before the hook leaves');
+  assert.match(block, /save\(\{ \.\.\.change, hook: gone\.hook, demo: gone\.demo, texts: gone\.texts \}\);/);
+  assert.match(src, /act\(\(\) => p\.onOwnHook\(c\)\);/);
+});
+check('a hook made before comes from My files (free; no new hook is made)', () => {
+  assert.match(rv, /onHookFiles=\{\(\) => \{ setLayerPick\(null\); setLibraryTab\("generated"\); setLibraryOpen\(true\); \}\}/);
 });
 
 console.log(`phone-editor: ${n} checks pass`);

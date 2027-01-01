@@ -73,8 +73,9 @@ type Props = {
   pickedViews?: number | null;
   /** The seller's app name, when known. */
   appName?: string | null;
-  /** The phone editor (its own chunk, loaded when opened), given its back action. */
-  editor?: (back: () => void) => React.ReactNode;
+  /** The phone editor (its own chunk, loaded when opened), given the wizard's moves: back to Ready, a step (2 hook,
+   *  3 face: a new hook is made from there, confirmed first), and Redo. */
+  editor?: (nav: { back: () => void; step: (n: 2 | 3) => void; redo?: (note?: string) => void; who: string }) => React.ReactNode;
   /** Straight from a fresh trial checkout: the making screen says "You're in!" (src/lib/welcome.ts). */
   welcome?: boolean;
 };
@@ -168,7 +169,7 @@ export function PhoneWizard(p: Props) {
     <Done top={<TopBar step={4} onBack={() => stepBack(3)} dark />} runId={p.runId} title={p.title} src={p.generated.src} who={star === p.who ? p.who : "your character"}
       canRedo={p.canRedo} error={p.gen.error} welcome={p.welcome} onRedo={p.onRedo} onDemo={() => go(p.editor ? EDIT : 6)} />
   );
-  if (screen === EDIT && p.generated && p.editor) return <>{p.editor(() => stepBack(5))}</>;
+  if (screen === EDIT && p.generated && p.editor) return <>{p.editor({ back: () => stepBack(5), step: (n) => go(n), redo: p.canRedo ? p.onRedo : undefined, who: star === p.who ? p.who : "your character" })}</>;
   if (screen === 6 && p.generated) return <Computer {...p} src={p.generated.src} onBack={() => stepBack(5)} />;
 
   const step = screen;
@@ -199,7 +200,7 @@ export function PhoneWizard(p: Props) {
                   <p className="text-[12px] font-bold text-accent">Your hook</p>
                   <p className="line-clamp-2 text-[14px] font-semibold leading-snug">{p.picked.text}</p>
                 </div>
-                <button type="button" onClick={p.onClearHook} className="px-2 py-1.5 text-[13px] font-bold text-accent">Change</button>
+                <button type="button" onClick={p.onClearHook} className="min-h-11 px-2 text-[13px] font-bold text-accent">Change</button>
               </div>
             )}
             {/* The grid with "Use your own" as its first tile (founder-approved hook-step mockup); upload or describe

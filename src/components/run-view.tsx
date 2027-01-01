@@ -1566,10 +1566,22 @@ export function RunView() {
           pickedViews={source?.views ?? null}
           appName={run.product?.brief?.name ?? null}
           welcome={welcome}
-          editor={(back) => (
+          editor={(nav) => (
             <PhoneEditor key={loadKey} run={run} source={source} segs={segs} texts={texts} videoLen={videoLen}
               hookThumb={source?.analysis?.segments[0]?.thumb ?? source?.thumbUrl ?? null}
-              onBack={back}
+              nav={nav}
+              onParts={(cid, parts) => setParts(cid, parts)}
+              onHookFiles={() => { setLayerPick(null); setLibraryTab("generated"); setLibraryOpen(true); }}
+              onOwnHook={(c) => {
+                // The filmed video goes in first, then the AI hook leaves the timeline (kept in the run: Undo or a new
+                // hook brings it back). In that order, so the video is never left empty.
+                const cur = runRef.current ?? run;
+                const seconds = clipSeconds(c.length);
+                const change = insertClipsChange(cur, [{ id: uid(), label: "Your hook", mediaId: c.mediaId ?? undefined, name: c.name, seconds, start: 0, end: seconds }], 0);
+                const mid: Run = { ...cur, ...change };
+                const gone = hookIn(mid) ? removeDemoClip(mid, "hook", runTexts(mid)) : { hook: mid.hook, demo: mid.demo, texts: runTexts(mid) };
+                save({ ...change, hook: gone.hook, demo: gone.demo, texts: gone.texts });
+              }}
               onRestore={(x) => { dropQueuedLayers(); save({ hook: x.hook, demo: x.demo, texts: x.texts, sounds: x.sounds, sound: null }); }}
               save={save}
               onAdjust={liveAdjust}

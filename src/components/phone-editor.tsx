@@ -7,18 +7,20 @@
  * Loaded only when opened (its own chunk), so the wizard stays small.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AArrowDown, AArrowUp, ArrowLeft, Camera, Gauge, Pencil, Volume2, VolumeX, Image as ImageIcon, Lightbulb, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
+import { AArrowDown, AArrowUp, ArrowLeft, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Scissors, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Lightbulb, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
 import { ClipLayers } from "@/components/clip-layers";
 import { SegmentVideos, SyncedAudio, TextOverlay, claimPlayback, soundAt, usePlaybackClaims, usePreviewClock } from "@/components/run-preview";
 import { Sheet } from "@/components/phone-hook-step";
+import { RedoSheet } from "@/components/phone-generate";
+import { previewOf } from "@/lib/media-preview";
 import { ThumbImg } from "@/components/thumb-img";
 import { type Adjust, speedOf } from "@/lib/adjust";
 import { type Seg, clipSrc, demoClips, fileAt, segAt, showsAt, splitDemoClip } from "@/lib/edit";
-import { PX, type Pick, type Snap, SPEEDS, nextSize, textWindow, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
+import { MIN_TRIM, PX, type Pick, type Snap, SPEEDS, nextSize, trimParts, textWindow, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
 import { pieceEnd, refSoundSrc, soundName, soundPieces } from "@/lib/sound";
 import { clipFromFile, uid } from "@/lib/client";
 import { thumbOf } from "@/lib/thumb";
-import type { Clip, DemoClip, Reference, Run, SoundPiece, TextLayer } from "@/lib/types";
+import type { Clip, DemoClip, Part, Reference, Run, SoundPiece, TextLayer } from "@/lib/types";
 
 const INK = "#0d1117";
 const BAR = "#161b22";
@@ -35,7 +37,6 @@ export type PhoneEditorProps = {
   videoLen: number;
   /** The hook's still (the picked reel's first frame), for its tile. */
   hookThumb: string | null;
-  onBack: () => void;
   /** Undo / Redo put this back (run-view saves hook, demo, texts and sounds at once). */
   onRestore: (s: Snap) => void;
   /** A plain change to the run (split, speed), saved like any other. */
@@ -54,9 +55,17 @@ export type PhoneEditorProps = {
   onRemoveText: (id: string) => void;
   /** The sound line, saved whole. */
   onPieces: (sounds: SoundPiece[]) => void;
+  /** Trim: a clip's (or the hook's) pieces. */
+  onParts: (clipId: string, parts: Part[]) => void;
+  /** A filmed video becomes the hook (the AI hook leaves the timeline; Undo brings it back). */
+  onOwnHook: (clip: Clip) => void;
+  /** My files, Generated hooks: a hook made before (free). */
+  onHookFiles: () => void;
+  /** Wizard moves: back to Ready, a step (2 = pick a hook, 3 = pick a face), Redo the hook (asks first). */
+  nav: { back: () => void; step: (n: 2 | 3) => void; redo?: (note?: string) => void; who: string };
 };
 
-type SheetKind = { kind: "slot"; id: string } | { kind: "speed"; id: string } | { kind: "text"; id: string | null } | { kind: "sound" } | null;
+type SheetKind = { kind: "slot"; id: string } | { kind: "speed"; id: string } | { kind: "trim"; id: string } | { kind: "text"; id: string | null } | { kind: "sound" } | { kind: "hook" } | { kind: "redo" } | null;
 
 export function PhoneEditor(p: PhoneEditorProps) {
   const { run, segs, texts, videoLen: total } = p;
@@ -130,7 +139,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
   // Files: one hidden picker for filming, one for the phone's videos. The slot they fill is kept while the picker is open.
   const filmInput = useRef<HTMLInputElement>(null);
   const pickInput = useRef<HTMLInputElement>(null);
-  const target = useRef<{ id: string | null; many: boolean }>({ id: null, many: false });
+  const pickOneInput = useRef<HTMLInputElement>(null);
+  const target = useRef<{ id: string | null; many: boolean; hook?: boolean }>({ id: null, many: false });
   const openFiles = (id: string | null, how: "film" | "phone", many = false) => {
     target.current = { id, many };
     (how === "film" ? filmInput : pickInput).current?.click();
@@ -138,7 +148,20 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const onFiles = async (list: FileList | null) => {
     const files = Array.from(list ?? []).filter((f) => f.type.startsWith("video/") || /\.(mp4|mov|webm|m4v)$/i.test(f.name));
     if (!files.length) return;
-    const { id, many } = target.current;
+    const { id, many, hook } = target.current;
+    if (hook) {
+      closeSheet();
+      setBusy((b) => [...b, "hook"]);
+      try {
+        const [c] = await uploadInOrder(files.slice(0, 1));
+        act(() => p.onOwnHook(c));
+      } catch {
+        setToast("Couldn't add your video. Try again.");
+      } finally {
+        setBusy((b) => b.filter((x) => x !== "hook"));
+      }
+      return;
+    }
     // A shot already uploading takes nothing more until it lands (two uploads could land out of order; Codex).
     if (id && busyRef.current.includes(id)) return;
     closeSheet();
@@ -168,6 +191,13 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const closeSheet = () => {
     if (sheet) window.history.back();
   };
+  // Leave the editor from a sheet only after the sheet's history entry is gone: moving first, its pop would land back
+  // on the editor.
+  const closeThen = (fn: () => void) => {
+    if (!sheet) return fn();
+    window.addEventListener("popstate", () => setTimeout(fn, 0), { once: true });
+    window.history.back();
+  };
 
   const seg = pick?.kind === "clip" ? segs.find((s) => s.id === pick.id) : pick?.kind === "hook" ? segs.find((s) => s.id === "hook") : undefined;
   const split = () => {
@@ -187,6 +217,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
     if (Math.abs(speedOf(s.adjust) - v) >= 0.01) act(() => p.onAdjust(s.id, { ...(s.adjust ?? {}), speed: v }));
     closeSheet();
   };
+  const trimSeg = sheet?.kind === "trim" ? segs.find((x) => x.id === sheet.id) ?? null : null;
+  const pickOne = () => pickOneInput.current?.click();
   const slotClip = sheet?.kind === "slot" ? clips.find((x) => x.id === sheet.id) ?? null : null;
   const speedSeg = sheet?.kind === "speed" ? segs.find((x) => x.id === sheet.id) ?? null : null;
 
@@ -234,11 +266,12 @@ export function PhoneEditor(p: PhoneEditorProps) {
   return (
     <div className="flex h-full flex-col overflow-hidden text-white" style={{ background: INK }}>
       <input ref={filmInput} type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
+      <input ref={pickOneInput} type="file" accept="video/*" className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
       <input ref={pickInput} type="file" accept="video/*" multiple className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
 
       {/* Top: back to the hook, the title, (Save comes with the export step). */}
       <div className="flex shrink-0 items-center gap-2 px-2 pt-[max(4px,env(safe-area-inset-top))]" style={{ height: 52 }}>
-        <button type="button" onClick={p.onBack} aria-label="Back" className="flex h-11 w-11 items-center justify-center"><ArrowLeft className="h-6 w-6" /></button>
+        <button type="button" onClick={p.nav.back} aria-label="Back" className="flex h-11 w-11 items-center justify-center"><ArrowLeft className="h-6 w-6" /></button>
         <p className="min-w-0 flex-1 truncate text-center text-[16px] font-bold">Edit your reel</p>
         <span className="w-11" />
       </div>
@@ -302,14 +335,17 @@ export function PhoneEditor(p: PhoneEditorProps) {
         {tools === "clip" && seg && (
           <Tools title={`Shot ${shotNumber(clips, seg.id)}`} items={[
             { icon: RotateCcw, label: "Replace", lead: true, on: () => openFiles(seg.id, "phone") },
+            { icon: Scissors, label: "Trim", on: () => setSheet({ kind: "trim", id: seg.id }) },
             { icon: SplitSquareHorizontal, label: "Split", on: split },
             { icon: Gauge, label: "Speed", on: () => setSheet({ kind: "speed", id: seg.id }) },
             { icon: Trash2, label: "Delete", on: remove },
-            { icon: X, label: "Close", on: () => setPick(null) },
           ]} />
         )}
         {tools === "hook" && (
           <Tools title="Hook" items={[
+            { icon: RotateCcw, label: "Replace", lead: true, on: () => setSheet({ kind: "hook" }) },
+            ...(p.nav.redo && run.hook.generated ? [{ icon: Sparkles, label: "Redo", on: () => setSheet({ kind: "redo" }) }] : []),
+            { icon: Scissors, label: "Trim", on: () => setSheet({ kind: "trim", id: "hook" }) },
             { icon: Gauge, label: "Speed", on: () => setSheet({ kind: "speed", id: "hook" }) },
             { icon: X, label: "Close", on: () => setPick(null) },
           ]} />
@@ -340,6 +376,18 @@ export function PhoneEditor(p: PhoneEditorProps) {
         </Sheet>
       )}
 
+      {trimSeg && <TrimSheet seg={trimSeg} onClose={() => setSheet(null)} onDone={(parts) => { closeSheet(); const id = trimSeg.id; if (JSON.stringify(parts) !== JSON.stringify(trimSeg.parts)) act(() => p.onParts(id, parts)); }} />}
+      {sheet?.kind === "hook" && (
+        <Sheet title="Change the hook" onClose={() => setSheet(null)}>
+          <div className="mt-2 divide-y divide-line pb-2">
+            <HookRow icon={FolderOpen} name="Use a hook you made before" sub="Free. From My files" on={() => { closeSheet(); p.onHookFiles(); }} />
+            <HookRow icon={Upload} name="Upload your own" sub="Free. A hook you filmed" on={() => { target.current = { id: null, many: false, hook: true }; pickOne(); }} />
+            <HookRow icon={Clapperboard} name="Pick another viral hook" sub="Makes a new hook. Your shots stay" on={() => closeThen(() => p.nav.step(2))} />
+            <HookRow icon={UserRound} name="Change the face" sub="Makes a new hook. Same hook, someone else" on={() => closeThen(() => p.nav.step(3))} />
+          </div>
+        </Sheet>
+      )}
+      {sheet?.kind === "redo" && p.nav.redo && <RedoSheet who={p.nav.who} onClose={() => setSheet(null)} onRedo={(note) => p.nav.redo?.(note)} />}
       {sheet?.kind === "text" && (
         <TextSheet key={sheet.id ?? "new"} initial={sheet.id ? texts.find((x) => x.id === sheet.id)?.text ?? "" : ""} isNew={!sheet.id} onClose={() => setSheet(null)} onSave={(w) => saveText(sheet.id, w)}
           all={sheet.id ? [] : texts.filter((x) => x.text.trim())} onPickText={(x) => { closeSheet(); setPlaying(false); setT(Math.min(Math.max(0, total - 0.01), x.start)); setPick({ kind: "text", id: x.id }); }} />
@@ -563,6 +611,47 @@ function Tools({ title, items }: { title?: string; items: { icon: React.Componen
         ))}
       </div>
     </div>
+  );
+}
+
+function HookRow({ icon: Icon, name, sub, on }: { icon: React.ComponentType<{ className?: string }>; name: string; sub: string; on: () => void }) {
+  return (
+    <button type="button" onClick={on} className="flex min-h-[64px] w-full items-center gap-3 py-3 text-left">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-accent-tint text-accent"><Icon className="h-5 w-5" /></span>
+      <span className="min-w-0 flex-1"><span className="block text-[16.5px] font-semibold">{name}</span><span className="block text-[13.5px] text-muted">{sub}</span></span>
+      <ChevronRight className="h-5 w-5 shrink-0 text-soft" />
+    </button>
+  );
+}
+
+/** Trim: where the clip starts and ends in its video, with that frame shown as the slider moves. */
+function TrimSheet({ seg, onClose, onDone }: { seg: Seg; onClose: () => void; onDone: (parts: Part[]) => void }) {
+  const first = seg.parts[0];
+  const last = seg.parts[seg.parts.length - 1];
+  const [a, setA] = useState(first.start);
+  const [b, setB] = useState(last.end);
+  const video = useRef<HTMLVideoElement>(null);
+  const show = (t: number) => { const v = video.current; if (v && Number.isFinite(t)) v.currentTime = t; };
+  const max = Math.max(seg.seconds, last.end);
+  const len = Math.max(0, b - a - seg.parts.slice(0, -1).reduce((n, pt, i) => n + (seg.parts[i + 1].start - pt.end), 0));
+  return (
+    <Sheet title="Trim" onClose={onClose}>
+      <div className="mt-2 flex gap-3 pb-2">
+        <div className="relative h-[150px] w-[84px] shrink-0 overflow-hidden bg-black">
+          {seg.src && <video ref={video} src={`${seg.id === "hook" ? seg.src : previewOf(seg.src)}#t=${first.start.toFixed(2)}`} muted playsInline preload="auto" className="absolute inset-0 h-full w-full object-cover" />}
+        </div>
+        <div className="min-w-0 flex-1">
+          <label className="block text-[14px] font-bold">Start <span className="font-normal text-muted tabular-nums">{a.toFixed(1)} s</span>
+            <input type="range" min={0} max={max} step={0.1} value={a} aria-label="Start" onChange={(e) => { const v = Math.min(Number(e.target.value), (seg.parts.length > 1 ? first.end : b) - MIN_TRIM); setA(Math.max(0, v)); show(Math.max(0, v)); }} className="h-11 w-full accent-[var(--color-accent)]" />
+          </label>
+          <label className="mt-1 block text-[14px] font-bold">End <span className="font-normal text-muted tabular-nums">{b.toFixed(1)} s</span>
+            <input type="range" min={0} max={max} step={0.1} value={b} aria-label="End" onChange={(e) => { const v = Math.max(Number(e.target.value), (seg.parts.length > 1 ? last.start : a) + MIN_TRIM); setB(Math.min(max, v)); show(Math.min(max, v) - 0.05); }} className="h-11 w-full accent-[var(--color-accent)]" />
+          </label>
+          <p className="mt-1 text-[14px] text-muted">Length <b className="text-text tabular-nums">{len.toFixed(1)} s</b></p>
+        </div>
+      </div>
+      <button type="button" onClick={() => onDone(trimParts(seg.parts, a, b, max))} className="btn-primary mb-2 flex min-h-12 w-full items-center justify-center text-[16px] font-bold">Done</button>
+    </Sheet>
   );
 }
 

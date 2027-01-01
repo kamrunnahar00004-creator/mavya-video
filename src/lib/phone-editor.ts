@@ -2,7 +2,7 @@
  * The phone editor's rules, kept pure so they can be tested (phone plan 2027-01-01, Phase 7; founder-approved
  * editor mockup). The editor edits the same Run as the computer: hook, demo clips, texts, sounds.
  */
-import type { DemoClip, Run, SoundPiece, TextLayer } from "@/lib/types";
+import type { DemoClip, Part, Run, SoundPiece, TextLayer } from "@/lib/types";
 import { type Seg, clipSrc, demoClips } from "@/lib/edit";
 
 /** Pixels per second on the phone timeline (CapCut zoomed in: a 2 second shot is 100 px). */
@@ -110,4 +110,18 @@ export function textWindow(segs: Seg[], t: number): [number, number] | null {
   const r = (x: number) => Math.round(x * 1000) / 1000;
   const start = Math.max(seg.offset, Math.min(t, end - 0.5));
   return [r(start), r(Math.min(end, start + 2))];
+}
+
+/** Shortest a trimmed clip can be, seconds of the file. */
+export const MIN_TRIM = 0.3;
+
+/** A clip's pieces with its outer edges moved (Trim): the first piece starts at `start`, the last ends at `end`, inside
+ *  the file and never shorter than MIN_TRIM per edge piece. Pieces in between stay. */
+export function trimParts(parts: Part[], start: number, end: number, seconds: number): Part[] {
+  if (!parts.length) return parts;
+  const r = (x: number) => Math.round(x * 1000) / 1000;
+  const last = parts.length - 1;
+  const lo = Math.max(0, Math.min(start, (last ? parts[0].end : end) - MIN_TRIM));
+  const hi = Math.min(seconds, Math.max(end, (last ? parts[last].start : lo) + MIN_TRIM));
+  return parts.map((p, i) => ({ ...p, ...(i === 0 ? { start: r(lo) } : {}), ...(i === last ? { end: r(hi) } : {}) }));
 }

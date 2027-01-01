@@ -196,7 +196,7 @@ export function Done({ top, runId, title, src, who, canRedo, error, welcome, onR
 }
 
 /** Redo makes a new hook, so one tap never does it: the sheet says what happens; the reason goes into the next try. */
-function RedoSheet({ who, onClose, onRedo }: { who: string; onClose: () => void; onRedo: (note?: string) => void }) {
+export function RedoSheet({ who, onClose, onRedo }: { who: string; onClose: () => void; onRedo: (note?: string) => void }) {
   const [why, setWhy] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
   return (
