@@ -569,12 +569,12 @@ check('tapping a shot or a text moves the white line onto it when it is elsewher
   assert.ok(src.includes('useEffect(() => { here.current = { segs, texts, time, pick }; });'));
 });
 
-check('no black boxes (live test 2027-01-01 verifier): player end + loading clip, Like this after swap, Trim, Save screen', () => {
+check('no black boxes (live test 2027-01-01 verifier): loading clip, Like this after swap, Trim, Save screen', () => {
   const player = src.slice(src.indexOf('function Player('), src.indexOf('function Sounds('));
-  // The end of the video keeps the last clip's last frame up, paused.
-  assert.match(player, /const tail = hit \? null : \[\.\.\.segs\]\.reverse\(\)\.find\(\(s\) => s\.src && time >= s\.offset\) \?\? null;/);
-  assert.match(player, /const rel = seg \? \(hit \? time - seg\.offset : Math\.max\(0, seg\.len - 0\.04\)\) : 0;/);
-  assert.match(player, /playing=\{playing && Boolean\(hit\)\}/);
+  // Codex 2027-01-01: no stand-in clip in a gap or past the end (export shows those black; the clock must not follow
+  // a paused video there).
+  assert.match(player, /const seg = segAt\(segs, time\);/);
+  assert.ok(!/tail/.test(player));
   // A clip's picture sits under its video, before the video in the page (so the video covers it).
   assert.ok(player.indexOf('<ThumbImg key={still}') > -1 && player.indexOf('<ThumbImg key={still}') < player.indexOf('<SegmentVideos'));
   const like = src.slice(src.indexOf('function LikeThis('), src.indexOf('function FilmPage('));

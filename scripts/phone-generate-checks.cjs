@@ -97,6 +97,9 @@ check('a new reel asks about a hook in progress only once it exists (live test 2
   assert.match(rv, /if \(abort\.signal\.aborted \|\| submitting\.current \|\| !reply\?\.job\) return;/);
   assert.match(rv, /import \{ pageLoad, peekLoad, startCreate, videoExists \} from "@\/lib\/pending-runs";/);
 });
+check('the face screen shows the hook words on the reel, not the post caption (live test 2027-01-01)', () => {
+  assert.match(rv, /text: source\.recipe\?\.onScreenText\?\.\[0\]\?\.text\?\.trim\(\) \|\| source\.title \}/);
+});
 // Codex 2027-01-01: a create that failed or went to pricing made no video, so the page never asks the server about it.
 const pr = require('./check-module.cjs').load('src/lib/pending-runs.ts', {}, {}, { setTimeout, AbortSignal, fetch: () => Promise.reject(new Error('no fetch')) });
 (async () => {

@@ -1549,7 +1549,7 @@ export function RunView() {
             : hook.source === "describe"
               ? { ready: describeHas, busy: false, run: () => { if (describeText.current.trim()) sendDescribe(describeText.current.trim()); } }
               : null}
-          picked={source ? { thumb: source.analysis?.segments[0]?.thumb ?? source.thumbUrl ?? null, text: source.title } : hook.source === "describe" && hook.describeReady && hook.describe?.trim() ? { thumb: null, text: hook.describe } : null}
+          picked={source ? { thumb: source.analysis?.segments[0]?.thumb ?? source.thumbUrl ?? null, text: source.recipe?.onScreenText?.[0]?.text?.trim() || source.title } : hook.source === "describe" && hook.describeReady && hook.describe?.trim() ? { thumb: null, text: hook.describe } : null}
           // Change clears the description too, so an old one never comes back on Describe (Codex 2026-12-01).
           onClearHook={() => { hookUploadSeq.current++; save({ sourceRefId: null, hook: { ...hook, source: undefined, describeReady: false } }); }}
           character={<CharacterStep inline face={hook.face ?? null} mode={hook.faceMode} onMode={(faceMode) => { setFaceEmpty(false); save({ hook: { ...hook, faceMode } }); }} onEmpty={setFaceEmpty}

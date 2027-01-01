@@ -589,12 +589,8 @@ async function uploadInOrder(files: File[]): Promise<Clip[]> {
 
 /** What plays at the playhead: the clip's video (two players taking turns), its layers, the texts, and the sounds. */
 function Player({ segs, texts, time, playing, masterRef, moving, onMove }: { segs: Seg[]; texts: TextLayer[]; time: number; playing: boolean; masterRef: ReturnType<typeof usePreviewClock>["masterRef"]; moving: string | null; onMove: (id: string, p: { x?: number; y?: number; size?: number }) => void }) {
-  const hit = segAt(segs, time);
-  // At the very end (the white line after the last clip) the last clip's last frame stays up, not a black box
-  // (live test 2027-01-01).
-  const tail = hit ? null : [...segs].reverse().find((s) => s.src && time >= s.offset) ?? null;
-  const seg = hit ?? tail;
-  const rel = seg ? (hit ? time - seg.offset : Math.max(0, seg.len - 0.04)) : 0;
+  const seg = segAt(segs, time);
+  const rel = seg ? time - seg.offset : 0;
   const { file: at, i: piece } = seg ? fileAt(seg, rel) : { file: 0, i: 0 };
   const still = seg && seg.id !== "hook" && !seg.place && seg.src && thumbOf(seg.src) ? seg.src : null;
   return (
@@ -604,8 +600,8 @@ function Player({ segs, texts, time, playing, masterRef, moving, onMove }: { seg
           {/* The clip's picture under its video: a tapped or scrubbed-to clip still loading shows it, not black
               (live test 2027-01-01). Hidden by the video once it draws. */}
           {still && <ThumbImg key={still} src={still} eager className="pointer-events-none absolute inset-0 h-full w-full object-cover" />}
-          <SegmentVideos segs={segs} seg={seg} at={at} piece={piece} playing={playing && Boolean(hit)} masterRef={masterRef} />
-          <ClipLayers layers={seg.layers} rel={rel} playing={playing && Boolean(hit)} />
+          <SegmentVideos segs={segs} seg={seg} at={at} piece={piece} playing={playing} masterRef={masterRef} />
+          <ClipLayers layers={seg.layers} rel={rel} playing={playing} />
         </>
       ) : null}
       {/* The picked text can be dragged (the rest ignore taps, so a tap plays or pauses). */}
