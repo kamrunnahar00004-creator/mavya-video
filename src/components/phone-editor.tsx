@@ -10,7 +10,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AArrowDown, AArrowUp, ArrowLeft, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Scissors, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Lightbulb, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
 import { ClipLayers } from "@/components/clip-layers";
 import { SegmentVideos, SyncedAudio, TextOverlay, claimPlayback, soundAt, usePlaybackClaims, usePreviewClock } from "@/components/run-preview";
-import { Sheet } from "@/components/phone-hook-step";
+import { Sheet, useSheetHistory } from "@/components/phone-hook-step";
 import { RedoSheet } from "@/components/phone-generate";
 import { previewOf } from "@/lib/media-preview";
 import { ThumbImg } from "@/components/thumb-img";
@@ -20,7 +20,7 @@ import { MIN_TRIM, PX, type Pick, type Snap, SPEEDS, nextSize, trimParts, textWi
 import { pieceEnd, refSoundSrc, soundName, soundPieces } from "@/lib/sound";
 import { clipFromFile, uid } from "@/lib/client";
 import { thumbOf } from "@/lib/thumb";
-import type { Clip, DemoClip, Part, Reference, Run, SoundPiece, TextLayer } from "@/lib/types";
+import { type Clip, type DemoClip, type Part, type Reference, type Run, type SoundPiece, type TextLayer, fmtViews } from "@/lib/types";
 
 const INK = "#0d1117";
 const BAR = "#161b22";
@@ -61,6 +61,12 @@ export type PhoneEditorProps = {
   onOwnHook: (clip: Clip) => void;
   /** My files, Generated hooks: a hook made before (free). */
   onHookFiles: () => void;
+  /** My files (Uploads) for one shot: the picked clips go in there first, then the next empty shots. */
+  onShotFiles: (clipId: string) => void;
+  /** run-view calls this right before a My files pick lands, so it is one Undo step here too. */
+  snapRef: React.RefObject<(() => void) | null>;
+  /** The viral reel's views, for "This reel got N views" on What to film. */
+  views: number | null;
   /** Wizard moves: back to Ready, a step (2 = pick a hook, 3 = pick a face), Redo the hook (asks first). */
   nav: { back: () => void; step: (n: 2 | 3) => void; redo?: (note?: string) => void; who: string; error?: string | null };
 };
@@ -93,6 +99,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const [pickRaw, setPick] = useState<Pick>(null);
   const pick = pickAlive(pickRaw, segs, texts);
   const [sheet, setSheet] = useState<SheetKind>(null);
+  // "What to film": a full-screen page with its own history entry (never under a sheet).
+  const [page, setPage] = useState(false);
   const [busy, setBusy] = useState<string[]>([]);
   const busyRef = useRef(busy);
   useEffect(() => { busyRef.current = busy; }, [busy]);
@@ -114,6 +122,11 @@ export function PhoneEditor(p: PhoneEditorProps) {
     const { run: r, texts: x, total: len } = latest.current;
     return { hook: r.hook, demo: r.demo, texts: x, sounds: soundPieces(r, len) };
   }, []);
+  useEffect(() => {
+    const ref = p.snapRef;
+    ref.current = () => { setPast((st) => pushSnap(st, snap())); setFuture([]); };
+    return () => { ref.current = null; };
+  }, [p.snapRef, snap]);
   const act = (fn: () => void) => {
     setPast((s) => pushSnap(s, snap()));
     setFuture([]);
@@ -196,7 +209,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
   // Leave the editor from a sheet only after the sheet's history entry is gone: moving first, its pop would land back
   // on the editor.
   const closeThen = (fn: () => void) => {
-    if (!sheet) return fn();
+    if (!sheet && !page) return fn();
     window.addEventListener("popstate", () => setTimeout(fn, 0), { once: true });
     window.history.back();
   };
@@ -304,7 +317,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
             <div className="absolute inset-x-0 bottom-0 p-3" style={{ background: `linear-gradient(transparent, ${INK}f2 45%)` }} onClick={(e) => e.stopPropagation()}>
               <p className="pt-6 text-[17px] font-black leading-tight">Your hook is in. Now the demo.</p>
               <p className="mt-0.5 text-[13.5px] text-white/75">{empty.length || 4} quick shots of your app. We show you how.</p>
-              <button type="button" disabled={!firstEmpty} onClick={() => firstEmpty && setSheet({ kind: "slot", id: firstEmpty.id })}
+              <button type="button" onClick={() => setPage(true)}
                 className="btn-primary mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 text-[15.5px] font-bold [border-color:#fff] [box-shadow:2px_2px_0_#fff]">
                 <Lightbulb className="h-5 w-5" />Show me what to film
               </button>
@@ -339,7 +352,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
       <div className="mt-auto shrink-0 border-t border-white/10 px-2 pb-[max(12px,env(safe-area-inset-bottom))] pt-1.5" style={{ background: BAR }}>
         {tools === "main" && (
           <Tools items={[
-            { icon: Lightbulb, label: "What to film", lead: Boolean(firstEmpty), on: () => firstEmpty ? setSheet({ kind: "slot", id: firstEmpty.id }) : setToast("All your shots are in.") },
+            { icon: Lightbulb, label: "What to film", lead: Boolean(firstEmpty), on: () => setPage(true) },
             { icon: Type, label: "Text", on: () => (textWindow(segs, time) ? setSheet({ kind: "text", id: null }) : setToast("Add a clip first.")) },
             { icon: Music, label: "Sound", on: () => setSheet({ kind: "sound" }) },
             { icon: Plus, label: "Add clip", on: () => openFiles(null, "phone") },
@@ -374,7 +387,11 @@ export function PhoneEditor(p: PhoneEditorProps) {
         )}
       </div>
 
-      {slotClip && <SlotSheet clip={slotClip} n={shotNumber(clips, slotClip.id)} onClose={() => setSheet(null)} onFilm={() => openFiles(slotClip.id, "film")} onPhone={() => openFiles(slotClip.id, "phone", true)} />}
+      {slotClip && <SlotSheet clip={slotClip} n={shotNumber(clips, slotClip.id)} onClose={() => setSheet(null)} onFilm={() => openFiles(slotClip.id, "film")} onPhone={() => openFiles(slotClip.id, "phone", true)} onFiles={() => { const id = slotClip.id; closeThen(() => p.onShotFiles(id)); }} />}
+      {page && (
+        <FilmPage clips={clips} views={p.views} busy={busy} onClose={() => setPage(false)}
+          onFilm={(id) => openFiles(id, "film")} onPhone={(id, many) => openFiles(id, "phone", many)} onFiles={(id) => closeThen(() => p.onShotFiles(id))} />
+      )}
       {speedSeg && (
         <Sheet title="Speed" onClose={() => setSheet(null)}>
           <div className="mt-3 grid grid-cols-4 gap-2 pb-2">
@@ -729,8 +746,88 @@ function TextSheet({ initial, isNew, onClose, onSave, all, onPickText }: { initi
   );
 }
 
+/** The viral reel's moment for a shot. Playing only where it is the one to look at (phones: few videos at once);
+ *  elsewhere its first frame. */
+function LikeThis({ ex, play, className, small = false }: { ex: NonNullable<DemoClip["example"]>; play: boolean; className: string; small?: boolean }) {
+  const src = `${ex.media ? `/api/media/${ex.media}` : `/api/examples/${ex.code}`}#t=${ex.start.toFixed(2)},${ex.end.toFixed(2)}`;
+  return (
+    <div className={`relative shrink-0 overflow-hidden bg-black ${className}`}>
+      <video key={play ? "p" : "s"} src={src} muted loop={play} autoPlay={play} playsInline preload={play ? "auto" : "metadata"} className="absolute inset-0 h-full w-full object-cover" />
+      <span className={`absolute left-0 top-0 bg-black/70 px-1.5 py-0.5 font-bold text-white ${small ? "text-[10px]" : "text-[11px]"}`}>Like this</span>
+    </div>
+  );
+}
+
+/**
+ * "What to film" (founder-approved editor mockup, screen 5): the viral reel's shots one by one, each with its moment,
+ * how to film it and the ways to add a clip. The next shot to film is open; tap another to open it.
+ */
+function FilmPage({ clips, views, busy, onClose, onFilm, onPhone, onFiles }: { clips: DemoClip[]; views: number | null; busy: string[]; onClose: () => void; onFilm: (id: string) => void; onPhone: (id: string, many: boolean) => void; onFiles: (id: string) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useSheetHistory(onClose, box);
+  // One card per shot (halves of a cut clip are one shot).
+  const shots = clips.filter((c, i) => !c.group || clips.findIndex((x) => (x.group ?? x.id) === c.group) === i);
+  const filled = (c: DemoClip) => clips.some((x) => (x.group ?? x.id) === (c.group ?? c.id) && clipSrc(x));
+  const [openId, setOpenId] = useState<string | null>(() => shots.find((c) => !filled(c))?.id ?? null);
+  const done = shots.filter(filled).length;
+  return (
+    <div ref={box} role="dialog" aria-modal="true" aria-label="What to film" className="fixed inset-0 z-50 flex flex-col text-white" style={{ background: INK }}>
+      <div className="flex shrink-0 items-center justify-between px-2 pt-[max(4px,env(safe-area-inset-top))]" style={{ height: 52 }}>
+        <button type="button" onClick={close} aria-label="Back" className="flex h-11 w-11 items-center justify-center"><ArrowLeft className="h-6 w-6" /></button>
+        <p className="text-[16px] font-bold">What to film</p>
+        <span className="min-w-11 pr-2 text-right text-[13px] font-bold tabular-nums text-white/60">{done} of {shots.length} done</span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-[max(24px,env(safe-area-inset-bottom))]">
+        <p className="text-[15.5px] leading-snug text-white/80">
+          {views ? <>This reel got <b className="text-white">{fmtViews(views)} views</b>. </> : null}Copy its {shots.length} shot{shots.length === 1 ? "" : "s"}, about 2 seconds each.
+        </p>
+        {shots.map((c) => {
+          const n = shotNumber(clips, c.id);
+          const has = filled(c);
+          const open = openId === c.id;
+          const own = clips.find((x) => (x.group ?? x.id) === (c.group ?? c.id) && clipSrc(x));
+          const wait = busy.includes(c.id);
+          return (
+            <div key={c.id} className={`mt-4 ${!open && !has ? "opacity-70" : ""}`}>
+              <div className="flex gap-3">
+                {c.example ? <LikeThis ex={c.example} play={open} className={open ? "h-[192px] w-[108px]" : "h-[114px] w-[64px]"} /> : null}
+                {own && (
+                  <div className="relative h-[114px] w-[64px] shrink-0 overflow-hidden bg-black">
+                    <ThumbImg src={clipSrc(own) ?? ""} className="absolute inset-0 h-full w-full object-cover" />
+                    <span className="absolute left-0 top-0 bg-black/70 px-1.5 py-0.5 text-[11px] font-bold">Yours</span>
+                  </div>
+                )}
+                <button type="button" onClick={() => setOpenId(open ? null : c.id)} aria-expanded={open} className="flex min-w-0 flex-1 flex-col items-start text-left">
+                  <span className={`text-[13px] font-bold ${has ? "text-[#9fe3c9]" : "text-white/55"}`}>{has ? `Shot ${n} done` : `Shot ${n}`}</span>
+                  <span className={`font-bold leading-snug ${open ? "text-[19px]" : "text-[16px]"}`}>{c.label}</span>
+                  {(c.camera ?? c.hint) && <span className="mt-1 text-[14.5px] text-white/70">{(c.camera ?? c.hint ?? "").replace(/\.$/, "")}.</span>}
+                  {open && c.steps?.length ? <span className="mt-2 block text-[14px] text-white/70">{c.steps.slice(0, 3).map((st, k) => <span key={st} className="block">{k + 1}. {st}</span>)}</span> : null}
+                  {open && c.text ? <span className="mt-2 text-[13.5px] text-white/60">Text on it: <span className="text-white">&ldquo;{c.text}&rdquo;</span></span> : null}
+                </button>
+              </div>
+              {open && (
+                wait ? (
+                  <p className="mt-3 flex min-h-12 items-center justify-center gap-2 text-[15px] font-bold text-white/80"><Loader2 className="h-5 w-5 animate-spin" />Adding your clip</p>
+                ) : has ? (
+                  <button type="button" onClick={() => onPhone(own?.id ?? c.id, false)} className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 bg-white/10 text-[15.5px] font-bold"><RotateCcw className="h-5 w-5" />Change this clip</button>
+                ) : (
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => onFilm(c.id)} className="btn-primary flex min-h-12 items-center justify-center gap-2 text-[15.5px] font-bold [border-color:#fff] [box-shadow:2px_2px_0_#fff]"><Camera className="h-5 w-5" />Film it</button>
+                    <button type="button" onClick={() => onPhone(c.id, true)} className="flex min-h-12 items-center justify-center gap-2 bg-white/10 text-[15.5px] font-bold"><ImageIcon className="h-5 w-5" />From phone</button>
+                    <button type="button" onClick={() => onFiles(c.id)} className="col-span-2 flex min-h-11 items-center justify-center gap-2 text-[15px] font-bold" style={{ color: LINK }}><FolderOpen className="h-5 w-5" />From My files</button>
+                  </div>
+                )
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** An empty shot: the viral reel's moment ("Like this"), how to film it, and the ways to add a clip. */
-function SlotSheet({ clip, n, onClose, onFilm, onPhone }: { clip: DemoClip; n: number; onClose: () => void; onFilm: () => void; onPhone: () => void }) {
+function SlotSheet({ clip, n, onClose, onFilm, onPhone, onFiles }: { clip: DemoClip; n: number; onClose: () => void; onFilm: () => void; onPhone: () => void; onFiles: () => void }) {
   const how = clip.camera ?? clip.hint ?? "";
   const secs = clip.target ? Math.round(clip.target) : 2;
   const ex = clip.example;
@@ -748,6 +845,7 @@ function SlotSheet({ clip, n, onClose, onFilm, onPhone }: { clip: DemoClip; n: n
           {clip.steps?.length ? <ol className="mb-1 list-decimal pl-5 text-[14px] text-muted">{clip.steps.slice(0, 3).map((s) => <li key={s}>{s}</li>)}</ol> : null}
           <button type="button" onClick={onFilm} className="btn-primary flex min-h-12 items-center justify-center gap-2 text-[16px] font-bold"><Camera className="h-5 w-5" />Film it</button>
           <button type="button" onClick={onPhone} className="flex min-h-12 items-center justify-center gap-2 border-2 border-line-strong bg-panel text-[15px] font-bold"><ImageIcon className="h-5 w-5" />From your phone</button>
+          <button type="button" onClick={onFiles} className="flex min-h-12 items-center justify-center gap-2 border-2 border-line-strong bg-panel text-[15px] font-bold"><FolderOpen className="h-5 w-5" />From My files</button>
         </div>
       </div>
     </Sheet>

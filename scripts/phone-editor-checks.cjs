@@ -272,4 +272,30 @@ check('a failed Redo shows its message in the editor (Codex)', () => {
   assert.match(src, /\{p\.nav\.error && <p role="alert"/);
 });
 
+check('What to film: a page with its own Back entry; the next shot is open; only the open shot plays', () => {
+  const fn = src.slice(src.indexOf('function FilmPage('), src.indexOf('/** An empty shot:'));
+  assert.match(fn, /const close = useSheetHistory\(onClose, box\);/);
+  assert.match(fn, /useState<string \| null>\(\(\) => shots\.find\(\(c\) => !filled\(c\)\)\?\.id \?\? null\)/);
+  assert.match(fn, /<LikeThis ex=\{c\.example\} play=\{open\}/);
+  assert.doesNotMatch(fn, /Ask how to film/, 'the ask box stays hidden until the AI brain is set up');
+  const like = src.slice(src.indexOf('function LikeThis('), src.indexOf('function FilmPage('));
+  assert.match(like, /autoPlay=\{play\}/);
+  assert.match(like, /preload=\{play \? "auto" : "metadata"\}/);
+});
+check('From My files for a shot: Uploads on the phone, that shot first, one Undo step (Codex plan 7c)', () => {
+  assert.match(rv, /onShotFiles=\{\(cid\) => \{ filesTarget\.current = cid; setLayerPick\(null\); setShotFiles\(true\); setLibraryTab\("uploads"\); setLibraryOpen\(true\); \}\}/);
+  assert.match(rv, /phoneTabs=\{phoneWidth && !shotFiles\}/);
+  assert.match(rv, /reuse=\{Boolean\(layerPick\) \|\| shotFiles\}/);
+  assert.match(rv, /const closeLibrary = \(\) => \{ setLayerPick\(null\); setShotFiles\(false\); setLibraryOpen\(false\); \};/);
+  const up = rv.slice(rv.indexOf('const target = filesTarget.current;'), rv.indexOf('const target = filesTarget.current;') + 200);
+  assert.ok(up.indexOf('phoneEditorSnap.current?.()') < up.indexOf('placeInSlots(cs, target)'));
+  assert.match(rv, /onUseGenerated=\{\(g, from\) => \{\s*phoneEditorSnap\.current\?\.\(\);/);
+  assert.match(src, /ref\.current = \(\) => \{ setPast\(\(st\) => pushSnap\(st, snap\(\)\)\); setFuture\(\[\]\); \};/);
+});
+check('My files opens only after the sheet or page closed (it sits under them otherwise)', () => {
+  assert.match(src, /onFiles=\{\(\) => \{ const id = slotClip\.id; closeThen\(\(\) => p\.onShotFiles\(id\)\); \}\}/);
+  assert.match(src, /onFiles=\{\(id\) => closeThen\(\(\) => p\.onShotFiles\(id\)\)\}/);
+  assert.match(src, /if \(!sheet && !page\) return fn\(\);/);
+});
+
 console.log(`phone-editor: ${n} checks pass`);

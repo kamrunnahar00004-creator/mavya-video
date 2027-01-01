@@ -137,7 +137,11 @@ export function RunView() {
   // whenever My files closes, so a later opening never sends a pick there (Codex 2026-11-29).
   const [layerPick, setLayerPick] = useState<string | null>(null);
   const openLayerFiles = (clipId: string) => { setLayerPick(clipId); filesTarget.current = null; setLibraryTab("uploads"); setLibraryOpen(true); };
-  const closeLibrary = () => { setLayerPick(null); setLibraryOpen(false); };
+  const closeLibrary = () => { setLayerPick(null); setShotFiles(false); setLibraryOpen(false); };
+  // My files opened for a phone editor shot: its Uploads (phones otherwise show only hooks and characters).
+  const [shotFiles, setShotFiles] = useState(false);
+  /** The phone editor's "take an undo step now", called right before a My files pick lands. */
+  const phoneEditorSnap = useRef<(() => void) | null>(null);
   // The phone's QR code opened from a clip's camera menu: phone uploads go on top of that clip. Both QR panels read
   // one inbox, so whichever reads it, the latest one opened decides where they go (Codex 2026-11-29).
   // The clip whose layer QR code is open, if any: only one QR code is ever open (src/lib/phone-owner.ts).
@@ -1570,6 +1574,9 @@ export function RunView() {
             <PhoneEditor key={loadKey} run={run} source={source} segs={segs} texts={texts} videoLen={videoLen}
               hookThumb={source?.analysis?.segments[0]?.thumb ?? source?.thumbUrl ?? null}
               nav={nav}
+              views={source?.views ?? null}
+              snapRef={phoneEditorSnap}
+              onShotFiles={(cid) => { filesTarget.current = cid; setLayerPick(null); setShotFiles(true); setLibraryTab("uploads"); setLibraryOpen(true); }}
               onParts={(cid, parts) => setParts(cid, parts)}
               onHookFiles={() => { setLayerPick(null); setLibraryTab("generated"); setLibraryOpen(true); }}
               onOwnHook={(c) => {
@@ -1927,11 +1934,12 @@ export function RunView() {
               refs={refs}
               refreshKey={libraryKey}
               // Phones: only what steps 2 to 4 use (hooks, characters, generated hooks); demo and sound are computer work.
-              phoneTabs={phoneWidth}
+              phoneTabs={phoneWidth && !shotFiles}
               initialTab={libraryTab}
-              reuse={Boolean(layerPick)}
+              reuse={Boolean(layerPick) || shotFiles}
               onClose={() => closeLibrary()}
               onUseHook={(r) => {
+                phoneEditorSnap.current?.();
                 void pickHook(r, r.owner === "user" ? "upload" : "library").catch(() => setToast("Could not load the hook. Try again."));
                 closeLibrary();
                 setToast("Hook replaced");
@@ -1942,6 +1950,7 @@ export function RunView() {
                 setToast("Character replaced");
               }}
               onUseGenerated={(g, from) => {
+                phoneEditorSnap.current?.();
                 // Steps 1 to 3 fill from the video it was made in: its viral hook, its character, and this generated hook.
                 // The words do not come along: the hook text box is left empty (same look and spot) and step 3 opens to type them.
                 applyGenerated(g, "", { refStart: from.hook.refStart ?? from.hook.start, refEnd: from.hook.refEnd ?? from.hook.end, face: from.hook.face ?? hook.face, source: from.hook.source, describe: from.hook.describe, describeReady: from.hook.describeReady, adjust: from.hook.adjust }, from.sourceRefId, true);
@@ -1963,6 +1972,7 @@ export function RunView() {
                   // From a slot's From My files: that slot first, then the next empty ones; the rest at the end.
                   const target = filesTarget.current;
                   filesTarget.current = null;
+                  phoneEditorSnap.current?.();
                   placeInSlots(cs, target);
                   // A computer stays on the tab it was on (founder 2026-12-07).
                   setPicked((p) => (phoneWidth ? [5] : p));

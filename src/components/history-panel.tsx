@@ -189,7 +189,8 @@ export function HistoryPanel({ run: openRun, refs, refreshKey, initialTab, onClo
     return { name, onRename: (n: string) => changePref(key, { name: n }), onDelete: () => changePref(key, { hidden: true }), ...(saved ? { download: saved.href, downloadName: saved.file } : {}) };
   };
 
-  const chip = (on: boolean) => `rounded-none border px-3 py-1 text-[12.5px] font-semibold ${on ? "border-ink bg-ink text-white" : "border-line text-muted hover:border-line-strong hover:text-text"}`;
+  // Phones: 44 px tall to tap (phone plan 2027-01-01); computers keep the small chip.
+  const chip = (on: boolean) => `rounded-none border px-3 py-1 max-md:min-h-11 text-[12.5px] font-semibold ${on ? "border-ink bg-ink text-white" : "border-line text-muted hover:border-line-strong hover:text-text"}`;
   const meta = (x: Entry<unknown>) => (
     <div className="mt-1 truncate text-[11.5px] text-soft" title={x.runTitle}>
       {x.runTitle ? `${x.runTitle} · ` : ""}
@@ -451,7 +452,7 @@ function ItemMenu({ onUse, inUse, download, downloadName, onDelete, dark = true 
   useEffect(() => { if (phone && download) prepare(download); }, [phone, download]);
   return (
     <div ref={box} className="relative">
-      <button type="button" aria-label="More" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`flex h-7 w-7 items-center justify-center rounded-none ${dark ? "bg-black/55 text-white hover:bg-black/70" : "text-muted hover:bg-raised hover:text-text"}`}>
+      <button type="button" aria-label="More" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`flex h-7 w-7 max-md:h-11 max-md:w-11 items-center justify-center rounded-none ${dark ? "bg-black/55 text-white hover:bg-black/70" : "text-muted hover:bg-raised hover:text-text"}`}>
         <MoreVertical className="h-4 w-4" />
       </button>
       {open && (
@@ -473,7 +474,7 @@ function NameLine({ name, editing, onEdit, onDone }: { name: string; editing: bo
   const finish = (v: string | null) => { if (done.current) return; done.current = true; onDone(v); };
   if (!editing)
     return (
-      <button type="button" onClick={onEdit} title="Rename" className="block w-full cursor-text truncate text-left text-[12.5px] font-semibold hover:underline hover:decoration-dotted hover:underline-offset-4">
+      <button type="button" onClick={onEdit} title="Rename" className="block w-full cursor-text truncate text-left text-[12.5px] font-semibold max-md:min-h-11 hover:underline hover:decoration-dotted hover:underline-offset-4">
         {name}
       </button>
     );
