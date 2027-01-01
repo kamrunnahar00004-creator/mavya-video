@@ -548,12 +548,13 @@ check('every tool row (shot, hook, text) has Close back to the main tools (live 
   assert.match(hook, /label: "Close"/);
 });
 
-check('tapping a shot moves the white line onto it when it is on another shot (live test 2027-01-01)', () => {
+check('tapping a shot or a text moves the white line onto it when it is elsewhere (live test 2027-01-01)', () => {
   const on = src.slice(src.indexOf('const pickOn = useCallback('), src.indexOf('const openSlot = useCallback('));
   assert.match(on, /here\.current\.segs\.find/);
-  assert.match(on, /if \(at && \(now < at\.offset \|\| now >= at\.offset \+ at\.len\)\) \{ setPlaying\(false\); setT\(at\.offset \+ Math\.min\(0\.05, at\.len \/ 2\)\); \}/);
+  assert.match(on, /if \(x\?\.kind === "text"\) \{ const w = here\.current\.texts\.find\(\(y\) => y\.id === x\.id\); return w \? \[w\.start, w\.end - w\.start\] : null; \}/);
+  assert.match(on, /if \(on && \(now < on\[0\] \|\| now >= on\[0\] \+ on\[1\]\)\) \{ setPlaying\(false\); setT\(on\[0\] \+ Math\.min\(0\.05, on\[1\] \/ 2\)\); \}/);
   assert.match(on, /\}, \[setT\]\);/);
-  assert.ok(src.indexOf('useEffect(() => { here.current = { segs, time }; });') > -1);
+  assert.ok(src.indexOf('useEffect(() => { here.current = { segs, texts, time }; });') > -1);
 });
 
 console.log(`phone-editor: ${n} checks pass`);
