@@ -48,6 +48,46 @@ class ServerSaid extends Error {}
  */
 
 export function ExportButton({ run, beforeExport, ready, onToast, onDone }: { run: Run; beforeExport: () => Promise<void>; ready: boolean; onToast: (msg: string) => void; onDone: (x: Done) => void }) {
+  const { start, busy, saving, progress, startedAt, preparing, prep, uploads, done, setDone, name } = useExport({ run, beforeExport, onToast, onDone });
+  return (
+    <>
+      <button
+        type="button"
+        disabled={!ready || busy || preparing}
+        title={!ready ? "Add a hook or a demo clip first" : preparing && !busy ? "Your clips are being prepared for export" : undefined}
+        onClick={() => void start()}
+        className="btn-primary ml-1 min-w-[150px] px-4 py-2 text-[14px] tabular-nums"
+      >
+        {busy || (ready && preparing) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+        {busy ? (saving ? SAVING_LABEL : <ExportClock startedAt={startedAt} progress={progress ?? 0} />) : ready && preparing ? (prep?.key === uploads ? <>Preparing <PrepClock key={prep.at} seconds={prep.seconds} at={prep.at} /></> : "Preparing") : "Export"}
+      </button>
+      {done && (
+        <div role="dialog" aria-modal="true" aria-labelledby="export-title" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4" onMouseDown={(e) => e.target === e.currentTarget && setDone(null)}>
+          <div className="fade-in flex max-h-full w-full max-w-[380px] flex-col rounded-2xl bg-panel p-5 shadow-[0_24px_64px_rgba(15,23,42,0.35)]">
+            <div className="flex items-center justify-between">
+              <h2 id="export-title" className="text-[17px] font-bold">Your video</h2>
+              <button type="button" onClick={() => setDone(null)} className="rounded-lg p-1.5 text-soft hover:bg-raised hover:text-text" aria-label="Close">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <MediaVideo src={done.src} controls autoPlay playsInline className="mt-4 aspect-[9/16] max-h-[60vh] w-full rounded-xl bg-black object-contain" />
+            <a href={downloadHref(done.src, name)} download={`${name}.mp4`} className="btn-primary mt-4 w-full py-2.5 text-[14px]">
+              <Download className="h-4 w-4" />
+              Download
+            </a>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * The export itself (the run header's Export button and the phone editor's Save use it): waits for clips being
+ * prepared, draws the texts, renders in this browser when it can (else on the server), keeps a copy in My files.
+ * `done` is the finished video (a local copy to download at once, or the saved one).
+ */
+export function useExport({ run, beforeExport, onToast, onDone }: { run: Run; beforeExport: () => Promise<void>; onToast: (msg: string) => void; onDone: (x: Done) => void }) {
   const [progress, setProgress] = useState<number | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   // The timer on the button (export-clock.ts): from the click, or from when a running export was found again.
@@ -250,35 +290,5 @@ export function ExportButton({ run, beforeExport, ready, onToast, onDone }: { ru
 
   // The hook's first words and the export's time (export-name.ts), so two downloads never share a name.
   const name = done ? exportFileName(run.hook.text, done.at) : "";
-  return (
-    <>
-      <button
-        type="button"
-        disabled={!ready || busy || preparing}
-        title={!ready ? "Add a hook or a demo clip first" : preparing && !busy ? "Your clips are being prepared for export" : undefined}
-        onClick={() => void start()}
-        className="btn-primary ml-1 min-w-[150px] px-4 py-2 text-[14px] tabular-nums"
-      >
-        {busy || (ready && preparing) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-        {busy ? (saving ? SAVING_LABEL : <ExportClock startedAt={startedAt} progress={progress} />) : ready && preparing ? (prep?.key === uploads ? <>Preparing <PrepClock key={prep.at} seconds={prep.seconds} at={prep.at} /></> : "Preparing") : "Export"}
-      </button>
-      {done && (
-        <div role="dialog" aria-modal="true" aria-labelledby="export-title" className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4" onMouseDown={(e) => e.target === e.currentTarget && setDone(null)}>
-          <div className="fade-in flex max-h-full w-full max-w-[380px] flex-col rounded-2xl bg-panel p-5 shadow-[0_24px_64px_rgba(15,23,42,0.35)]">
-            <div className="flex items-center justify-between">
-              <h2 id="export-title" className="text-[17px] font-bold">Your video</h2>
-              <button type="button" onClick={() => setDone(null)} className="rounded-lg p-1.5 text-soft hover:bg-raised hover:text-text" aria-label="Close">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <MediaVideo src={done.src} controls autoPlay playsInline className="mt-4 aspect-[9/16] max-h-[60vh] w-full rounded-xl bg-black object-contain" />
-            <a href={downloadHref(done.src, name)} download={`${name}.mp4`} className="btn-primary mt-4 w-full py-2.5 text-[14px]">
-              <Download className="h-4 w-4" />
-              Download
-            </a>
-          </div>
-        </div>
-      )}
-    </>
-  );
+  return { start, busy, saving, progress, startedAt, preparing, prep, uploads, done, setDone, name };
 }

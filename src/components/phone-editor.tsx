@@ -7,11 +7,15 @@
  * Loaded only when opened (its own chunk), so the wizard stays small.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AArrowDown, AArrowUp, ArrowLeft, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Scissors, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Lightbulb, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
+import { AArrowDown, AArrowUp, ArrowLeft, Check, Download, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Scissors, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Lightbulb, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
 import { ClipLayers } from "@/components/clip-layers";
 import { SegmentVideos, SyncedAudio, TextOverlay, claimPlayback, soundAt, usePlaybackClaims, usePreviewClock } from "@/components/run-preview";
 import { Sheet, useSheetHistory } from "@/components/phone-hook-step";
 import { RedoSheet } from "@/components/phone-generate";
+import { useExport } from "@/components/export-button";
+import Link from "@/components/pending-link";
+import { download, prepare, saveToPhone } from "@/lib/save-to-phone";
+import { downloadHref } from "@/lib/export-name";
 import { previewOf } from "@/lib/media-preview";
 import { ThumbImg } from "@/components/thumb-img";
 import { type Adjust, speedOf } from "@/lib/adjust";
@@ -65,6 +69,10 @@ export type PhoneEditorProps = {
   onShotFiles: (clipId: string) => void;
   /** run-view calls this right before a My files pick lands, so it is one Undo step here too. */
   snapRef: React.RefObject<(() => void) | null>;
+  /** Saves pending edits before the export reads the run (run-view's beforeExport). */
+  beforeExport: () => Promise<void>;
+  /** A finished export (kept in My files). */
+  onExported: (x: { src: string; seconds: number; at: string }) => void;
   /** The viral reel's views, for "This reel got N views" on What to film. */
   views: number | null;
   /** Wizard moves: back to Ready, a step (2 = pick a hook, 3 = pick a face), Redo the hook (asks first). */
@@ -101,6 +109,39 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const [sheet, setSheet] = useState<SheetKind>(null);
   // "What to film": a full-screen page with its own history entry (never under a sheet).
   const [page, setPage] = useState(false);
+  // Save: the export lives here (not in its screen), so "Keep editing" never stops a reel being saved.
+  const [saveOpen, setSaveOpen] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const exp = useExport({ run, beforeExport: p.beforeExport, onToast: setSaveError, onDone: p.onExported });
+  // Save tapped while clips were still being prepared (a ref: the screen already says "Getting your clips ready").
+  const wantSave = useRef(false);
+  const canSave = segs.some((x) => x.src);
+  const startSave = () => {
+    setSaveError(null);
+    if (exp.busy) return;
+    // A reel saved before these edits never shows as the result of this save.
+    exp.setDone(null);
+    if (exp.preparing) { wantSave.current = true; return; }
+    void exp.start();
+  };
+  // Clips still being prepared when Save was tapped: it starts by itself once they are ready. In an effect, never while
+  // rendering: starting saves the run first, which updates the page around the editor.
+  const startRef = useRef(exp.start);
+  useEffect(() => { startRef.current = exp.start; });
+  const ready = !exp.preparing && !exp.busy;
+  useEffect(() => {
+    if (!ready || !wantSave.current) return;
+    wantSave.current = false;
+    void startRef.current();
+  }, [ready]);
+  // The screen stays on while saving (a phone that sleeps stops the export).
+  useEffect(() => {
+    if (!exp.busy || typeof navigator === "undefined" || !("wakeLock" in navigator)) return;
+    let lock: { release: () => Promise<void> } | null = null;
+    let stop = false;
+    void (navigator as Navigator & { wakeLock: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } }).wakeLock.request("screen").then((l) => { if (stop) void l.release(); else lock = l; }).catch(() => undefined);
+    return () => { stop = true; void lock?.release().catch(() => undefined); };
+  }, [exp.busy]);
   const [busy, setBusy] = useState<string[]>([]);
   const busyRef = useRef(busy);
   useEffect(() => { busyRef.current = busy; }, [busy]);
@@ -120,7 +161,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
   useEffect(() => { latest.current = { run, texts, total }; });
   const snap = useCallback((): Snap => {
     const { run: r, texts: x, total: len } = latest.current;
-    return { hook: r.hook, demo: r.demo, texts: x, sounds: soundPieces(r, len) };
+    return { hook: r.hook, demo: r.demo, texts: x, sounds: soundPieces(r, len), sourceRefId: r.sourceRefId ?? null };
   }, []);
   useEffect(() => {
     const ref = p.snapRef;
@@ -132,12 +173,16 @@ export function PhoneEditor(p: PhoneEditorProps) {
     setFuture([]);
     fn();
   };
+  // Sounds removed since the last Undo or Redo: a late volume save never brings them back (Codex 2027-01-01). Undo and
+  // Redo clear it, so a sound brought back by Undo can change volume again.
+  const removedSounds = useRef(new Set<string>());
   const undo = () => {
     const prev = past[past.length - 1];
     if (!prev) return;
     setPast(past.slice(0, -1));
     setFuture((f) => pushSnap(f, snap()));
     setPlaying(false);
+    removedSounds.current.clear();
     p.onRestore(prev);
   };
   const redo = () => {
@@ -146,6 +191,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
     setFuture(future.slice(0, -1));
     setPast((s) => pushSnap(s, snap()));
     setPlaying(false);
+    removedSounds.current.clear();
     p.onRestore(next);
   };
 
@@ -275,7 +321,6 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const setPieces = (next: SoundPiece[]) => act(() => p.onPieces(next));
   // A volume saved a moment after the slider stops uses the sound line as it is then, and never brings back a sound
   // removed in the meantime (Codex 2027-01-01).
-  const removedSounds = useRef(new Set<string>());
   const setVolume = (id: string, v: number) => {
     if (removedSounds.current.has(id)) return;
     const now = soundPieces(latest.current.run, latest.current.total);
@@ -283,6 +328,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
     setPieces(now.map((x) => (x.id === id ? { ...x, volume: v } : x)));
   };
 
+  // The example clips on What to film play with sound, so the editor stops first (Codex 2027-01-01).
+  const openPage = () => { setPlaying(false); setPage(true); };
   const tools = toolsFor(pick);
   const firstEmpty = empty[0] ?? null;
   const showStart = !hasDemo(run) && !pick;
@@ -297,7 +344,10 @@ export function PhoneEditor(p: PhoneEditorProps) {
       <div className="flex shrink-0 items-center gap-2 px-2 pt-[max(4px,env(safe-area-inset-top))]" style={{ height: 52 }}>
         <button type="button" onClick={p.nav.back} aria-label="Back" className="flex h-11 w-11 items-center justify-center"><ArrowLeft className="h-6 w-6" /></button>
         <p className="min-w-0 flex-1 truncate text-center text-[16px] font-bold">Edit your reel</p>
-        <span className="w-11" />
+        <button type="button" disabled={!canSave} onClick={() => { setPlaying(false); setSaveOpen(true); startSave(); }}
+          className="btn-primary min-h-11 px-3.5 text-[15px] font-bold [border-color:#fff] [box-shadow:2px_2px_0_#fff] disabled:opacity-40">
+          {exp.busy ? <Loader2 className="h-4 w-4 animate-spin" /> : null}Save
+        </button>
       </div>
 
       {p.nav.error && <p role="alert" className="mx-3 mb-1 shrink-0 bg-red-600/20 px-3 py-2 text-[14px] font-semibold text-red-200">{p.nav.error}</p>}
@@ -317,7 +367,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
             <div className="absolute inset-x-0 bottom-0 p-3" style={{ background: `linear-gradient(transparent, ${INK}f2 45%)` }} onClick={(e) => e.stopPropagation()}>
               <p className="pt-6 text-[17px] font-black leading-tight">Your hook is in. Now the demo.</p>
               <p className="mt-0.5 text-[13.5px] text-white/75">{empty.length || 4} quick shots of your app. We show you how.</p>
-              <button type="button" onClick={() => setPage(true)}
+              <button type="button" onClick={openPage}
                 className="btn-primary mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 text-[15.5px] font-bold [border-color:#fff] [box-shadow:2px_2px_0_#fff]">
                 <Lightbulb className="h-5 w-5" />Show me what to film
               </button>
@@ -352,7 +402,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
       <div className="mt-auto shrink-0 border-t border-white/10 px-2 pb-[max(12px,env(safe-area-inset-bottom))] pt-1.5" style={{ background: BAR }}>
         {tools === "main" && (
           <Tools items={[
-            { icon: Lightbulb, label: "What to film", lead: Boolean(firstEmpty), on: () => setPage(true) },
+            { icon: Lightbulb, label: "What to film", lead: Boolean(firstEmpty), on: openPage },
             { icon: Type, label: "Text", on: () => (textWindow(segs, time) ? setSheet({ kind: "text", id: null }) : setToast("Add a clip first.")) },
             { icon: Music, label: "Sound", on: () => setSheet({ kind: "sound" }) },
             { icon: Plus, label: "Add clip", on: () => openFiles(null, "phone") },
@@ -388,6 +438,9 @@ export function PhoneEditor(p: PhoneEditorProps) {
       </div>
 
       {slotClip && <SlotSheet clip={slotClip} n={shotNumber(clips, slotClip.id)} onClose={() => setSheet(null)} onFilm={() => openFiles(slotClip.id, "film")} onPhone={() => openFiles(slotClip.id, "phone", true)} onFiles={() => { const id = slotClip.id; closeThen(() => p.onShotFiles(id)); }} />}
+      {saveOpen && (
+        <SaveScreen title={run.title} exp={exp} error={saveError} onClose={() => setSaveOpen(false)} onRetry={startSave} />
+      )}
       {page && (
         <FilmPage clips={clips} views={p.views} busy={busy} onClose={() => setPage(false)}
           onFilm={(id) => openFiles(id, "film")} onPhone={(id, many) => openFiles(id, "phone", many)} onFiles={(id) => closeThen(() => p.onShotFiles(id))} />
@@ -743,6 +796,81 @@ function TextSheet({ initial, isNew, onClose, onSave, all, onPickText }: { initi
         </div>
       )}
     </Sheet>
+  );
+}
+
+/**
+ * The last screen (founder-approved editor mockup, 9a / 9b): saving with its progress, then the reel playing with
+ * "Saved in My files", Post on Instagram and Save to phone (the phone's own share sheet; a website cannot put a video
+ * in Photos by itself, so it never says "saved to Photos" before they do it), and Make another reel.
+ */
+function SaveScreen({ title, exp, error, onClose, onRetry }: { title: string; exp: ReturnType<typeof useExport>; error: string | null; onClose: () => void; onRetry: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useSheetHistory(onClose, box);
+  const done = exp.done;
+  const name = exp.name || (title || "Mavya reel").trim();
+  const href = done ? downloadHref(done.src, name) : "";
+  // The video loads ahead, so a tap can open the share sheet at once (iPhone needs it straight from the tap).
+  const [file, setFile] = useState<File | null>(null);
+  useEffect(() => {
+    if (!done) return;
+    prepare(href);
+    let stop = false;
+    void fetch(done.src).then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b && !stop) setFile(new File([b], `${name}.mp4`, { type: b.type || "video/mp4" })); }).catch(() => undefined);
+    return () => { stop = true; };
+  }, [done, href, name]);
+  const [note, setNote] = useState<string | null>(null);
+  const post = async () => {
+    if (!done) return;
+    if (file && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); } catch { /* closed the sheet */ }
+      return;
+    }
+    download(href, `${name}.mp4`);
+    setNote("Saved. Open Instagram and pick it from your videos.");
+  };
+  const save = async () => {
+    if (!done) return;
+    const r = await saveToPhone(href, `${name}.mp4`);
+    if (r === "downloaded") setNote("Downloaded. It is in your Downloads.");
+  };
+  const pct = Math.round((exp.progress ?? 0) * 100);
+  return (
+    <div ref={box} role="dialog" aria-modal="true" aria-label="Save your reel" className="fixed inset-0 z-50 flex flex-col overflow-hidden text-white" style={{ background: INK }}>
+      {done && <video src={done.src} muted loop playsInline autoPlay className="absolute inset-0 h-full w-full object-cover" />}
+      <div aria-hidden className="absolute inset-0" style={{ background: "linear-gradient(rgba(0,0,0,0.45) 0%, transparent 16%, transparent 46%, rgba(13,17,23,0.96) 70%)" }} />
+      <div className="relative z-10 flex shrink-0 items-center px-2 pt-[max(4px,env(safe-area-inset-top))]" style={{ height: 52 }}>
+        <button type="button" onClick={close} className="flex min-h-11 items-center gap-1 pr-3 text-[15px] font-bold"><ArrowLeft className="h-6 w-6" />Keep editing</button>
+      </div>
+      <div className="relative z-10 mt-auto px-5 pb-[max(28px,env(safe-area-inset-bottom))]">
+        {error && !exp.busy && !done ? (
+          <>
+            <h2 style={{ color: "#fff" }} className="text-[26px] font-black leading-tight">Couldn&apos;t save your reel</h2>
+            <p role="alert" className="mt-1 text-[15px] text-white/80">{error}</p>
+            <button type="button" onClick={onRetry} className="btn-primary mt-4 flex min-h-14 w-full items-center justify-center text-[17px] font-bold [border-color:#fff] [box-shadow:3px_3px_0_#fff]">Try again</button>
+          </>
+        ) : done && !exp.busy ? (
+          <>
+            {/* Made, but the copy for My files did not save: the reel is still here to post or save (useExport). */}
+            {error ? <p role="alert" className="text-[14px] font-bold text-amber-200">{error}</p> : <p className="flex items-center gap-1.5 text-[14px] font-bold text-[#9fe3c9]"><Check className="h-4 w-4" strokeWidth={3} />Saved in My files</p>}
+            <h2 style={{ color: "#fff" }} className="mt-1 text-[28px] font-black leading-tight tracking-[-0.02em]">Your reel is ready to post</h2>
+            <button type="button" onClick={() => void post()} className="btn-primary mt-4 flex min-h-14 w-full items-center justify-center gap-2 text-[17px] font-bold [border-color:#fff] [box-shadow:3px_3px_0_#fff]">Post on Instagram</button>
+            <button type="button" onClick={() => void save()} className="mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 bg-white/10 text-[16px] font-bold"><Download className="h-5 w-5" />Save to phone</button>
+            {note && <p role="status" className="mt-2 text-center text-[14px] text-white/80">{note}</p>}
+            <Link href="/studio" className="mt-1 flex min-h-12 items-center justify-center text-[15.5px] font-bold" style={{ color: LINK }}>Make another reel</Link>
+          </>
+        ) : (
+          <>
+            <h2 style={{ color: "#fff" }} className="text-[28px] font-black leading-tight tracking-[-0.02em]">{exp.preparing && !exp.busy ? "Getting your clips ready" : "Saving your reel"}</h2>
+            <p className="mt-1 text-[15px] text-white/75">Keep this screen open.{exp.preparing && !exp.busy ? " It starts by itself." : ""}</p>
+            <div className="mt-4 h-2 bg-white/20" role="progressbar" aria-label="Saving" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+              <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${exp.busy ? Math.max(3, pct) : 0}%` }} />
+            </div>
+            <p className="mt-2 text-[13.5px] font-bold tabular-nums text-white/70">{exp.busy ? `${pct}%` : <Loader2 className="inline h-4 w-4 animate-spin" />}</p>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 

@@ -238,7 +238,7 @@ check('own filmed hook: goes in first, then the AI hook leaves the timeline (kep
   assert.match(src, /act\(\(\) => p\.onOwnHook\(c\)\);/);
 });
 check('a hook made before comes from My files (free; no new hook is made)', () => {
-  assert.match(rv, /onHookFiles=\{\(\) => \{ setLayerPick\(null\); setLibraryTab\("generated"\); setLibraryOpen\(true\); \}\}/);
+  assert.match(rv, /onHookFiles=\{\(\) => \{ setLayerPick\(null\); setEditorFiles\(true\); setLibraryTab\("generated"\); setLibraryOpen\(true\); \}\}/);
 });
 
 check('Done on Trim without moving never stretches a short piece (Codex)', () => {
@@ -283,11 +283,11 @@ check('What to film: a page with its own Back entry; the next shot is open; only
   assert.match(like, /preload=\{play \? "auto" : "metadata"\}/);
 });
 check('From My files for a shot: Uploads on the phone, that shot first, one Undo step (Codex plan 7c)', () => {
-  assert.match(rv, /onShotFiles=\{\(cid\) => \{ filesTarget\.current = cid; setLayerPick\(null\); setShotFiles\(true\); setLibraryTab\("uploads"\); setLibraryOpen\(true\); \}\}/);
+  assert.match(rv, /onShotFiles=\{\(cid\) => \{ filesTarget\.current = cid; setLayerPick\(null\); setShotFiles\(true\); setEditorFiles\(true\); setLibraryTab\("uploads"\); setLibraryOpen\(true\); \}\}/);
   assert.match(rv, /phoneTabs=\{phoneWidth && !shotFiles\}/);
   assert.match(rv, /reuse=\{Boolean\(layerPick\) \|\| shotFiles\}/);
-  assert.match(rv, /const closeLibrary = \(\) => \{ setLayerPick\(null\); setShotFiles\(false\); setLibraryOpen\(false\); \};/);
-  const up = rv.slice(rv.indexOf('const target = filesTarget.current;'), rv.indexOf('const target = filesTarget.current;') + 200);
+  assert.match(rv, /const closeLibrary = \(\) => \{ setLayerPick\(null\); setShotFiles\(false\); setEditorFiles\(false\); setLibraryOpen\(false\); \};/);
+  const up = rv.slice(rv.indexOf('const target = filesTarget.current;'), rv.indexOf('const target = filesTarget.current;') + 600);
   assert.ok(up.indexOf('phoneEditorSnap.current?.()') < up.indexOf('placeInSlots(cs, target)'));
   assert.match(rv, /onUseGenerated=\{\(g, from\) => \{\s*phoneEditorSnap\.current\?\.\(\);/);
   assert.match(src, /ref\.current = \(\) => \{ setPast\(\(st\) => pushSnap\(st, snap\(\)\)\); setFuture\(\[\]\); \};/);
@@ -296,6 +296,90 @@ check('My files opens only after the sheet or page closed (it sits under them ot
   assert.match(src, /onFiles=\{\(\) => \{ const id = slotClip\.id; closeThen\(\(\) => p\.onShotFiles\(id\)\); \}\}/);
   assert.match(src, /onFiles=\{\(id\) => closeThen\(\(\) => p\.onShotFiles\(id\)\)\}/);
   assert.match(src, /if \(!sheet && !page\) return fn\(\);/);
+});
+
+// Codex round 4 (2027-01-01).
+check('Undo brings back the viral reel with the old hook (sourceRefId in the undo step)', () => {
+  const a = { hook: 1, demo: 1, texts: 1, sounds: [], sourceRefId: 'r1' };
+  assert.equal(ed.sameSnap(a, { ...a, sourceRefId: 'r2' }), false);
+  assert.equal(ed.sameSnap(a, { ...a }), true);
+  assert.equal(ed.sameSnap({ ...a, sourceRefId: undefined }, { ...a, sourceRefId: null }), true);
+  assert.match(src, /sounds: soundPieces\(r, len\), sourceRefId: r\.sourceRefId \?\? null \}/);
+  assert.match(rv, /sound: null, \.\.\.\(x\.sourceRefId !== undefined \? \{ sourceRefId: x\.sourceRefId \} : \{\}\) \}\); \}\}/);
+});
+check('a sound brought back by Undo or Redo can change volume again', () => {
+  const undo = src.slice(src.indexOf('const undo = () => {'), src.indexOf('// Files: one hidden picker'));
+  assert.equal((undo.match(/removedSounds\.current\.clear\(\);/g) || []).length, 2);
+  assert.ok(src.indexOf('const removedSounds = useRef') < src.indexOf('const undo = () => {'));
+});
+check('What to film stops the editor first', () => {
+  assert.match(src, /const openPage = \(\) => \{ setPlaying\(false\); setPage\(true\); \};/);
+  assert.doesNotMatch(src, /setPage\(true\)\}/);
+});
+check('sheets and pages take focus when they open (no keyboard left on the screen underneath)', () => {
+  const hs = read('src/components/phone-hook-step.tsx');
+  const fn = hs.slice(hs.indexOf('export function useSheetHistory('), hs.indexOf('/** A bottom sheet'));
+  assert.match(fn, /if \(el && !el\.contains\(document\.activeElement\)\) \{/);
+  assert.match(fn, /\(first \?\? el\)\.focus\(\{ preventScroll: true \}\);/);
+});
+check('My files over the phone editor has its own Back entry', () => {
+  assert.match(rv, /\{editorFiles && <BackEntry onClose=\{closeLibrary\} box=\{libraryBox\} \/>\}/);
+  assert.match(rv, /onHookFiles=\{\(\) => \{ setLayerPick\(null\); setEditorFiles\(true\);/);
+  assert.match(rv, /function BackEntry\(.*\) \{\s*useSheetHistory\(onClose, box\);\s*return null;/);
+});
+check('a My files pick goes to the shot it was opened for, even if another pick starts while it loads', () => {
+  const at = rv.indexOf('const target = filesTarget.current;');
+  assert.ok(at > 0 && at < rv.indexOf('void Promise.all(assets.map((asset) => clipFromAsset', at));
+});
+check('My files rows are big enough to tap on a phone', () => {
+  const hp = read('src/components/history-panel.tsx');
+  assert.ok((hp.match(/max-md:min-h-11/g) || []).length >= 2, 'chip and name line');
+  assert.match(hp, /max-md:h-11 max-md:w-11|max-md:h-11 w-11/);
+});
+
+// Save (phone plan 7h).
+const exb = read('src/components/export-button.tsx');
+check('one export: the computer button and the phone Save share useExport', () => {
+  assert.match(exb, /export function useExport\(/);
+  assert.match(exb, /= useExport\(\{ run, beforeExport, onToast, onDone \}\);/);
+  assert.match(src, /const exp = useExport\(\{ run, beforeExport: p\.beforeExport, onToast: setSaveError, onDone: p\.onExported \}\);/);
+  assert.match(rv, /beforeExport=\{/);
+  assert.match(rv, /onExported=\{/);
+});
+check('Save waits for clips being prepared and starts in an effect, never while rendering', () => {
+  assert.match(src, /if \(exp\.preparing\) \{ wantSave\.current = true; return; \}/);
+  assert.match(src, /useEffect\(\(\) => \{\s*if \(!ready \|\| !wantSave\.current\) return;\s*wantSave\.current = false;\s*void startRef\.current\(\);\s*\}, \[ready\]\);/);
+  assert.doesNotMatch(src, /^\s*if \(wantSave/m);
+});
+check('a reel saved before the edits never shows as this save', () => {
+  const fn = src.slice(src.indexOf('const startSave = () => {'), src.indexOf('const startRef'));
+  assert.ok(fn.indexOf('exp.setDone(null)') > fn.indexOf('if (exp.busy) return;'));
+  assert.ok(fn.indexOf('exp.setDone(null)') < fn.indexOf('void exp.start()'));
+});
+check('the screen stays on while saving', () => {
+  assert.match(src, /wakeLock\.request\("screen"\)/);
+  assert.match(src, /if \(!exp\.busy \|\|/);
+});
+check('Save screen: order of states and honest copy', () => {
+  const fn = src.slice(src.indexOf('function SaveScreen('), src.indexOf('function LikeThis('));
+  assert.match(fn, /useSheetHistory\(onClose, box\)/);
+  assert.ok(fn.indexOf('error && !exp.busy && !done') < fn.indexOf('done && !exp.busy'));
+  assert.match(fn, /Couldn&apos;t save your reel/);
+  assert.match(fn, /Your reel is ready to post/);
+  assert.match(fn, /Saved in My files/);
+  assert.match(fn, /Post on Instagram/);
+  assert.match(fn, /Save to phone/);
+  assert.match(fn, /Make another reel/);
+  assert.doesNotMatch(fn, /saved to Photos|publish-ready|A few seconds/i);
+  assert.doesNotMatch(fn.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /[\u2013\u2014]/);
+  assert.match(fn, /navigator\.canShare\(\{ files: \[file\] \}\)/);
+  // globals.css colours every h2 dark, unlayered, so it beats Tailwind: on this dark screen each h2 is white inline
+  // (bug seen 2027-01-01).
+  assert.equal((fn.match(/<h2 /g) || []).length, (fn.match(/<h2 style=\{\{ color: "#fff" \}\}/g) || []).length);
+});
+check('Save is off until the video has a clip', () => {
+  assert.match(src, /const canSave = segs\.some\(\(x\) => x\.src\);/);
+  assert.match(src, /disabled=\{!canSave\} onClick=\{\(\) => \{ setPlaying\(false\); setSaveOpen\(true\); startSave\(\); \}\}/);
 });
 
 console.log(`phone-editor: ${n} checks pass`);

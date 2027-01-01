@@ -42,7 +42,7 @@ const HistoryPanel = dynamic(() => loadHistoryPanel().then(m => m.HistoryPanel))
 const warmFiles = () => { void loadHistoryPanel(); void loadFiles().catch(() => undefined); };
 import { ProductStep, newHookLines, readProduct, writeScript } from "@/components/product-step";
 import { PhoneAppStep } from "@/components/phone-app-step";
-import { PhoneHookStep } from "@/components/phone-hook-step";
+import { PhoneHookStep, useSheetHistory } from "@/components/phone-hook-step";
 import type { SellerApp } from "@/lib/apps";
 import { RunPreview, claimPlayback } from "@/components/run-preview";
 import { LowHooksBar, OutOfHooksDialog } from "@/components/out-of-hooks";
@@ -137,7 +137,11 @@ export function RunView() {
   // whenever My files closes, so a later opening never sends a pick there (Codex 2026-11-29).
   const [layerPick, setLayerPick] = useState<string | null>(null);
   const openLayerFiles = (clipId: string) => { setLayerPick(clipId); filesTarget.current = null; setLibraryTab("uploads"); setLibraryOpen(true); };
-  const closeLibrary = () => { setLayerPick(null); setShotFiles(false); setLibraryOpen(false); };
+  const closeLibrary = () => { setLayerPick(null); setShotFiles(false); setEditorFiles(false); setLibraryOpen(false); };
+  // My files opened from the phone editor: it gets its own Back entry, so the phone's Back closes it, not the editor
+  // (Codex 2027-01-01).
+  const [editorFiles, setEditorFiles] = useState(false);
+  const libraryBox = useRef<HTMLDivElement>(null);
   // My files opened for a phone editor shot: its Uploads (phones otherwise show only hooks and characters).
   const [shotFiles, setShotFiles] = useState(false);
   /** The phone editor's "take an undo step now", called right before a My files pick lands. */
@@ -1575,10 +1579,13 @@ export function RunView() {
               hookThumb={source?.analysis?.segments[0]?.thumb ?? source?.thumbUrl ?? null}
               nav={nav}
               views={source?.views ?? null}
+              beforeExport={beforeExport}
+              // Saved on the server already; only the page's copy needs it (My files).
+              onExported={(x) => setRun((r) => (r?.id === run.id ? { ...r, exports: [...(r.exports ?? []), x] } : r))}
               snapRef={phoneEditorSnap}
-              onShotFiles={(cid) => { filesTarget.current = cid; setLayerPick(null); setShotFiles(true); setLibraryTab("uploads"); setLibraryOpen(true); }}
+              onShotFiles={(cid) => { filesTarget.current = cid; setLayerPick(null); setShotFiles(true); setEditorFiles(true); setLibraryTab("uploads"); setLibraryOpen(true); }}
               onParts={(cid, parts) => setParts(cid, parts)}
-              onHookFiles={() => { setLayerPick(null); setLibraryTab("generated"); setLibraryOpen(true); }}
+              onHookFiles={() => { setLayerPick(null); setEditorFiles(true); setLibraryTab("generated"); setLibraryOpen(true); }}
               onOwnHook={(c) => {
                 // The filmed video goes in first, then the AI hook leaves the timeline (kept in the run: Undo or a new
                 // hook brings it back). In that order, so the video is never left empty.
@@ -1593,7 +1600,7 @@ export function RunView() {
                 const sounds = change.sounds && hookLen ? shiftSounds(change.sounds, hookLen, -hookLen) : change.sounds;
                 save({ ...change, ...(sounds ? { sounds } : {}), hook: gone.hook, demo: gone.demo, texts: gone.texts });
               }}
-              onRestore={(x) => { dropQueuedLayers(); save({ hook: x.hook, demo: x.demo, texts: x.texts, sounds: x.sounds, sound: null }); }}
+              onRestore={(x) => { dropQueuedLayers(); save({ hook: x.hook, demo: x.demo, texts: x.texts, sounds: x.sounds, sound: null, ...(x.sourceRefId !== undefined ? { sourceRefId: x.sourceRefId } : {}) }); }}
               save={save}
               onAdjust={liveAdjust}
               // A shot removed meanwhile (Undo during the upload): the clip goes in at the end, never lost.
@@ -1927,7 +1934,8 @@ export function RunView() {
 
       {libraryOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-[45] bg-black/20" onClick={() => closeLibrary()}>
-          <div className="absolute bottom-3 right-3 top-3" onClick={(e) => e.stopPropagation()}>
+          {editorFiles && <BackEntry onClose={closeLibrary} box={libraryBox} />}
+          <div ref={libraryBox} className="absolute bottom-3 right-3 top-3" onClick={(e) => e.stopPropagation()}>
             <Suspense fallback={<div className="shimmer h-full w-[420px] max-w-[calc(100vw-24px)] rounded-2xl" />}>
             <HistoryPanel
               run={run}
@@ -1968,10 +1976,11 @@ export function RunView() {
                   return;
                 }
                 // One or several uploads (My files' multi-select): added at the end, in the order they were listed.
+                // From a slot's From My files: that slot first, then the next empty ones; the rest at the end. Read now,
+                // before the clips load, so a second pick meanwhile can't send these to its shot (Codex 2027-01-01).
+                const target = filesTarget.current;
+                filesTarget.current = null;
                 void Promise.all(assets.map((asset) => clipFromAsset({ ...asset, kind: asset.kind === "image" ? "image" : "video" }))).then((cs) => {
-                  // From a slot's From My files: that slot first, then the next empty ones; the rest at the end.
-                  const target = filesTarget.current;
-                  filesTarget.current = null;
                   phoneEditorSnap.current?.();
                   placeInSlots(cs, target);
                   // A computer stays on the tab it was on (founder 2026-12-07).
@@ -3362,4 +3371,10 @@ function PhonePanel({ runId, onClips, onShown, remember = false }: { runId: stri
       </div>
     </div>
   );
+}
+
+/** A Back entry for a panel opened over the phone editor (useSheetHistory): Back and Escape close it. */
+function BackEntry({ onClose, box }: { onClose: () => void; box: React.RefObject<HTMLElement | null> }) {
+  useSheetHistory(onClose, box);
+  return null;
 }

@@ -329,6 +329,12 @@ export function useSheetHistory(onClose: () => void, box: React.RefObject<HTMLEl
     };
     window.addEventListener("popstate", onPop);
     window.addEventListener("keydown", onKey);
+    // Focus moves inside, so the keyboard never stays on the screen underneath (Codex 2027-01-01).
+    const el = box.current;
+    if (el && !el.contains(document.activeElement)) {
+      const first = el.querySelector<HTMLElement>("button:not([disabled]), [href], input, textarea");
+      (first ?? el).focus({ preventScroll: true });
+    }
     return () => {
       openSheets--;
       window.removeEventListener("popstate", onPop);

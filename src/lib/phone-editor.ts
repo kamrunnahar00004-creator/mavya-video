@@ -12,7 +12,8 @@ export const PX = 50;
 export type Pick = { kind: "hook" } | { kind: "clip"; id: string } | { kind: "text"; id: string } | null;
 
 /** One undo step: everything an edit can change. */
-export type Snap = { hook: Run["hook"]; demo: Run["demo"]; texts: TextLayer[]; sounds: SoundPiece[] };
+// sourceRefId: a hook from My files brings its own viral reel, so Undo puts the old one back with the old hook (Codex).
+export type Snap = { hook: Run["hook"]; demo: Run["demo"]; texts: TextLayer[]; sounds: SoundPiece[]; sourceRefId?: string | null };
 
 /** Undo keeps this many steps (a phone holds a few big runs in memory). */
 export const UNDO_MAX = 40;
@@ -25,7 +26,7 @@ export function pushSnap(stack: Snap[], s: Snap, max = UNDO_MAX): Snap[] {
   return next.length > max ? next.slice(next.length - max) : next;
 }
 
-export const sameSnap = (a: Snap, b: Snap) => a.hook === b.hook && a.demo === b.demo && a.texts === b.texts && JSON.stringify(a.sounds) === JSON.stringify(b.sounds);
+export const sameSnap = (a: Snap, b: Snap) => a.hook === b.hook && (a.sourceRefId ?? null) === (b.sourceRefId ?? null) && a.demo === b.demo && a.texts === b.texts && JSON.stringify(a.sounds) === JSON.stringify(b.sounds);
 
 /** "Shot N" for a demo clip: its place among all demo clips, filled or not (the script's order). Pieces cut from one
  *  clip share its number. */
