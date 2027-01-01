@@ -40,7 +40,9 @@ check('phone wiring: live on the video for a text that exists, kept until Add te
   const sheet = src.slice(src.indexOf('function TextSheet('), src.indexOf('function SaveScreen('));
   for (const w of ['>Look<', '>Color<', '>Font<', 'Same look for all texts']) assert.ok(sheet.includes(w), w);
   assert.match(sheet, /if \(cur\) onStyle\(patch, toAll\);\s*else setDraft/);
-  assert.match(sheet, /onSave\(words, draft \?\? undefined, toAll\)/);
+  // Codex 2027-01-02: a new text gets the whole look shown (not just tapped parts), also for "all texts".
+  assert.match(sheet, /onSave\(words, \{ style: now\.style, color: now\.color, second: now\.second, font: now\.font \}, toAll\)/);
+  assert.match(sheet, /now\.second \?\? autoSecond\(now\.color\)/);
   assert.match(src, /const targets = all \? texts : texts\.filter\(\(x\) => x\.id === id\);\s*if \(targets\.length\) act\(\(\) => \{ for \(const x of targets\) p\.onPatchText\(x\.id, patch\); \}\);/);
   assert.match(src, /p\.onAddText\(null, w, text, undefined, look\); if \(look && all\) for \(const x of texts\) p\.onPatchText\(x\.id, look\);/);
   assert.match(rv, /const made = look \? \{ \.\.\.item, \.\.\.look \} : item;/);

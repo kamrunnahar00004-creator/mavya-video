@@ -25,7 +25,7 @@ import { pieceEnd, refSoundSrc, soundName, soundPieces } from "@/lib/sound";
 import { clipFromFile, uid } from "@/lib/client";
 import { markUploads, subscribeUploads, uploadsFor } from "@/lib/phone-uploads";
 import { thumbOf } from "@/lib/thumb";
-import { PHONE_COLORS, PHONE_FONTS, PHONE_LOOKS, colorPatch, lookOf, lookPatch, textLook } from "@/lib/text-styles";
+import { PHONE_COLORS, PHONE_FONTS, PHONE_LOOKS, autoSecond, colorPatch, lookOf, lookPatch, textLook } from "@/lib/text-styles";
 import { NEW_TEXT_FONT, fontCss } from "@/lib/studio-data";
 import { type Clip, type DemoClip, type Part, type Reference, type Run, type SoundPiece, type TextLayer, fmtViews } from "@/lib/types";
 
@@ -869,7 +869,8 @@ function lookBase(texts: TextLayer[], time: number): LookNow {
 
 function TextSheet({ initial, isNew, onClose, onSave, all, onPickText, cur, base, onStyle }: { initial: string; isNew: boolean; onClose: () => void; onSave: (words: string, look?: Partial<TextLayer>, all?: boolean) => void; all: TextLayer[]; onPickText: (x: TextLayer) => void; cur: TextLayer | null; base: LookNow; onStyle: (patch: Partial<TextLayer>, all: boolean) => void }) {
   const [words, setWords] = useState(initial);
-  // New text: the look is kept here until Add text. A text that exists changes on the video at once.
+  // New text: the look is kept here until Add text, then the text gets the whole look shown (Codex 2027-01-02: only
+  // the tapped parts left it, and "all texts", different from the preview). A text that exists changes at once.
   const [draft, setDraft] = useState<Partial<TextLayer> | null>(null);
   const [toAll, setToAll] = useState(false);
   const now: LookNow = cur ? { style: cur.style, color: cur.color, second: cur.second, font: cur.font } : { ...base, ...(draft ?? {}) } as LookNow;
@@ -886,7 +887,7 @@ function TextSheet({ initial, isNew, onClose, onSave, all, onPickText, cur, base
   const lookId = lookOf(now);
   return (
     <Sheet title={isNew ? "Add text" : "Edit text"} onClose={onClose}>
-      <form className="mt-3 pb-2" onSubmit={(e) => { e.preventDefault(); onSave(words, draft ?? undefined, toAll); }}>
+      <form className="mt-3 pb-2" onSubmit={(e) => { e.preventDefault(); onSave(words, { style: now.style, color: now.color, second: now.second, font: now.font }, toAll); }}>
         <label className="sr-only" htmlFor="phone-text">The words</label>
         <textarea id="phone-text" value={words} onChange={(e) => setWords(e.target.value)} rows={2} maxLength={120} placeholder="e.g. how is this free"
           className="w-full resize-none border-2 border-line-strong bg-bg p-3 text-[17px] text-text outline-none focus:border-accent" />
@@ -907,7 +908,8 @@ function TextSheet({ initial, isNew, onClose, onSave, all, onPickText, cur, base
         <div className="grid grid-cols-8 pt-1">
           {PHONE_COLORS.map((c) => {
             const boxy = now.style.startsWith("box");
-            const on = (boxy ? now.second ?? "" : now.color).toLowerCase() === c.id;
+            // A box with no colour of its own is drawn in the automatic one (Codex 2027-01-02).
+            const on = (boxy ? now.second ?? autoSecond(now.color) : now.color).toLowerCase() === c.id;
             return (
               <button key={c.id} type="button" onClick={() => pick(colorPatch(now.style, c.id, now.second))} aria-label={`${c.label} color`} aria-pressed={on}
                 className="flex min-h-11 items-center justify-center">
