@@ -518,13 +518,16 @@ export const TextOverlay = memo(function TextOverlay({ x, onMove: onMoveProp, on
       }
     };
     if (mode === "resize") setBadge({ left: e.clientX, top: e.clientY, size: x.size });
+    // A touch the browser cancels ends the drag too, so a later touch never moves the text by itself (Codex 2027-01-01).
     const up = () => {
       setBadge(null);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", up);
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
   }
   return (
     <div

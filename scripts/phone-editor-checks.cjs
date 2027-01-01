@@ -142,8 +142,8 @@ check('Replace and Film it take one video for that shot; From your phone takes a
   assert.match(src, /const one = Boolean\(id\) && \(!many \|\| files\.length === 1\);/);
   assert.match(src, /label: "Replace", lead: true, on: \(\) => openFiles\(seg\.id, "phone"\) \}/);
   assert.match(src, /onPhone=\{\(\) => openFiles\(slotClip\.id, "phone", true\)\}/);
-  assert.match(rv, /onPlace=\{\(cid, c\) => placeClip\(cid, c, undefined, undefined, true\)\}/);
-  assert.match(rv, /onPlaceMany=\{\(cs, from\) => placeInSlots\(cs, from\)\}/);
+  assert.match(rv, /onPlace=\{\(cid, c\) => \(demoClips\(runRef\.current \?\? run\)\.some\(\(x\) => x\.id === cid\) \? placeClip\(cid, c, undefined, undefined, true\) : placeInto\(\[c\], \[\]\)\)\}/);
+  assert.match(rv, /onPlaceMany=\{\(cs, slots\) => placeInto\(cs, slots\)\}/);
 });
 check('uploads run at most 3 at once and come back in the order picked', () => {
   const fn = src.slice(src.indexOf('async function uploadInOrder'), src.indexOf('/** What plays at the playhead'));
@@ -175,12 +175,31 @@ check('a new text sits on the clip under the playhead, at most 2 s, never a sliv
 });
 check('texts: only the picked one drags; a drag is one undo step; empty words take a text away', () => {
   assert.match(src, /onPatch=\{x\.id === moving \? onMove : undefined\}/);
-  assert.match(src, /if \(!dragSnap\.current\) \{[\s\S]*?window\.addEventListener\("pointerup", \(\) => \{ dragSnap\.current = false; \}, \{ once: true \}\);/);
+  assert.match(src, /window\.addEventListener\("pointerup", end\);\s*window\.addEventListener\("pointercancel", end\);/);
+  assert.match(prev, /window\.addEventListener\("pointercancel", up\);/, 'a cancelled touch ends the text drag (Codex)');
   assert.match(src, /if \(!text\) \{ act\(\(\) => p\.onRemoveText\(id\)\);/);
 });
 check('sound: volume and remove save the whole line; the viral sound comes back free', () => {
   assert.match(rv, /onPieces=\{\(sounds\) => save\(\{ sounds, sound: null \}\)\}/);
   assert.match(src, /kind: "hook", src: viral, name: soundName\(src\), refId: src\.id, at: 0, end: total/);
+});
+
+check('bulk uploads go only into the shots picked when they started; a shot gone meanwhile gets the clip at the end (Codex)', () => {
+  assert.match(src, /else act\(\(\) => p\.onPlaceMany\(ups, wait\)\);/);
+  const fn = rv.slice(rv.indexOf('const placeInto = '), rv.indexOf('const placePhoneClips = async'));
+  assert.match(fn, /if \(i < slots\.length && free\(slots\[i\]\)\) placeClip\(slots\[i\], c\);/);
+  assert.match(fn, /insertClips\(\[/);
+});
+check('volume saves however the slider moved (touch cancel, keys, screen reader) and when the sheet closes (Codex)', () => {
+  const fn = src.slice(src.indexOf('function Volume('), src.indexOf('function TextSheet('));
+  assert.match(fn, /onChange=\{\(e\) => \{/);
+  assert.match(fn, /timer\.current = setTimeout\(flush, 400\);/);
+  assert.match(fn, /useEffect\(\(\) => \(\) => flushRef\.current\(\), \[\]\);/);
+  assert.doesNotMatch(fn, /onPointerUp|onKeyUp/);
+});
+check('every text can be reached: the Text sheet lists them all (a third at the same time hides on the rows; Codex)', () => {
+  assert.match(src, /all=\{sheet\.id \? \[\] : texts\.filter\(\(x\) => x\.text\.trim\(\)\)\}/);
+  assert.match(src, /Your texts/);
 });
 
 console.log(`phone-editor: ${n} checks pass`);

@@ -1160,6 +1160,19 @@ export function RunView() {
       }
     });
   };
+  /** Clips into these shots, in order (the phone editor picks them when the upload starts, skipping shots already
+   *  uploading). A shot that was filled or removed meanwhile, and any extra clip, goes in at the end (never lost). */
+  const placeInto = (got: Awaited<ReturnType<typeof clipFromFile>>[], slots: string[]) => {
+    const free = (sid: string) => demoClips(runRef.current ?? run).some((c) => c.id === sid && !clipSrc(c));
+    got.forEach((c, i) => {
+      if (i < slots.length && free(slots[i])) placeClip(slots[i], c);
+      else {
+        const seconds = clipSeconds(c.length);
+        const count = demoClips(runRef.current ?? run).length;
+        insertClips([{ id: uid(), label: `Clip ${count + 1}`, mediaId: c.mediaId ?? undefined, name: c.name, seconds, start: 0, end: seconds }]);
+      }
+    });
+  };
   const placePhoneClips = async (list: { key: string; mediaId: string; seconds: number | null }[]): Promise<number | void> => {
     if (layerPhoneOwner.current) return placeLayerPhone(layerPhoneOwner.current, list);
     // One placement at a time: a check while another is still placing (a QR panel shown again) leaves the notes for the
@@ -1560,8 +1573,9 @@ export function RunView() {
               onRestore={(x) => { dropQueuedLayers(); save({ hook: x.hook, demo: x.demo, texts: x.texts, sounds: x.sounds, sound: null }); }}
               save={save}
               onAdjust={liveAdjust}
-              onPlace={(cid, c) => placeClip(cid, c, undefined, undefined, true)}
-              onPlaceMany={(cs, from) => placeInSlots(cs, from)}
+              // A shot removed meanwhile (Undo during the upload): the clip goes in at the end, never lost.
+              onPlace={(cid, c) => (demoClips(runRef.current ?? run).some((x) => x.id === cid) ? placeClip(cid, c, undefined, undefined, true) : placeInto([c], []))}
+              onPlaceMany={(cs, slots) => placeInto(cs, slots)}
               onPatchText={patchText}
               onAddText={addText}
               onRemoveText={removeText}

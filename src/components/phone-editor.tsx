@@ -43,8 +43,9 @@ export type PhoneEditorProps = {
   onAdjust: (clipId: string, adjust: Partial<Adjust>) => void;
   /** An uploaded video into one shot (its suggested text comes with it). Called once the upload is done. */
   onPlace: (clipId: string, clip: Clip) => void;
-  /** Several uploaded videos: shot `from` first, then the empty shots, in the order picked; extras go at the end. */
-  onPlaceMany: (clips: Clip[], from: string | null) => void;
+  /** Several uploaded videos into these shots, in order (chosen when the upload started, so a shot uploading
+   *  elsewhere is never taken); extras, or a shot gone meanwhile, go at the end. */
+  onPlaceMany: (clips: Clip[], slots: string[]) => void;
   onDeleteClip: (clipId: string) => void;
   /** No shots yet: put the script's shots in as empty slots (free; never writes a new script). */
   onStartShots: () => void;
@@ -149,7 +150,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
       const ups = await uploadInOrder(one ? files.slice(0, 1) : files);
       // The undo step is taken when the videos land, so a failed upload leaves history alone.
       if (one && id) act(() => p.onPlace(id, ups[0]));
-      else act(() => p.onPlaceMany(ups, id));
+      else act(() => p.onPlaceMany(ups, wait));
     } catch {
       setToast("Couldn't add your clip. Try again.");
     } finally {
@@ -196,7 +197,9 @@ export function PhoneEditor(p: PhoneEditorProps) {
       dragSnap.current = true;
       setPast((st) => pushSnap(st, snap()));
       setFuture([]);
-      window.addEventListener("pointerup", () => { dragSnap.current = false; }, { once: true });
+      const end = () => { dragSnap.current = false; window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", end); };
+      window.addEventListener("pointerup", end);
+      window.addEventListener("pointercancel", end);
     }
     p.onPatchText(id, patch);
   };
@@ -338,7 +341,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
       )}
 
       {sheet?.kind === "text" && (
-        <TextSheet key={sheet.id ?? "new"} initial={sheet.id ? texts.find((x) => x.id === sheet.id)?.text ?? "" : ""} isNew={!sheet.id} onClose={() => setSheet(null)} onSave={(w) => saveText(sheet.id, w)} />
+        <TextSheet key={sheet.id ?? "new"} initial={sheet.id ? texts.find((x) => x.id === sheet.id)?.text ?? "" : ""} isNew={!sheet.id} onClose={() => setSheet(null)} onSave={(w) => saveText(sheet.id, w)}
+          all={sheet.id ? [] : texts.filter((x) => x.text.trim())} onPickText={(x) => { closeSheet(); setPlaying(false); setT(Math.min(Math.max(0, total - 0.01), x.start)); setPick({ kind: "text", id: x.id }); }} />
       )}
       {sheet?.kind === "sound" && (
         <Sheet title="Sound" onClose={() => setSheet(null)}>
@@ -350,14 +354,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
                   <p className="min-w-0 flex-1 truncate text-[16px] font-semibold">{s0.kind === "hook" ? "Sound from the viral reel" : s0.name}</p>
                   <button type="button" onClick={() => setPieces(pieces.filter((x) => x.id !== s0.id))} className="min-h-11 px-2 text-[14px] font-bold text-red-600">Remove</button>
                 </div>
-                <label className="mt-2 flex items-center gap-3 text-[14px] text-muted">
-                  {s0.volume ? <Volume2 className="h-5 w-5 shrink-0" /> : <VolumeX className="h-5 w-5 shrink-0" />}
-                  <span className="sr-only">Volume</span>
-                  <input type="range" min={0} max={100} step={5} defaultValue={s0.volume} aria-label="Volume"
-                    onPointerUp={(e) => { const v = Number((e.target as HTMLInputElement).value); if (v !== s0.volume) setPieces(pieces.map((x) => (x.id === s0.id ? { ...x, volume: v } : x))); }}
-                    onKeyUp={(e) => { const v = Number((e.target as HTMLInputElement).value); if (v !== s0.volume) setPieces(pieces.map((x) => (x.id === s0.id ? { ...x, volume: v } : x))); }}
-                    className="h-11 min-w-0 flex-1 accent-[var(--color-accent)]" />
-                </label>
+<Volume value={s0.volume} onCommit={(v) => setPieces(pieces.map((x) => (x.id === s0.id ? { ...x, volume: v } : x)))} />
               </div>
             ))}
             {!pieces.length && <p className="py-3 text-[15px] text-muted">No sound yet.</p>}
@@ -569,8 +566,41 @@ function Tools({ title, items }: { title?: string; items: { icon: React.Componen
   );
 }
 
+/** A volume slider: moves live, saved (one undo step) a moment after it stops, however it was moved (touch, keys,
+ *  a screen reader), and when the sheet closes (Codex 2027-01-01: pointerup alone missed cancelled touches). */
+function Volume({ value, onCommit }: { value: number; onCommit: (v: number) => void }) {
+  const [v, setV] = useState(value);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pending = useRef<number | null>(null);
+  const commit = useRef(onCommit);
+  useEffect(() => { commit.current = onCommit; }, [onCommit]);
+  const flush = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    if (pending.current !== null && pending.current !== value) commit.current(pending.current);
+    pending.current = null;
+  };
+  const flushRef = useRef(flush);
+  useEffect(() => { flushRef.current = flush; });
+  useEffect(() => () => flushRef.current(), []);
+  return (
+    <label className="mt-2 flex items-center gap-3 text-[14px] text-muted">
+      {v ? <Volume2 className="h-5 w-5 shrink-0" /> : <VolumeX className="h-5 w-5 shrink-0" />}
+      <input type="range" min={0} max={100} step={5} value={v} aria-label="Volume"
+        onChange={(e) => {
+          const next = Number(e.target.value);
+          setV(next);
+          pending.current = next;
+          if (timer.current) clearTimeout(timer.current);
+          timer.current = setTimeout(flush, 400);
+        }}
+        className="h-11 min-w-0 flex-1 accent-[var(--color-accent)]" />
+    </label>
+  );
+}
+
 /** Type the words for a new text, or change one. Empty words on a text take it away. */
-function TextSheet({ initial, isNew, onClose, onSave }: { initial: string; isNew: boolean; onClose: () => void; onSave: (words: string) => void }) {
+function TextSheet({ initial, isNew, onClose, onSave, all, onPickText }: { initial: string; isNew: boolean; onClose: () => void; onSave: (words: string) => void; all: TextLayer[]; onPickText: (x: TextLayer) => void }) {
   const [words, setWords] = useState(initial);
   return (
     <Sheet title={isNew ? "Add text" : "Edit text"} onClose={onClose}>
@@ -580,6 +610,17 @@ function TextSheet({ initial, isNew, onClose, onSave }: { initial: string; isNew
           className="w-full resize-none border-2 border-line-strong bg-bg p-3 text-[17px] text-text outline-none focus:border-accent" />
         <button type="submit" disabled={isNew && !words.trim()} className="btn-primary mt-3 flex min-h-12 w-full items-center justify-center text-[16px] font-bold">{isNew ? "Add text" : "Save"}</button>
       </form>
+      {/* Every text, also ones hidden under others on the timeline: tap one to change it. */}
+      {all.length > 0 && (
+        <div className="max-h-[30dvh] overflow-y-auto border-t border-line pb-2 pt-2">
+          <p className="text-[13px] font-bold text-muted">Your texts</p>
+          {[...all].sort((a, b) => a.start - b.start).map((x) => (
+            <button key={x.id} type="button" onClick={() => onPickText(x)} className="flex min-h-11 w-full items-center gap-2 text-left text-[15px]">
+              <Type className="h-4 w-4 shrink-0 text-muted" /><span className="min-w-0 flex-1 truncate">{x.text}</span><span className="shrink-0 text-[13px] tabular-nums text-muted">{clockTenths(x.start)}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </Sheet>
   );
 }
