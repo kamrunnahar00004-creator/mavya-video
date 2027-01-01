@@ -586,4 +586,10 @@ check('no black boxes (live test 2027-01-01 verifier): loading clip, Like this a
   assert.match(src, /<video src=\{done\.src\} muted loop playsInline autoPlay className="absolute inset-0 h-full w-full object-contain object-top" \/>/);
 });
 
+check('the start card fits a small player (iPhone SE, live test 2027-01-01): one-line buttons, smaller words', () => {
+  assert.match(src, /className="@container absolute inset-x-0 bottom-0 p-3"/);
+  assert.match(src, /whitespace-nowrap text-\[15\.5px\] font-bold \[border-color:#fff\] \[box-shadow:2px_2px_0_#fff\] @max-\[240px\]:min-h-11 @max-\[240px\]:gap-1 @max-\[240px\]:text-\[12\.5px\]">/);
+  assert.match(src, /whitespace-nowrap text-\[14px\] font-bold @max-\[240px\]:gap-1 @max-\[240px\]:text-\[12px\]"/);
+});
+
 console.log(`phone-editor: ${n} checks pass`);

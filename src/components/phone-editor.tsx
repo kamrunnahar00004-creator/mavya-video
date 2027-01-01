@@ -413,15 +413,16 @@ export function PhoneEditor(p: PhoneEditorProps) {
             </span>
           )}
           {showStart && (
-            <div className="absolute inset-x-0 bottom-0 p-3" style={{ background: `linear-gradient(transparent, ${INK}f2 45%)` }} onClick={(e) => e.stopPropagation()}>
-              <p className="pt-6 text-[17px] font-black leading-tight">Your hook is in. Now the demo.</p>
-              <p className="mt-0.5 text-[13.5px] text-white/75">{empty.length || 4} quick shots of your app. We show you how.</p>
+            <div className="@container absolute inset-x-0 bottom-0 p-3" style={{ background: `linear-gradient(transparent, ${INK}f2 45%)` }} onClick={(e) => e.stopPropagation()}>
+              {/* A small player (iPhone SE: about 180 px wide) gets smaller words, so the buttons stay one line (live test 2027-01-01). */}
+              <p className="pt-6 text-[17px] font-black leading-tight @max-[240px]:text-[14px]">Your hook is in. Now the demo.</p>
+              <p className="mt-0.5 text-[13.5px] text-white/75 @max-[240px]:text-[11.5px] @max-[240px]:leading-snug">{empty.length || 4} quick shots of your app. We show you how.</p>
               <button type="button" onClick={openPage}
-                className="btn-primary mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 text-[15.5px] font-bold [border-color:#fff] [box-shadow:2px_2px_0_#fff]">
-                <Lightbulb className="h-5 w-5" />Show me what to film
+                className="btn-primary mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap text-[15.5px] font-bold [border-color:#fff] [box-shadow:2px_2px_0_#fff] @max-[240px]:min-h-11 @max-[240px]:gap-1 @max-[240px]:text-[12.5px]">
+                <Lightbulb className="h-5 w-5 shrink-0 @max-[240px]:h-4 @max-[240px]:w-4" />Show me what to film
               </button>
-              <button type="button" onClick={() => openFiles(firstEmpty?.id ?? null, "phone", true)} className="mt-1 flex min-h-11 w-full items-center justify-center gap-1.5 text-[14px] font-bold" style={{ color: LINK }}>
-                <Plus className="h-4 w-4" />or add clips you have
+              <button type="button" onClick={() => openFiles(firstEmpty?.id ?? null, "phone", true)} className="mt-1 flex min-h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap text-[14px] font-bold @max-[240px]:gap-1 @max-[240px]:text-[12px]" style={{ color: LINK }}>
+                <Plus className="h-4 w-4 shrink-0" />or add clips you have
               </button>
             </div>
           )}
