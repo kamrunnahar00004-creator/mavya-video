@@ -340,7 +340,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" tabIndex={-1} aria-label="Close" onClick={close} className="absolute inset-0 bg-black/45" />
-      <div ref={box} className="absolute inset-x-0 bottom-0 bg-panel px-5 pb-[max(24px,env(safe-area-inset-bottom))] pt-3">
+      <div ref={box} className="absolute inset-x-0 bottom-0 bg-panel px-5 text-text pb-[max(24px,env(safe-area-inset-bottom))] pt-3">
         <button type="button" autoFocus onClick={close} aria-label="Close" className="mx-auto -mt-2 mb-1 flex h-11 w-20 items-center justify-center"><span className="h-[5px] w-11 bg-line" /></button>
         <p className="mb-2 text-[19px] font-bold">{title}</p>
         {children}

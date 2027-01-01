@@ -1,15 +1,13 @@
 "use client";
 
 import { cloneElement, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Clapperboard, Copy, Download, Laptop, Loader2, Mail, Music, Pause, Play, Scissors, Sparkles, Type } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Clapperboard, Copy, Loader2, Mail, Music, Scissors, Type } from "lucide-react";
 import Link from "@/components/pending-link";
 import { useHandoff } from "@/components/phone-next";
-// Small on purpose (founder 2026-12-21): the making screen shows at once, without waiting for the big editor file.
-import { GenerateProgress } from "@/components/generate-progress";
-import { WelcomeNote } from "@/components/welcome-note";
-import { WELCOME_COPY } from "@/lib/welcome";
 import { MavyaMark } from "@/components/marketing-chrome";
-import { screenForPop, stepEntries, stepFix } from "@/lib/phone-steps";
+import { CONFIRM, screenForPop, stepEntries, stepFix } from "@/lib/phone-steps";
+// Small on purpose (founder 2026-12-21): the making screen shows at once, without waiting for the big editor file.
+import { Confirm, Done, Making as MakingScreen } from "@/components/phone-generate";
 
 /**
  * Phones (founder 2026-12-01): a video is made one full screen at a time, like an app. 1 Your app (optional),
@@ -66,7 +64,15 @@ type Props = {
   generated: { src: string } | undefined;
   /** Redo can make it again (a hook, a character, and not deleted from the timeline). */
   canRedo: boolean;
-  onRedo: () => void;
+  /** note: what was wrong with the last try (goes into the next one). */
+  onRedo: (note?: string) => void;
+  /** The face step's button: "Use Mei", "Use your photo", "Use this person". */
+  useFace: string;
+  /** The picked hook's video (plays in the phone on the Confirm screen) and its views. */
+  pickedClip?: string | null;
+  pickedViews?: number | null;
+  /** The seller's app name, when known. */
+  appName?: string | null;
   /** Straight from a fresh trial checkout: the making screen says "You're in!" (src/lib/welcome.ts). */
   welcome?: boolean;
 };
@@ -86,7 +92,18 @@ export function PhoneWizard(p: Props) {
   }
   const auto = p.gen.busy ? 4 : p.generated ? 5 : !p.done[1] ? (p.productPassed ? 2 : 1) : 3;
   // Making the hook always shows its screen; a finished hook never shows the "making" screen.
-  const screen = p.gen.busy ? 4 : moved === 4 || (moved !== null && moved >= 5 && !p.generated) ? auto : moved ?? auto;
+  // Confirm only while a hook and a face are in (a face removed there goes back to the face step).
+  // A photo still uploading or typed words not used yet: never Confirm (Forward could bring it back; Codex).
+  const screen = p.gen.busy ? 4 : moved === CONFIRM ? (p.ready && !p.faceBusy && !p.facePending ? CONFIRM : auto) : moved === 4 || (moved !== null && moved >= 5 && !p.generated) ? auto : moved ?? auto;
+  // Made from Confirm: a hook that lands opens Ready; a failed start stays on Confirm with its error (going back to the
+  // face step left two face entries in history; Codex 2027-01-01).
+  // Only a new hook counts: Redo stopped by the out-of-hooks popup keeps the old one and no error (Codex).
+  const [busySeen, setBusySeen] = useState(p.gen.busy);
+  const [madeFrom, setMadeFrom] = useState<string | null>(null);
+  if (p.gen.busy !== busySeen) {
+    setBusySeen(p.gen.busy);
+    if (!p.gen.busy && moved === CONFIRM && p.generated && p.generated.src !== madeFrom && !p.gen.error) setMoved(5);
+  }
   // Moving anywhere cancels a pending "move on to the face screen" (Codex 2026-12-21).
   const go = (n: number | null) => { setMoved(n); setToFace(false); };
   const nextFromApp = () => { p.onProductDone(); go(2); };
@@ -137,8 +154,18 @@ export function PhoneWizard(p: Props) {
     else go(to);
   };
 
-  if (screen === 4) return <Making {...p} />;
-  if (screen === 5 && p.generated) return <Ready {...p} src={p.generated.src} onComputer={() => go(6)} onBack={() => stepBack(3)} />;
+  // Who stars in it, in words: "Mei", "you" (their photo), "your AI person" (described).
+  const star = p.who === "your character" ? (p.facePhoto ? "you" : "your AI person") : p.who;
+  if (screen === 4) return <MakingScreen top={<TopBar step={4} onBack="home" dark />} who={p.who} facePhoto={p.facePhoto} thumb={p.picked?.thumb ?? null} startedAt={p.gen.startedAt} estimate={p.estimate} welcome={p.welcome} />;
+  if (screen === CONFIRM) return (
+    <Confirm top={<TopBar step={4} onBack={() => stepBack(3)} />} who={star} app={p.appName ?? null} facePhoto={p.facePhoto} clip={p.pickedClip ?? null}
+      poster={p.picked?.thumb ?? null} hookText={p.picked?.text ?? ""} views={p.pickedViews ?? null} error={p.gen.error} onMake={() => { setToFace(false); setMadeFrom(p.generated?.src ?? null); p.onGenerate(); }} />
+  );
+  // "Add your app demo" opens the computer screen until the phone editor lands (phone plan Phase 7).
+  if (screen === 5 && p.generated) return (
+    <Done top={<TopBar step={4} onBack={() => stepBack(3)} dark />} runId={p.runId} title={p.title} src={p.generated.src} who={star === p.who ? p.who : "your character"}
+      canRedo={p.canRedo} error={p.gen.error} welcome={p.welcome} onRedo={p.onRedo} onDemo={() => go(6)} />
+  );
   if (screen === 6 && p.generated) return <Computer {...p} src={p.generated.src} onBack={() => stepBack(5)} />;
 
   const step = screen;
@@ -217,8 +244,8 @@ export function PhoneWizard(p: Props) {
             {p.facePending ? (
               <button type="button" onClick={p.onUseFace} className={BIG_BUTTON}>Use this person<ArrowRight className="h-5 w-5" /></button>
             ) : (
-              <button type="button" disabled={!p.ready || p.faceBusy} onClick={() => { go(null); p.onGenerate(); }} className={BIG_BUTTON}>
-                {p.faceBusy ? <><Loader2 className="h-5 w-5 animate-spin" />Uploading your photo</> : <><Sparkles className="h-5 w-5" />{p.ready ? "Make my hook" : !p.done[1] ? "Pick a hook first" : p.faceMode === "upload" ? "Upload your photo first" : p.faceMode === "describe" ? "Describe the person first" : "Pick a face first"}</>}
+              <button type="button" disabled={!p.ready || p.faceBusy} onClick={() => go(CONFIRM)} className={BIG_BUTTON}>
+                {p.faceBusy ? <><Loader2 className="h-5 w-5 animate-spin" />Uploading your photo</> : <>{p.ready ? <>{p.useFace}<ArrowRight className="h-5 w-5" /></> : !p.done[1] ? "Pick a hook first" : p.faceMode === "upload" ? "Upload your photo first" : p.faceMode === "describe" ? "Describe the person first" : "Pick a face first"}</>}
               </button>
             )}
             {/* Came back from a made hook: a free way back to it, so nothing is made again by accident (Codex). */}
@@ -245,82 +272,6 @@ function TopBar({ step, onBack, dark = false }: { step: number; onBack: (() => v
       </div>
       <div role="progressbar" aria-label={`Step ${step} of ${SCREENS}`} aria-valuemin={0} aria-valuemax={SCREENS} aria-valuenow={step} className={`mx-2 mt-1.5 h-1.5 ${dark ? "bg-white/20" : "bg-line"}`}>
         <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${(step / SCREENS) * 100}%` }} />
-      </div>
-    </div>
-  );
-}
-
-/** 4: making the hook, full screen. Safe to leave: it finishes on the server and waits in Videos. */
-function Making(p: Props) {
-  return (
-    <div className="relative flex h-full flex-col bg-ink text-white">
-      <GenerateProgress photo={p.facePhoto} who={p.who} startedAt={p.gen.startedAt} estimate={p.estimate} />
-      {/* Leaving is safe: the hook keeps being made on the server and waits in Videos. */}
-      <TopBar step={4} onBack="home" dark />
-      {p.welcome ? (
-        // Above the progress card, on a shade so the words read over any face photo.
-        <div className="relative z-10 mb-28 mt-auto bg-[linear-gradient(transparent,rgba(13,17,23,0.88)_35%)] px-5 pb-4 pt-16">
-          <WelcomeNote phone />
-        </div>
-      ) : (
-        <div className="relative z-10 mt-auto px-5 pb-32">
-          <h2 className="text-[28px] font-black tracking-[-0.03em]">Making your hook</h2>
-          <p className="mt-1.5 text-[15px] leading-snug text-white/80">You can close the app. Your hook keeps going and waits in Videos.</p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** 5: the hook, full screen like a reel, with Save to phone and the way to the computer. */
-function Ready(p: Props & { src: string; onComputer: () => void; onBack: () => void }) {
-  const h = useHandoff(p.runId, p.src, p.title);
-  const [playing, setPlaying] = useState(false);
-  const [muted, setMuted] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const video = useRef<HTMLVideoElement>(null);
-  // Inside the tap itself: iPhone refuses sound started later. Refused with sound, it plays muted and says so.
-  const toggle = () => {
-    const v = video.current;
-    if (!v) return;
-    if (!v.paused) { v.pause(); setPlaying(false); return; }
-    v.muted = false;
-    void v.play().then(() => { setPlaying(true); setMuted(false); }, () => { v.muted = true; void v.play().then(() => { setPlaying(true); setMuted(true); }, () => undefined); });
-  };
-  return (
-    <div className="relative flex h-full flex-col overflow-hidden bg-ink text-white">
-      {/* The tap itself plays with sound (iPhone refuses sound started later). */}
-      <video ref={video} src={p.src} playsInline loop preload="metadata" className="absolute inset-0 h-full w-full object-cover" onClick={toggle} />
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(0,0,0,0.5)_0%,transparent_22%,transparent_42%,rgba(13,17,23,0.95)_68%)]" />
-      {/* Same top as the step screens (founder 2026-12-21): the logo goes to the videos list, the step buttons go back to
-          change the hook or the face. */}
-      <TopBar step={4} onBack={p.onBack} dark />
-      {p.canRedo && <div className="relative z-10 flex justify-end px-3 pt-2"><button type="button" onClick={p.onRedo} className="min-h-11 bg-black/45 px-3 text-[14px] font-bold">Redo</button></div>}
-      <div className="pointer-events-none relative z-10 mt-auto space-y-3 px-4 pb-[max(20px,env(safe-area-inset-bottom))]">
-        {p.gen.error && <p role="alert" className="pointer-events-auto bg-red-600/90 px-3 py-2 text-[13px] font-semibold">{p.gen.error}</p>}
-        <div className="flex items-center gap-2.5">
-          <button type="button" onClick={toggle} aria-label={playing ? "Pause" : "Play"} className="pointer-events-auto flex h-11 w-11 items-center justify-center bg-white/15">{playing ? <Pause className="h-[18px] w-[18px]" fill="currentColor" /> : <Play className="ml-0.5 h-[18px] w-[18px]" fill="currentColor" />}</button>
-          <div>
-            {/* The hook was done before the page opened: the welcome shows here instead (Codex 2026-12-21). */}
-            {p.welcome && <p role="status" className="text-[13.5px] font-bold text-[#9fe3c9]">{WELCOME_COPY.title} {WELCOME_COPY.line}</p>}
-            <p className="text-[20px] font-black tracking-[-0.02em]">Your hook is ready</p>
-            <p className="text-[13.5px] text-white/75">{playing ? (muted ? "Playing without sound" : "Tap to pause") : "Tap to play"}</p>
-          </div>
-        </div>
-        <button type="button" onClick={h.save} className="btn-primary pointer-events-auto w-full py-3 text-[15px] [border-color:#fff] [box-shadow:3px_3px_0_#fff]">
-          {h.saved || h.downloaded ? <Check className="h-[18px] w-[18px]" /> : <Download className="h-[18px] w-[18px]" />}{h.label}
-        </button>
-        <button type="button" onClick={p.onComputer} className="pointer-events-auto flex w-full items-start gap-3 border border-white/25 bg-white/10 p-3 text-left">
-          <Laptop className="mt-0.5 h-5 w-5 shrink-0 text-[#8cc2ea]" />
-          <span className="text-[13.5px] leading-snug">
-            <b className="block text-[14.5px]">Next: add your demo on your computer</b>
-            <span className="text-white/75">{h.mail.state === "sent" ? `We sent the link to ${h.mail.to ?? "your email"}` : h.mail.state === "sending" ? "Sending you the link..." : "See what's next"}</span>
-          </span>
-        </button>
-        <div className="pointer-events-auto flex justify-between px-0.5 text-[14px] font-bold text-[#8cc2ea]">
-          <button type="button" onClick={() => void navigator.clipboard?.writeText(h.link).then(() => setCopied(true), () => undefined)}>{copied ? "Link copied" : "Copy link"}</button>
-          <Link href="/studio">Make another hook</Link>
-        </div>
       </div>
     </div>
   );
@@ -375,13 +326,13 @@ function Computer(p: Props & { src: string; onBack: () => void }) {
         <div role="status" className={`flex items-center gap-2.5 px-3 py-2.5 text-[13.5px] font-bold ${h.mail.state === "sent" ? "bg-soundtrack-tint text-soundtrack" : "bg-raised text-muted"}`}>
           {h.mail.state === "sent" ? <Check className="h-[18px] w-[18px]" /> : h.mail.state === "sending" ? <Loader2 className="h-[18px] w-[18px] animate-spin" /> : <Mail className="h-[18px] w-[18px]" />}
           {h.mail.state === "sent" ? `Link sent to ${h.mail.to ?? "your email"}` : h.mail.state === "sending" ? "Sending you the link..." : (
-            <button type="button" onClick={h.resend} className="font-bold text-accent">Email me the link</button>
+            <button type="button" onClick={h.resend} className="min-h-11 font-bold text-accent">Email me the link</button>
           )}
         </div>
         <button type="button" onClick={() => void navigator.clipboard?.writeText(h.link).then(() => setCopied(true), () => undefined)} className="flex w-full items-center justify-center gap-2 border border-line-strong bg-panel py-3 text-[14.5px] font-bold">
           {copied ? <Check className="h-[18px] w-[18px] text-emerald-600" /> : <Copy className="h-[18px] w-[18px]" />}{copied ? "Link copied" : "Copy link"}
         </button>
-        <Link href="/studio" className="block w-full py-2 text-center text-[14.5px] font-bold text-muted">Done</Link>
+        <Link href="/studio" className="flex min-h-11 w-full items-center justify-center text-[14.5px] font-bold text-muted">Done</Link>
       </div>
     </div>
   );

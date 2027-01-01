@@ -20,8 +20,8 @@ const read = (f) => fs.readFileSync(f, 'utf8');
   const next = read('src/components/phone-next.tsx');
   ok(/r === "downloaded"\) setDownloaded\(true\)/.test(next), 'a plain download marks the button Downloaded');
   ok(next.includes('{label}') && /saved \|\| downloaded \? <Check/.test(next), 'the hook-ready button shows the label and a check after a download');
-  const wiz = read('src/components/phone-wizard.tsx');
-  ok(wiz.includes('{h.label}') && wiz.includes('h.saved || h.downloaded ? <Check'), 'the phone ready screen uses the same label and check');
+  const gen = read('src/components/phone-generate.tsx');
+  ok(gen.includes('h.saved || h.downloaded ? <Check') && gen.includes('"Save just the hook to phone"'), 'the phone ready screen shows a check after saving or downloading');
 }
 
 // 2 The making screen is small: GenerateProgress has its own file and nothing loads the editor file for it.
@@ -29,9 +29,13 @@ const read = (f) => fs.readFileSync(f, 'utf8');
   const gp = read('src/components/generate-progress.tsx');
   ok(/export function GenerateProgress/.test(gp) && !gp.includes('editor-tools'), 'GenerateProgress lives in its own file, without the editor');
   ok(gp.split('\n').length < 60, 'and that file stays small');
+  // The phone making screen (phone plan 2027-01-01) is its own small file too: phone-generate.tsx, no editor.
+  const pg = read('src/components/phone-generate.tsx');
+  ok(!pg.includes('editor-tools') && !pg.includes('next/dynamic') && pg.split('\n').length < 260, 'the phone making screen is small and loads no editor');
+  ok(read('src/components/phone-wizard.tsx').includes('from "@/components/phone-generate"'), 'the wizard shows it straight away');
   for (const f of ['src/components/phone-wizard.tsx', 'src/components/run-view.tsx']) {
     const s = read(f);
-    ok(s.includes('import { GenerateProgress } from "@/components/generate-progress";'), `${f}: GenerateProgress comes from the small file`);
+    if (f.endsWith('run-view.tsx')) ok(s.includes('import { GenerateProgress } from "@/components/generate-progress";'), `${f}: GenerateProgress comes from the small file`);
     ok(!/import\("@\/components\/editor-tools"\)\.then\(\(?m\)? => m\.GenerateProgress\)/.test(s), `${f}: no longer waits for the editor file to show it`);
   }
   ok(!read('src/components/phone-wizard.tsx').includes('next/dynamic'), 'the phone steps load nothing extra for the making screen');
@@ -57,8 +61,8 @@ const read = (f) => fs.readFileSync(f, 'utf8');
   ok(rv.includes('window.history.replaceState(window.history.state, "", withoutWelcome(window.location.href));'), 'the video page takes the mark off the address (no welcome on refresh)');
   ok(rv.includes('{welcome && <WelcomeNote />}') && rv.includes('welcome={welcome}'), 'computer: card above the step tabs; phone: on the making screen');
   const wz = read('src/components/phone-wizard.tsx');
-  ok(wz.includes('{p.welcome ? ('), 'the phone making screen swaps its words for the welcome');
-  ok(wz.includes('{p.welcome && <p role="status"'), 'hook already done before the page opened: the ready screen carries the welcome (Codex)');
+  ok(wz.includes('welcome={p.welcome}') && read('src/components/phone-generate.tsx').includes('{welcome && <div className="mb-5"><WelcomeNote phone /></div>}'), 'the phone making screen shows the welcome');
+  ok(read('src/components/phone-generate.tsx').includes('{welcome && <p role="status"') && /welcome=\{p\.welcome\} onRedo=\{p\.onRedo\}/.test(wz), 'hook already done before the page opened: the ready screen carries the welcome (Codex)');
   ok(/const startGenerate = \(note\?: string\) => \{\s*\/\/[^\n]*\n\s*setWelcome\(false\);/.test(rv), 'Redo or Generate clears it: the first hook only (Codex)');
 }
 

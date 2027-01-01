@@ -27,7 +27,7 @@ BRIEF='{"name":"Budget Buddy","oneLiner":"Track every dollar in 10 seconds a day
 cat > "$WORK/.data/db.json" <<JSON
 {"references":[{"id":"ref-ig-1","title":"Been living paycheck to paycheck","platform":"instagram","sourceUrl":"https://www.instagram.com/reel/DZAiMMTP2YQ/","views":5600000,"likes":34700,"comments":126,"author":"maya.builds","mediaId":"","mime":"","createdAt":"2026-11-30T00:00:00Z","analysis":null,"owner":"curated","thumbUrl":"/landing/lib-DZAiMMTP2YQ.jpg","summary":"A shocked reaction to a money app."}],"assets":[{"mediaId":"$D.mp4","name":"demo-1.mov","kind":"video","createdAt":"2026-11-30T00:00:01Z"}],
 "runs":[
-{"id":"aaaaaaaa-1111-4111-8111-111111111111","title":"Budget app hook","createdAt":"$NOW","updatedAt":"$NOW","sourceRefId":null,
+{"id":"aaaaaaaa-1111-4111-8111-111111111111","title":"Budget app hook","createdAt":"$NOW","updatedAt":"$NOW","sourceRefId":"ref-ig-1",
  "product":{"url":"https://budget.example","brief":$BRIEF,"at":"$NOW"},
  "hook":{"mode":"upload","text":"creators: Am I late or is this new?","clip":null,"avatarIndex":0,"variationIndex":null,"face":{"kind":"character","id":"mei"},"generated":{"src":"/api/media/$H.mp4","seconds":6,"at":"$NOW"}},
  "demo":{"clip":null,"frame":"none","mode":"clips","clips":[]},"texts":[],"project":null},

@@ -12,6 +12,7 @@ import { ArrowLeft, Check, ChevronDown, Film, FolderOpen, Loader2, PenLine, Refr
 
 import { analyzeVideo } from "@/lib/analyze";
 import { CHARACTERS, characterById } from "@/lib/characters";
+import { hookCode, hookVideoUrl } from "@/lib/library-hooks";
 import { PhoneFaceStep } from "@/components/phone-face-step";
 import { DEFAULT_TEXT_STYLE, NEW_TEXT_FONT, NEW_TEXT_SIZE } from "@/lib/studio-data";
 import { type Adjust, speedOf } from "@/lib/adjust";
@@ -1543,7 +1544,12 @@ export function RunView() {
           generated={hook.generated}
           // Not for a hook deleted from the timeline: making it again would put it back (Codex 2026-12-01).
           canRedo={stepDone[1] && Boolean(hook.face) && !hook.removed}
-          onRedo={() => startGenerate()}
+          // The note says what was wrong (goes into the next try). Never for a hook deleted from the timeline (Codex).
+          onRedo={(note) => { if (stepDone[1] && hook.face && !hook.removed) startGenerate(note); }}
+          useFace={ch ? `Use ${ch.name}` : hook.face?.kind === "photo" ? "Use your photo" : "Use this person"}
+          pickedClip={source ? (source.mediaId ? `/api/media/${source.mediaId}` : hookCode(source) ? hookVideoUrl(source) : null) : null}
+          pickedViews={source?.views ?? null}
+          appName={run.product?.brief?.name ?? null}
           welcome={welcome}
         />
       ) : (

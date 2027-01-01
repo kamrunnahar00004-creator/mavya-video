@@ -49,7 +49,12 @@ const PAGES = [
   ["wiz-3-upload", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Use your own')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('A photo of you'))`], `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Back to faces')`],
   ["wiz-3-describe", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Use your own')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Describe a person'))`], `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Back to faces')`],
   ["wiz-5", "/studio/aaaaaaaa-1111-4111-8111-111111111111"],
-  ["wiz-6", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Next: add your demo on your computer"],
+  ["wiz-6", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Add your app demo"],
+  // Step 4: Confirm (the face step's "Use <name>" only moves on; never tap Make my hook here), Ready's Redo sheet.
+  ["wiz-4-confirm", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>/^Use (?!your own)/.test(b.textContent.trim())&&!b.disabled)`], null, `/Ready to make your hook/.test(document.body.innerText) && /4 of/.test(document.body.innerText)`],
+  ["wiz-4-confirm-back", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>/^Use (?!your own)/.test(b.textContent.trim())&&!b.disabled)`, `document.querySelector('button[aria-label=Back]')`], null, `/Pick your AI face/.test(document.body.innerText)`],
+  ["wiz-5-redo", "/studio/aaaaaaaa-1111-4111-8111-111111111111", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Redo')`], null, `/What was wrong/.test(document.body.innerText)`],
+  ["making", "/studio/aaaaaaaa-3333-4333-8333-333333333333"],
   ["d-1", "/studio/aaaaaaaa-2222-4222-8222-222222222222"],
   ["d-2", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Steal a hook that already works", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse hooks')`]],
   ["d-3", "/studio/aaaaaaaa-3333-4333-8333-333333333333", "Choose your character", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse characters')`]],

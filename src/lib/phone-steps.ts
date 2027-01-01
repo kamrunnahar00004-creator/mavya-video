@@ -1,8 +1,12 @@
 /**
  * Phone step history (phone plan 2027-01-01). Each phone screen gets one browser history entry, so the phone's own back
  * (Android button, iPhone swipe) walks the same screens as the back arrow. Screens: 1 app, 2 hook, 3 face, 4 making,
- * 5 ready, 6 computer. Making never gets an entry (it always shows while a hook is being made).
+ * 5 ready, 6 computer, 7 confirm ("Ready to make your hook", shown as step 4 of 4, between the face and making).
+ * Making never gets an entry (it always shows while a hook is being made).
  */
+
+/** The Confirm screen's number (after 6 so older entries keep their numbers). */
+export const CONFIRM = 7;
 
 /** The entries to add when the wizard shows `screen` and the current history entry is step `at`. */
 export function stepEntries(at: number, screen: number): number[] {
@@ -16,7 +20,7 @@ export function stepEntries(at: number, screen: number): number[] {
 /** The screen a popped history entry opens. While a hook is being made, nothing moves: it lands on Ready. */
 export function screenForPop(step: number | undefined, busy: boolean): number | null {
   if (busy) return null;
-  return typeof step === "number" && step >= 1 && step <= 6 ? step : 1;
+  return typeof step === "number" && step >= 1 && step <= CONFIRM ? step : 1;
 }
 
 /** A history entry ahead of the screen shown (a reload on the computer screen opens Ready): the entry to fix it to. */
