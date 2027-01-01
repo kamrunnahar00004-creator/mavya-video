@@ -65,6 +65,17 @@ for i, k in enumerate(kinds):
     "thumbUrl": "/landing/lib-DZAiMMTP2YQ.jpg", "summary": f"A woman reacts to the camera, {k}."})
 json.dump(d, open(p, "w"))
 PY
+# A copy of the editor video for pages that really upload into it (edit-check): the other pages keep empty shots 3 and
+# 4 on every phone of a MATRIX run (the store is seeded once).
+python3 - "$WORK/.data/db.json" <<'PY'
+import json, sys, copy
+p = sys.argv[1]; d = json.load(open(p))
+src = next(r for r in d["runs"] if r["id"] == "aaaaaaaa-4444-4444-8444-444444444444")
+for n in range(1, 7):
+  r = copy.deepcopy(src); r["id"] = f"aaaaaaaa-5555-4555-8555-55555555555{n}"; r["title"] = "Check shots reel"
+  d["runs"].append(r)
+json.dump(d, open(p, "w"))
+PY
 NODE_DIR="$(dirname "$(command -v node)")"
 (cd "$WORK" && exec setsid env -i HOME="$HOME" PATH="/usr/local/bin:/usr/bin:/bin:$NODE_DIR" npx next dev -p $PORT > "$WORK/dev.log" 2>&1) &
 SERVER=$!

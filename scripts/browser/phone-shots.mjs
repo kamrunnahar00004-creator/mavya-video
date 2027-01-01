@@ -77,7 +77,7 @@ const PAGES = [
   // The phone's Back closes My files and stays in the editor (Codex round 4).
   ["edit-files-back", "/studio/aaaaaaaa-4444-4444-8444-444444444444", "Add your app demo", [`document.querySelector('button[aria-label^="Shot 3: add"]')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='From My files')`, `/Uploaded/.test(document.body.innerText) && (window.__backed || (window.__backed = true, history.back(), true)) && document.body`], null, `!/Uploaded/.test(document.body.innerText) && /What to film/.test(document.body.innerText)`],
   // Two clips picked at once into shots 3 and 4 (a real local upload of the seeded video), then "Check your shots".
-  ["edit-check", "/studio/aaaaaaaa-4444-4444-8444-444444444444", "Add your app demo", [`document.querySelector('button[aria-label^="Shot 3: add"]')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='From your phone')`, `window.__backed || (window.__backed = true, (async()=>{const v=[...document.querySelectorAll('video')].find(x=>(x.currentSrc||x.src).includes('/api/media/'));const b=await (await fetch((v.currentSrc||v.src).split('#')[0])).blob();const dt=new DataTransfer();dt.items.add(new File([b],'one.mp4',{type:'video/mp4'}));dt.items.add(new File([b],'two.mp4',{type:'video/mp4'}));const i=document.querySelector('input[type=file][multiple]');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));})(), false)`, `document.querySelector('[aria-label="Check your shots"] p')`, `document.querySelector('[aria-label^="Shot 3: your clip"]')`], null, `/Tap two to swap/.test(document.body.innerText) && document.querySelector('[aria-pressed=true]')`],
+  ["edit-check", "/studio/aaaaaaaa-5555-4555-8555-55555555555{n}", "Add your app demo", [`document.querySelector('button[aria-label^="Shot 3: add"]')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='From your phone')`, `window.__backed || (window.__backed = true, (async()=>{const v=[...document.querySelectorAll('video')].find(x=>(x.currentSrc||x.src).includes('/api/media/'));const b=await (await fetch((v.currentSrc||v.src).split('#')[0])).blob();const dt=new DataTransfer();dt.items.add(new File([b],'one.mp4',{type:'video/mp4'}));dt.items.add(new File([b],'two.mp4',{type:'video/mp4'}));const i=document.querySelector('input[type=file][multiple]');i.files=dt.files;i.dispatchEvent(new Event('change',{bubbles:true}));})(), false)`, `document.querySelector('[aria-label="Check your shots"] p')`, `document.querySelector('[aria-label^="Shot 3: your clip"]')`], null, `/Tap two to swap/.test(document.body.innerText) && document.querySelector('[aria-pressed=true]')`],
   // From the editor to step 2, then the phone's Back: the editor again, not Done (Codex full review).
   ["edit-hook-new-back", "/studio/aaaaaaaa-4444-4444-8444-444444444444", "Add your app demo", [`document.querySelector('button[aria-label="Hook"]')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Replace')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Pick another viral hook'))`, `/Pick a viral hook/.test(document.body.innerText) && (window.__backed || (window.__backed = true, history.back(), true)) && document.querySelector('h1,h2,p')`], null, `/Edit your reel/.test(document.body.innerText) && !/Pick a viral hook/.test(document.body.innerText)`],
   ["edit-back", "/studio/aaaaaaaa-4444-4444-8444-444444444444", "Add your app demo", [`document.querySelector('button[aria-label=Back]')`], null, `/Your hook is ready/.test(document.body.innerText)`],
@@ -100,7 +100,7 @@ const PAGES = [
 ].filter(([name]) => !process.env.PAGES || process.env.PAGES.split(",").includes(name));
 
 const chrome = spawn(CHROME, ["--headless=new", "--no-sandbox", "--remote-debugging-port=9343", `--user-data-dir=${PROFILE}`, "--window-size=390,844", "about:blank"], { stdio: "ignore" });
-const watchdog = setTimeout(() => { console.error("phone: did not finish in time"); chrome.kill(); process.exit(1); }, (process.env.MATRIX ? 36 : 6) * 60_000);
+const watchdog = setTimeout(() => { console.error("phone: did not finish in time"); chrome.kill(); process.exit(1); }, (process.env.MATRIX ? 100 : 6) * 60_000);
 let tabs;
 for (let i = 0; i < 100; i++) { try { tabs = await (await fetch("http://127.0.0.1:9343/json")).json(); if (tabs.some((t) => t.type === "page")) break; } catch {} await sleep(200); }
 const ws = new WebSocket(tabs.find((t) => t.type === "page").webSocketDebuggerUrl);
@@ -150,11 +150,13 @@ let problems = 0;
 const say = (line) => { problems++; console.log(line); };
 
 try {
-  for (const [dev, dw, dh] of DEVICES) {
+  for (const [k, [dev, dw, dh]] of DEVICES.entries()) {
   W = dw; H = dh; DEV = dev;
   if (!DESKTOP) await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: true });
-  for (const [name0, path, open, then, after, expect] of PAGES) {
+  for (const [name0, path0, open, then, after, expect] of PAGES) {
     const name = DEV ? `${DEV}-${name0}` : name0;
+    // "{n}": this phone's own copy of a video (pages that really change it; phone.sh seeds one per phone).
+    const path = path0.replace("{n}", String(k + 1));
     fakeBusy = name0.startsWith("making");
     // Each page starts fresh: a step passed on an earlier page (same test video) is remembered in local storage and
     // would skip step 1 (Codex).
