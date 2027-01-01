@@ -366,7 +366,9 @@ check('Save screen: order of states and honest copy', () => {
   assert.match(fn, /Couldn&apos;t save your reel/);
   assert.match(fn, /Your reel is ready to post/);
   assert.match(fn, /Saved in My files/);
-  assert.match(fn, /Post on Instagram/);
+  // Founder 2027-01-01: the share sheet lists every app, so the button says Share, not one app.
+  assert.match(fn, /<Share2 className="h-5 w-5" \/>Share<\/button>/);
+  assert.doesNotMatch(fn, /Post on Instagram/);
   assert.match(fn, /Save to phone/);
   assert.match(fn, /Make another reel/);
   assert.doesNotMatch(fn, /saved to Photos|publish-ready|A few seconds/i);
@@ -449,7 +451,7 @@ check('Save and its auto-start wait for every upload, clips going in at the end 
   assert.ok(src.indexOf('const busy = useSyncExternalStore') < src.indexOf('const exp = useExport'));
 });
 check('a failed share says what really happened (a download, not saved to the phone)', () => {
-  assert.match(src, /setNote\("Downloaded\. Find it in your downloads, then post it on Instagram\."\);/);
+  assert.match(src, /setNote\("Downloaded\. Find it in your downloads, then share it\."\);/);
   assert.doesNotMatch(src, /Saved\. Open Instagram/);
 });
 

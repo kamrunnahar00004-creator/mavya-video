@@ -7,7 +7,7 @@
  * Loaded only when opened (its own chunk), so the wizard stays small.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AArrowDown, AArrowUp, ArrowLeft, Check, Download, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Scissors, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Lightbulb, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
+import { AArrowDown, AArrowUp, Share2, ArrowLeft, Check, Download, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Scissors, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Lightbulb, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
 import { ClipLayers } from "@/components/clip-layers";
 import { SegmentVideos, SyncedAudio, TextOverlay, claimPlayback, soundAt, usePlaybackClaims, usePreviewClock } from "@/components/run-preview";
 import { Sheet, useSheetHistory } from "@/components/phone-hook-step";
@@ -860,7 +860,7 @@ function TextSheet({ initial, isNew, onClose, onSave, all, onPickText }: { initi
 
 /**
  * The last screen (founder-approved editor mockup, 9a / 9b): saving with its progress, then the reel playing with
- * "Saved in My files", Post on Instagram and Save to phone (the phone's own share sheet; a website cannot put a video
+ * "Saved in My files", Share (any app: Instagram, TikTok, Facebook...; founder 2027-01-01) and Save to phone (the phone's own share sheet; a website cannot put a video
  * in Photos by itself, so it never says "saved to Photos" before they do it), and Make another reel.
  */
 function SaveScreen({ title, exp, error, queued, onClose, onRetry }: { title: string; exp: ReturnType<typeof useExport>; error: string | null; queued: boolean; onClose: () => void; onRetry: () => void }) {
@@ -893,7 +893,7 @@ function SaveScreen({ title, exp, error, queued, onClose, onRetry }: { title: st
       }
     }
     download(href, `${name}.mp4`);
-    setNote("Downloaded. Find it in your downloads, then post it on Instagram.");
+    setNote("Downloaded. Find it in your downloads, then share it.");
   };
   const save = async () => {
     if (!done) return;
@@ -920,7 +920,7 @@ function SaveScreen({ title, exp, error, queued, onClose, onRetry }: { title: st
             {/* Made, but the copy for My files did not save: the reel is still here to post or save (useExport). */}
             {error ? <p role="alert" className="text-[14px] font-bold text-amber-200">{error}</p> : <p className="flex items-center gap-1.5 text-[14px] font-bold text-[#9fe3c9]"><Check className="h-4 w-4" strokeWidth={3} />Saved in My files</p>}
             <h2 style={{ color: "#fff" }} className="mt-1 text-[28px] font-black leading-tight tracking-[-0.02em]">Your reel is ready to post</h2>
-            <button type="button" onClick={() => void post()} className="btn-primary mt-4 flex min-h-14 w-full items-center justify-center gap-2 text-[17px] font-bold [border-color:#fff] [box-shadow:3px_3px_0_#fff]">Post on Instagram</button>
+            <button type="button" onClick={() => void post()} className="btn-primary mt-4 flex min-h-14 w-full items-center justify-center gap-2 text-[17px] font-bold [border-color:#fff] [box-shadow:3px_3px_0_#fff]"><Share2 className="h-5 w-5" />Share</button>
             <button type="button" onClick={() => void save()} className="mt-2.5 flex min-h-12 w-full items-center justify-center gap-2 bg-white/10 text-[16px] font-bold"><Download className="h-5 w-5" />Save to phone</button>
             {note && <p role="status" className="mt-2 text-center text-[14px] text-white/80">{note}</p>}
             <Link href="/studio" className="mt-1 flex min-h-12 items-center justify-center text-[15.5px] font-bold" style={{ color: LINK }}>Make another reel</Link>
