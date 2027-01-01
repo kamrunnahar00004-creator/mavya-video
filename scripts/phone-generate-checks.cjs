@@ -92,4 +92,8 @@ check('Confirm fits small phones: the phone shrinks with the screen height', () 
   assert.match(src, /w-\[min\(220px,calc\(\(100dvh-380px\)\*9\/19\.5\)\)\]/);
   assert.match(read('src/components/phone-frame.tsx'), /export function Phone\(/);
 });
+check('a new reel asks about a hook in progress only once it exists (live test 2027-01-01: 404 on every new reel)', () => {
+  assert.match(rv, /const pending = peekLoad\(runId\);\s*const created = pending\?\.kind === "create" \? pending\.job\.catch\(\(\) => null\) : Promise\.resolve\(null\);\s*void created\.then\(\(\) => fetch\(`\/api\/runs\/\$\{runId\}\/generate`/);
+  assert.match(rv, /import \{ pageLoad, peekLoad, startCreate \} from "@\/lib\/pending-runs";/);
+});
 console.log(`phone-generate-checks: ${n} checks pass`);
