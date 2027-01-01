@@ -892,7 +892,7 @@ export function RunView() {
     liveTexts((t) => t.map((x) => (x.id === tid ? { ...x, ...patch } : x)));
     commitTexts();
   };
-  const addText = (afterId: string | null, [ws, we]: [number, number], text = "", template?: TextLayer) => {
+  const addText = (afterId: string | null, [ws, we]: [number, number], text = "", template?: TextLayer, look?: Partial<TextLayer>) => {
     liveTexts((t) => {
       const i = afterId ? t.findIndex((x) => x.id === afterId) : -1;
       // Same look and spot as the subtitle it follows (the row's own "+", else the one before it in the video).
@@ -902,7 +902,9 @@ export function RunView() {
       const item: TextLayer = base
         ? { ...base, id: uid(), text, start: ws, end: we, y: overlaps && !template ? Math.min(90, base.y + 12) : base.y }
         : { id: uid(), text, start: ws, end: we, x: 50, y: TEXT_Y.top, size: NEW_TEXT_SIZE, font: NEW_TEXT_FONT, color: "#ffffff", style: DEFAULT_TEXT_STYLE };
-      return i >= 0 ? [...t.slice(0, i + 1), item, ...t.slice(i + 1)] : [...t, item];
+      // A look picked before the text existed (the phone's Add text sheet, founder 2027-01-02).
+      const made = look ? { ...item, ...look } : item;
+      return i >= 0 ? [...t.slice(0, i + 1), made, ...t.slice(i + 1)] : [...t, made];
     });
     commitTexts();
   };

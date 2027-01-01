@@ -106,3 +106,44 @@ export function previewSecond(second: string | undefined): string | undefined {
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
   return luminance > 0.6 ? "#111111" : second;
 }
+
+/**
+ * The phone editor's text looks (founder 2027-01-02: like Instagram, a row of ready looks, colour dots and a few
+ * fonts in the Edit text sheet; no tabs or sliders). A look sets the style and its colours, never the font.
+ */
+export type PhoneLook = { id: string; label: string; style: string; color: string; second?: string };
+export const PHONE_LOOKS: PhoneLook[] = [
+  { id: "classic", label: "Classic", style: "outline-classic", color: "#ffffff" },
+  { id: "white-box", label: "White box", style: "box-tiktok", color: "#000000", second: "#ffffff" },
+  { id: "dark-box", label: "Dark box", style: "box-tiktok", color: "#ffffff", second: "#000000" },
+  { id: "yellow", label: "Yellow", style: "outline-classic", color: "#ffe500", second: "#000000" },
+  { id: "neon", label: "Neon", style: "glow-neon", color: "#ffffff", second: "#ff3cac" },
+  { id: "shadow", label: "Shadow", style: "shadow-strong", color: "#ffffff" },
+];
+export const PHONE_COLORS: { id: string; label: string }[] = [
+  { id: "#ffffff", label: "White" }, { id: "#000000", label: "Black" }, { id: "#ffe500", label: "Yellow" }, { id: "#ff3b30", label: "Red" },
+  { id: "#ff4fd8", label: "Pink" }, { id: "#2f80ff", label: "Blue" }, { id: "#34c759", label: "Green" }, { id: "#ff9500", label: "Orange" },
+];
+/** Font ids as the text picker stores them (studio-data FONT_CHOICES): "TikTok Classic" is CLASSIC_FONT. */
+export const PHONE_FONTS: { id: string; label: string }[] = [
+  { id: "TikTok Classic", label: "Classic" }, { id: "anton", label: "Strong" }, { id: "bebas", label: "Tall" }, { id: "marker", label: "Marker" }, { id: "Georgia", label: "Serif" },
+];
+
+type LookFields = { style: string; color: string; second?: string; font?: string };
+/** What a look changes on a text. `second: undefined` clears an old second colour (automatic contrast again). */
+export const lookPatch = (l: PhoneLook): LookFields => ({ style: l.style, color: l.color, second: l.second });
+
+const sameColor = (a: string | undefined, b: string) => (a ?? "").toLowerCase() === b.toLowerCase();
+/**
+ * A colour dot: on a box style it colours the box and the words take the readable colour on it (Instagram does the
+ * same); otherwise it colours the words, and a second colour equal to it turns automatic, so words never vanish.
+ */
+export function colorPatch(style: string, c: string, second: string | undefined): { color: string; second?: string } {
+  if (stylePreset(style).group === "Box") return { second: c, color: autoSecond(c) };
+  return { color: c, second: second && sameColor(second, c) ? undefined : second };
+}
+
+/** The phone look a text is in now, if any (its style and colours match one). */
+export function lookOf(t: LookFields): string | null {
+  return PHONE_LOOKS.find((l) => l.style === t.style && sameColor(t.color, l.color) && (l.second ? sameColor(t.second, l.second) : !t.second || sameColor(t.second, autoSecond(t.color))))?.id ?? null;
+}

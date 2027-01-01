@@ -25,6 +25,8 @@ import { pieceEnd, refSoundSrc, soundName, soundPieces } from "@/lib/sound";
 import { clipFromFile, uid } from "@/lib/client";
 import { markUploads, subscribeUploads, uploadsFor } from "@/lib/phone-uploads";
 import { thumbOf } from "@/lib/thumb";
+import { PHONE_COLORS, PHONE_FONTS, PHONE_LOOKS, colorPatch, lookOf, lookPatch, textLook } from "@/lib/text-styles";
+import { NEW_TEXT_FONT, fontCss } from "@/lib/studio-data";
 import { type Clip, type DemoClip, type Part, type Reference, type Run, type SoundPiece, type TextLayer, fmtViews } from "@/lib/types";
 
 const INK = "#0d1117";
@@ -57,7 +59,7 @@ export type PhoneEditorProps = {
   /** No shots yet: put the script's shots in as empty slots (free; never writes a new script). */
   onStartShots: () => void;
   onPatchText: (id: string, patch: Partial<TextLayer>) => void;
-  onAddText: (afterId: string | null, window: [number, number], text?: string) => void;
+  onAddText: (afterId: string | null, window: [number, number], text?: string, template?: TextLayer, look?: Partial<TextLayer>) => void;
   onRemoveText: (id: string) => void;
   /** The sound line, saved whole. */
   onPieces: (sounds: SoundPiece[]) => void;
@@ -345,7 +347,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
     }
     p.onPatchText(id, patch);
   };
-  const saveText = (id: string | null, words: string) => {
+  const saveText = (id: string | null, words: string, look?: Partial<TextLayer>, all = false) => {
     const text = words.trim();
     closeSheet();
     if (id) {
@@ -357,7 +359,13 @@ export function PhoneEditor(p: PhoneEditorProps) {
     }
     if (!text) return;
     const w = textWindow(segs, time);
-    if (w) act(() => p.onAddText(null, w, text));
+    if (w) act(() => { p.onAddText(null, w, text, undefined, look); if (look && all) for (const x of texts) p.onPatchText(x.id, look); });
+  };
+  // A look, colour or font from the Edit text sheet: on the video at once, one undo step per tap; "All texts" gives
+  // every text the same (founder 2027-01-02, like Instagram; "apply to all" like CapCut and Opus Clip).
+  const styleText = (id: string, patch: Partial<TextLayer>, all: boolean) => {
+    const targets = all ? texts : texts.filter((x) => x.id === id);
+    if (targets.length) act(() => { for (const x of targets) p.onPatchText(x.id, patch); });
   };
   const pickedText = pick?.kind === "text" ? texts.find((x) => x.id === pick.id) ?? null : null;
   const sizeText = (dir: 1 | -1) => {
@@ -533,7 +541,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
       )}
       {sheet?.kind === "redo" && p.nav.redo && <RedoSheet who={p.nav.who} onClose={() => setSheet(null)} onRedo={(note) => p.nav.redo?.(note)} />}
       {sheet?.kind === "text" && (
-        <TextSheet key={sheet.id ?? "new"} initial={sheet.id ? texts.find((x) => x.id === sheet.id)?.text ?? "" : ""} isNew={!sheet.id} onClose={() => setSheet(null)} onSave={(w) => saveText(sheet.id, w)}
+        <TextSheet key={sheet.id ?? "new"} initial={sheet.id ? texts.find((x) => x.id === sheet.id)?.text ?? "" : ""} isNew={!sheet.id} onClose={() => setSheet(null)} onSave={(w, look, all) => saveText(sheet.id, w, look, all)}
+          cur={sheet.id ? texts.find((x) => x.id === sheet.id) ?? null : null} base={lookBase(texts, time)} onStyle={(patch, all) => sheet.id && styleText(sheet.id, patch, all)}
           all={sheet.id ? [] : texts.filter((x) => x.text.trim())} onPickText={(x) => { closeSheet(); setPlaying(false); setT(Math.min(Math.max(0, total - 0.01), x.start)); setPick({ kind: "text", id: x.id }); }} />
       )}
       {sheet?.kind === "sound" && (
@@ -851,14 +860,77 @@ function Volume({ value, onCommit }: { value: number; onCommit: (v: number) => v
 }
 
 /** Type the words for a new text, or change one. Empty words on a text take it away. */
-function TextSheet({ initial, isNew, onClose, onSave, all, onPickText }: { initial: string; isNew: boolean; onClose: () => void; onSave: (words: string) => void; all: TextLayer[]; onPickText: (x: TextLayer) => void }) {
+type LookNow = { style: string; color: string; second?: string; font: string };
+/** The look a new text would start with: the text before the white line's (run-view addText copies it), else Classic. */
+function lookBase(texts: TextLayer[], time: number): LookNow {
+  const before = [...texts].filter((x) => x.start <= time).sort((a, b) => b.start - a.start)[0] ?? texts[0];
+  return before ? { style: before.style, color: before.color, second: before.second, font: before.font } : { ...lookPatch(PHONE_LOOKS[0]), font: NEW_TEXT_FONT };
+}
+
+function TextSheet({ initial, isNew, onClose, onSave, all, onPickText, cur, base, onStyle }: { initial: string; isNew: boolean; onClose: () => void; onSave: (words: string, look?: Partial<TextLayer>, all?: boolean) => void; all: TextLayer[]; onPickText: (x: TextLayer) => void; cur: TextLayer | null; base: LookNow; onStyle: (patch: Partial<TextLayer>, all: boolean) => void }) {
   const [words, setWords] = useState(initial);
+  // New text: the look is kept here until Add text. A text that exists changes on the video at once.
+  const [draft, setDraft] = useState<Partial<TextLayer> | null>(null);
+  const [toAll, setToAll] = useState(false);
+  const now: LookNow = cur ? { style: cur.style, color: cur.color, second: cur.second, font: cur.font } : { ...base, ...(draft ?? {}) } as LookNow;
+  const pick = (patch: Partial<TextLayer>) => {
+    if (cur) onStyle(patch, toAll);
+    else setDraft((d) => ({ ...(d ?? {}), ...patch }));
+  };
+  const flipAll = () => {
+    const on = !toAll;
+    setToAll(on);
+    // Turned on for a text that exists: every text takes its look now (Undo brings theirs back).
+    if (on && cur) onStyle({ style: now.style, color: now.color, second: now.second, font: now.font }, true);
+  };
+  const lookId = lookOf(now);
   return (
     <Sheet title={isNew ? "Add text" : "Edit text"} onClose={onClose}>
-      <form className="mt-3 pb-2" onSubmit={(e) => { e.preventDefault(); onSave(words); }}>
+      <form className="mt-3 pb-2" onSubmit={(e) => { e.preventDefault(); onSave(words, draft ?? undefined, toAll); }}>
         <label className="sr-only" htmlFor="phone-text">The words</label>
         <textarea id="phone-text" value={words} onChange={(e) => setWords(e.target.value)} rows={2} maxLength={120} placeholder="e.g. how is this free"
           className="w-full resize-none border-2 border-line-strong bg-bg p-3 text-[17px] text-text outline-none focus:border-accent" />
+        <p className="mt-3 text-[13px] font-bold text-muted">Look</p>
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 pt-1.5 [scrollbar-width:none]">
+          {PHONE_LOOKS.map((l) => {
+            const lk = textLook(l.style, l.color, l.second);
+            const on = lookId === l.id;
+            return (
+              <button key={l.id} type="button" onClick={() => pick(lookPatch(l))} aria-label={`${l.label} look`} aria-pressed={on}
+                className={`flex h-14 w-14 shrink-0 items-center justify-center bg-[#2a2f37] ${on ? "outline outline-[3px] outline-accent outline-offset-2" : ""}`}>
+                <span style={{ fontFamily: fontCss(now.font), fontWeight: 800, fontSize: 20, lineHeight: 1.1, ...lk.text, ...(lk.box ?? {}) }}>Aa</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-2 text-[13px] font-bold text-muted">Color</p>
+        <div className="grid grid-cols-8 pt-1">
+          {PHONE_COLORS.map((c) => {
+            const boxy = now.style.startsWith("box");
+            const on = (boxy ? now.second ?? "" : now.color).toLowerCase() === c.id;
+            return (
+              <button key={c.id} type="button" onClick={() => pick(colorPatch(now.style, c.id, now.second))} aria-label={`${c.label} color`} aria-pressed={on}
+                className="flex min-h-11 items-center justify-center">
+                <span className={`h-8 w-8 rounded-full border-2 border-line-strong ${on ? "outline outline-[3px] outline-accent outline-offset-2" : ""}`} style={{ background: c.id }} />
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-[13px] font-bold text-muted">Font</p>
+        <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 pt-1.5 [scrollbar-width:none]">
+          {PHONE_FONTS.map((f) => {
+            const on = now.font === f.id;
+            return (
+              <button key={f.id} type="button" onClick={() => pick({ font: f.id })} aria-pressed={on}
+                className={`flex min-h-11 shrink-0 items-center border-2 px-3.5 text-[16px] ${on ? "border-accent bg-accent-tint text-accent" : "border-line-strong text-text"}`}
+                style={{ fontFamily: fontCss(f.id), fontWeight: 800 }}>{f.label}</button>
+            );
+          })}
+        </div>
+        <label className="mt-3 flex min-h-11 items-center justify-between gap-3 text-[15px] font-bold">
+          Same look for all texts
+          <input type="checkbox" checked={toAll} onChange={flipAll} className="h-6 w-6 accent-[var(--color-accent)]" />
+        </label>
         <button type="submit" disabled={isNew && !words.trim()} className="btn-primary mt-3 flex min-h-12 w-full items-center justify-center text-[16px] font-bold">{isNew ? "Add text" : "Save"}</button>
       </form>
       {/* Every text, also ones hidden under others on the timeline: tap one to change it. */}
