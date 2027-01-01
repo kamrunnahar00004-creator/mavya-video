@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { geminiJSON, type GeminiPart } from "@/lib/server/gemini";
+import { noPaidCalls, noPaidUsers } from "@/lib/server/paid-guard";
 import { characterOf, hookVideo } from "@/lib/server/hookgen";
 import { mediaToFile } from "@/lib/server/store";
 import { CRITERIA, EVAL_SINCE, passes, readScores, type HookEval } from "@/lib/hook-eval";
@@ -72,11 +73,14 @@ export async function evalGeneration(row: Row, judge: typeof geminiJSON = gemini
  * built-in character (the only clips the cache can serve). Returns how many it scored.
  */
 export async function evalDue(limit = 2, judge: typeof geminiJSON = geminiJSON): Promise<number> {
+  const blocked = noPaidUsers();
   const { data, error } = await db().from("generations").select("id,user_id,input,reference,result")
     .eq("state", "done").is("eval", null).gte("created_at", EVAL_SINCE)
     .eq("input->hook->face->>kind", "character").not("input->>sourceRefId", "is", null)
     // A clip served from the cache is a copy of one already approved: nothing to score.
     .not("task_id", "like", "cache/%")
+    // Test accounts' hooks are never scored, and never hold the queue (Codex 2027-01-01). The zero id matches nobody.
+    .not("user_id", "in", `(${(blocked.length ? blocked : ["00000000-0000-0000-0000-000000000000"]).join(",")})`)
     .order("created_at").limit(limit);
   if (error) {
     // Migration 0023 not applied yet: nothing to score, not a failing cron.
@@ -85,6 +89,7 @@ export async function evalDue(limit = 2, judge: typeof geminiJSON = geminiJSON):
   }
   let done = 0;
   for (const row of (data ?? []) as Row[]) {
+    if (noPaidCalls(row.user_id)) continue;
     const result = await evalGeneration(row, judge);
     // Only if still unscored: two runs never overwrite each other.
     const { error: e } = await db().from("generations").update({ eval: result }).eq("id", row.id).is("eval", null);

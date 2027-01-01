@@ -5,9 +5,12 @@ import "server-only";
  * the QA account may use the approved hook cache, exports and the editor, but no AI call runs without his yes.
  * Listed by user id in MAVYA_NO_PAID_USERS (comma separated); unset means nobody is blocked.
  */
+export function noPaidUsers(list = process.env.MAVYA_NO_PAID_USERS): string[] {
+  return (list ?? "").split(",").map((s) => s.trim()).filter((s) => /^[0-9a-f-]{36}$/i.test(s));
+}
+
 export function noPaidCalls(who: string | null | undefined, list = process.env.MAVYA_NO_PAID_USERS): boolean {
-  if (!who) return false;
-  return (list ?? "").split(",").map((s) => s.trim()).filter(Boolean).includes(who);
+  return Boolean(who) && noPaidUsers(list).includes(who as string);
 }
 
 export const NO_PAID_MESSAGE = "AI is turned off for this test account.";

@@ -4,8 +4,10 @@ const g=load('src/lib/server/paid-guard.ts',{},{});
 assert.equal(g.noPaidCalls('a',''),false);
 assert.equal(g.noPaidCalls('a',undefined),false);
 assert.equal(g.noPaidCalls(null,'a'),false);
-assert.equal(g.noPaidCalls('a','b, a ,c'),true);
-assert.equal(g.noPaidCalls('ab','a,b'),false);
+const A='6761b474-0000-4000-8000-000000000001',B='6761b474-0000-4000-8000-000000000002';
+assert.equal(g.noPaidCalls(A,`${B}, ${A} ,x`),true);
+assert.equal(g.noPaidCalls(A,B),false);
+assert.equal(JSON.stringify(g.noPaidUsers(`${A},not-an-id, ${B}`)),JSON.stringify([A,B]));
 const read=(p)=>fs.readFileSync(p,'utf8');
 const call=(s)=>{const m=s.search(/geminiJSON(<[^(]*>)?\(/);assert.ok(m>-1,'gemini call found');return m;};
 // Every route that reaches Gemini refuses a listed account before any AI work.
@@ -22,4 +24,5 @@ assert.ok(reuse>-1&&guard>reuse&&start>guard,'guard sits between the cache and t
 // The only other paid callers stay behind those entry points.
 const paid=['src/lib/server/gemini.ts','src/lib/server/hookgen.ts','src/lib/server/user-recipe.ts','src/lib/server/face-ref.ts','src/lib/server/hook-eval.ts'];
 for (const p of paid) assert.ok(fs.existsSync(p),p);
+const ev=read('src/lib/server/hook-eval.ts');assert.ok(/\.not\("user_id", "in", `\(\$\{\(blocked\.length \? blocked : \["00000000-0000-0000-0000-000000000000"\]\)\.join\(","\)\}\)`\)/.test(ev)&&ev.indexOf('if (noPaidCalls(row.user_id)) continue;')>-1&&ev.indexOf('if (noPaidCalls(row.user_id)) continue;')<ev.indexOf('await evalGeneration(row, judge)'),'the scoring cron skips test accounts');
 console.log('paid-guard checks passed');
