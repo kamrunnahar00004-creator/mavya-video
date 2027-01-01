@@ -11,7 +11,7 @@ const { load, finish } = require('./check-module.cjs');
 process.chdir(path.join(__dirname, '..'));
 
 let checks = 0;
-const EXPECTED = 32;
+const EXPECTED = 33;
 const ok = (cond, msg) => { checks++; assert.ok(cond, msg); };
 const ff = require('ffmpeg-static');
 
@@ -70,8 +70,9 @@ finish('list-speed-checks', EXPECTED, () => checks, async () => {
 
   // No list decodes a video: one picture component, retried when not made yet (Codex 2026-11-09), used by every list.
   const img = src('src/components/thumb-img.tsx');
-  ok(/const thumb = thumbOf\(src\);/.test(img) && /<img key=\{`\$\{src\}\|\$\{tries\}`\} src=\{tries \? `\$\{thumb\}\?try=\$\{tries\}` : thumb\}/.test(img) && !/<video/.test(img), 'the list picture: an image of the stored picture');
-  ok(/setTimeout\(\(\) => setState\(\{ src, tries: tries \+ 1 \}\), tries \? 20_000 : 5_000\)/.test(img) && /onError=\{retry\}/.test(img), 'a picture not ready yet is tried again');
+  ok(/const thumb = thumbOf\(src\);/.test(img) && /const key = `\$\{src\}\|\$\{tries\}`;/.test(img) && /<img key=\{key\} src=\{tries \? `\$\{thumb\}\?try=\$\{tries\}` : thumb\}/.test(img) && !/<video/.test(img), 'the list picture: an image of the stored picture');
+  ok(/setTimeout\(\(\) => setState\(\{ src, tries: tries \+ 1 \}\), RETRY_MS\[tries\]\)/.test(img) && /const RETRY_MS = \[1_500, 3_000, 5_000, 10_000, 20_000\];/.test(img) && /if \(tries > RETRY_MS\.length \|\| !thumb\)/.test(img) && /onError=\{retry\}/.test(img), 'a picture not ready yet is tried again, soon at first (live test 2027-01-01: black boxes for 5 s)');
+  ok(/onLoad=\{\(\) => setLoaded\(key\)\}/.test(img) && /loaded === key \? "" : "animate-pulse bg-white\/15"/.test(img), 'a picture still loading pulses instead of sitting black');
   ok(/const tries = state\.src === src \? state\.tries : 0;/.test(img) && /useEffect\(\(\) => \(\) => \{ if \(timer\.current\) clearTimeout\(timer\.current\);/.test(img), 'a new clip starts afresh; an old retry is dropped (Codex 2026-11-09)');
   ok(/new IntersectionObserver\([\s\S]{0,160}rootMargin: "200px"/.test(img) && /if \(!near\) return <span ref=\{spot\} className=\{`block bg-raised /.test(img) && /useState\(Boolean\(eager\)\)/.test(img), 'a list picture is asked for only near the screen (founder 2026-12-05: My files asked for 30 at once)');
   const panel = src('src/components/history-panel.tsx');

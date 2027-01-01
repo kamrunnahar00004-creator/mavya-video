@@ -110,6 +110,9 @@ export function PhoneEditor(p: PhoneEditorProps) {
 
   const [pickRaw, setPick] = useState<Pick>(null);
   const pick = pickAlive(pickRaw, segs, texts);
+  // The shots and the white line as last drawn, for the stable timeline tap handler (pickOn).
+  const here = useRef({ segs, time });
+  useEffect(() => { here.current = { segs, time }; });
   const [sheet, setSheet] = useState<SheetKind>(null);
   // "What to film": a full-screen page with its own history entry (never under a sheet).
   const [page, setPage] = useState(false);
@@ -285,7 +288,14 @@ export function PhoneEditor(p: PhoneEditorProps) {
 
   // Stable, so the memoized timeline rows never redraw while playing.
   const scrub = useCallback((x: number) => { setPlaying(false); setT(x); }, [setT]);
-  const pickOn = useCallback((x: Pick) => setPick((old) => (old && x && old.kind === x.kind && ("id" in old ? old.id : "") === ("id" in x ? x.id : "") ? null : x)), []);
+  const pickOn = useCallback((x: Pick) => {
+    setPick((old) => (old && x && old.kind === x.kind && ("id" in old ? old.id : "") === ("id" in x ? x.id : "") ? null : x));
+    // Live test 2027-01-01: a tapped shot shows in the player. When the white line is on another shot it moves to this
+    // one's start, so the preview, Split and Trim are about the shot the seller picked.
+    const at = x && (x.kind === "clip" || x.kind === "hook") ? here.current.segs.find((y) => (x.kind === "hook" ? y.id === "hook" : y.id === x.id)) : undefined;
+    const now = here.current.time;
+    if (at && (now < at.offset || now >= at.offset + at.len)) { setPlaying(false); setT(at.offset + Math.min(0.05, at.len / 2)); }
+  }, [setT]);
   const openSlot = useCallback((id: string) => setSheet({ kind: "slot", id }), []);
   const addClip = useCallback(() => { target.current = { id: null, many: true }; pickInput.current?.click(); }, []);
 
