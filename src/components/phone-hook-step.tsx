@@ -298,10 +298,12 @@ export function OwnRow({ icon, title, sub, onClick }: { icon: React.ReactNode; t
 let openSheets = 0;
 let sheetEntry = 0;
 
-/** A bottom sheet. The phone's Back closes it first (its own history entry, like the reel preview; Codex 2027-01-01),
- *  Escape closes it, and Tab stays inside it; focus goes back to what opened it when it closes. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
+/**
+ * The history side of a sheet or a full-screen page over a step: its own entry, so the phone's Back closes it first
+ * (like the reel preview; Codex 2027-01-01); Escape closes it; Tab stays inside `box`; focus goes back to what opened
+ * it. Closed by a choice instead of Back, its entry is taken off.
+ */
+export function useSheetHistory(onClose: () => void, box: React.RefObject<HTMLElement | null>) {
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; }, [onClose]);
   // Read while rendering, before the sheet's own Close button takes focus.
@@ -335,8 +337,14 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       // Closed by a choice in the sheet, not by Back: take its entry off, unless a sheet is straight back (development).
       if (!popped) setTimeout(() => { if (openSheets === 0 && mark() === mine) { sheetEntry = 0; window.history.back(); } }, 0);
     };
-  }, [opener]);
-  const close = () => window.history.back();
+  }, [opener, box]);
+  return () => window.history.back();
+}
+
+/** A bottom sheet (useSheetHistory: Back, Escape, focus). */
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const close = useSheetHistory(onClose, box);
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" tabIndex={-1} aria-label="Close" onClick={close} className="absolute inset-0 bg-black/45" />

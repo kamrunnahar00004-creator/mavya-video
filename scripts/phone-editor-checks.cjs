@@ -219,7 +219,7 @@ check('an unchanged trim adds no undo step', () => {
 });
 check('change the hook: free ways say Free; ways that make a new hook say so, with no counts, and go through Confirm', () => {
   assert.match(src, /name="Use a hook you made before" sub="Free\. From My files"/);
-  assert.match(src, /name="Upload your own" sub="Free\. A hook you filmed"/);
+  assert.match(src, /name="Upload your own" sub=\{busy\.includes\("hook"\) \? "Adding your video\.\.\." : "Free\. A hook you filmed"\}/);
   assert.match(src, /name="Pick another viral hook" sub="Makes a new hook\. Your shots stay" on=\{\(\) => closeThen\(\(\) => p\.nav\.step\(2\)\)\}/);
   assert.match(src, /window\.addEventListener\("popstate", \(\) => setTimeout\(fn, 0\), \{ once: true \}\);/, 'moves only after the sheet entry is gone');
   assert.match(src, /name="Change the face" sub="Makes a new hook\. Same hook, someone else" on=\{\(\) => closeThen\(\(\) => p\.nav\.step\(3\)\)\}/);
@@ -232,13 +232,44 @@ check('Redo from the editor asks first (the same Redo sheet as Ready) and only w
   assert.match(wiz, /redo: p\.canRedo \? p\.onRedo : undefined/);
 });
 check('own filmed hook: goes in first, then the AI hook leaves the timeline (kept for Undo); never an empty video', () => {
-  const block = rv.slice(rv.indexOf('onOwnHook={(c) => {'), rv.indexOf('onOwnHook={(c) => {') + 1200);
+  const block = rv.slice(rv.indexOf('onOwnHook={(c) => {'), rv.indexOf('onOwnHook={(c) => {') + 2000);
   assert.ok(block.indexOf('insertClipsChange(cur') < block.indexOf('removeDemoClip(mid, "hook"'), 'inserted before the hook leaves');
-  assert.match(block, /save\(\{ \.\.\.change, hook: gone\.hook, demo: gone\.demo, texts: gone\.texts \}\);/);
+  assert.match(block, /save\(\{ \.\.\.change, \.\.\.\(sounds \? \{ sounds \} : \{\}\), hook: gone\.hook, demo: gone\.demo, texts: gone\.texts \}\);/);
   assert.match(src, /act\(\(\) => p\.onOwnHook\(c\)\);/);
 });
 check('a hook made before comes from My files (free; no new hook is made)', () => {
   assert.match(rv, /onHookFiles=\{\(\) => \{ setLayerPick\(null\); setLibraryTab\("generated"\); setLibraryOpen\(true\); \}\}/);
+});
+
+check('Done on Trim without moving never stretches a short piece (Codex)', () => {
+  const short = [{ id: 'a', start: 1, end: 1.2 }];
+  assert.deepEqual(plain(ed.trimParts(short, 1, 1.2, 6)), short);
+  const cut = [{ id: 'a', start: 0, end: 0.1 }, { id: 'b', start: 3, end: 3.15 }];
+  assert.deepEqual(plain(ed.trimParts(cut, 0, 3.15, 6)), cut);
+});
+check('own filmed hook: sounds after the hook land back on the same clips (Codex)', () => {
+  const snd = load('src/lib/sound.ts');
+  // Hook 0..3, a demo sound at 3; a 5 s filmed hook goes in at 3 (sound to 8), then the AI hook leaves (back by 3).
+  const inserted = snd.shiftSounds([{ id: 'v', at: 0, end: 9 }, { id: 'd', at: 3, end: 6 }], 3, 5);
+  const after = plain(snd.shiftSounds(inserted, 3, -3));
+  assert.deepEqual(after.map((x) => [x.id, x.at]), [['v', 0], ['d', 5]], 'the demo sound starts where the demo now starts (after the 5 s video)');
+  assert.match(rv, /const sounds = change\.sounds && hookLen \? shiftSounds\(change\.sounds, hookLen, -hookLen\) : change\.sounds;/);
+});
+check('one filmed hook upload at a time (Codex)', () => {
+  assert.match(src, /if \(busyRef\.current\.includes\("hook"\)\) return;/);
+  assert.match(src, /disabled=\{busy\.includes\("hook"\)\}/);
+});
+check('a late volume save never brings back a removed sound and uses the latest line (Codex)', () => {
+  assert.match(src, /if \(removedSounds\.current\.has\(id\)\) return;/);
+  assert.match(src, /const now = soundPieces\(latest\.current\.run, latest\.current\.total\);/);
+  assert.match(src, /removedSounds\.current\.add\(s0\.id\)/);
+});
+check('trim shows the on-screen length at the clip speed (Codex)', () => {
+  assert.match(src, /const len = kept \/ \(seg\.editable \? speedOf\(seg\.adjust\) : 1\);/);
+});
+check('a failed Redo shows its message in the editor (Codex)', () => {
+  assert.match(wiz, /error: p\.gen\.error \}\)\}<\/>;/);
+  assert.match(src, /\{p\.nav\.error && <p role="alert"/);
 });
 
 console.log(`phone-editor: ${n} checks pass`);

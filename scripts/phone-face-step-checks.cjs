@@ -105,7 +105,7 @@ check('Codex round 1: only the fresh list auto-picks; a described still goes thr
 });
 check('sheets: Back closes the sheet first, Tab stays inside, focus comes back', () => {
   const hs = read('src/components/phone-hook-step.tsx');
-  const sheet = hs.slice(hs.indexOf('export function Sheet('));
+  const sheet = hs.slice(hs.indexOf('export function useSheetHistory('));
   assert.match(sheet, /pushState\(\{ \.\.\.\(window\.history\.state \?\? \{\}\), mavyaSheet: sheetEntry \}/);
   assert.match(sheet, /if \(!sheetEntry \|\| mark\(\) !== sheetEntry\)/, 'an old sheet entry (brought back by Forward) is never reused');
   assert.match(sheet, /const onPop = \(\) => \{ popped = true; sheetEntry = 0; closeRef\.current\(\); \}/);
@@ -113,7 +113,8 @@ check('sheets: Back closes the sheet first, Tab stays inside, focus comes back',
   assert.match(sheet, /e\.key !== "Tab"/);
   assert.match(sheet, /const \[opener\] = useState\(\(\) =>/, 'the opener is read before the Close button takes focus');
   assert.match(sheet, /opener\?\.isConnected\) opener\.focus\(/);
-  assert.match(sheet, /const close = \(\) => window\.history\.back\(\);/);
+  assert.match(sheet, /return \(\) => window\.history\.back\(\);/);
+  assert.match(sheet, /const close = useSheetHistory\(onClose, box\);/);
 });
 check('Codex round 2: a failed refresh never picks from the old list', () => {
   const rv = read('src/components/run-view.tsx');

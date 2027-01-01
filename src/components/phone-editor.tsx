@@ -62,7 +62,7 @@ export type PhoneEditorProps = {
   /** My files, Generated hooks: a hook made before (free). */
   onHookFiles: () => void;
   /** Wizard moves: back to Ready, a step (2 = pick a hook, 3 = pick a face), Redo the hook (asks first). */
-  nav: { back: () => void; step: (n: 2 | 3) => void; redo?: (note?: string) => void; who: string };
+  nav: { back: () => void; step: (n: 2 | 3) => void; redo?: (note?: string) => void; who: string; error?: string | null };
 };
 
 type SheetKind = { kind: "slot"; id: string } | { kind: "speed"; id: string } | { kind: "trim"; id: string } | { kind: "text"; id: string | null } | { kind: "sound" } | { kind: "hook" } | { kind: "redo" } | null;
@@ -150,6 +150,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
     if (!files.length) return;
     const { id, many, hook } = target.current;
     if (hook) {
+      // One filmed hook at a time (two could land in either order; Codex).
+      if (busyRef.current.includes("hook")) return;
       closeSheet();
       setBusy((b) => [...b, "hook"]);
       try {
@@ -258,6 +260,15 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const pieces = soundPieces(run, total);
   const viral = p.source ? refSoundSrc(p.source) : null;
   const setPieces = (next: SoundPiece[]) => act(() => p.onPieces(next));
+  // A volume saved a moment after the slider stops uses the sound line as it is then, and never brings back a sound
+  // removed in the meantime (Codex 2027-01-01).
+  const removedSounds = useRef(new Set<string>());
+  const setVolume = (id: string, v: number) => {
+    if (removedSounds.current.has(id)) return;
+    const now = soundPieces(latest.current.run, latest.current.total);
+    if (!now.some((x) => x.id === id && x.volume !== v)) return;
+    setPieces(now.map((x) => (x.id === id ? { ...x, volume: v } : x)));
+  };
 
   const tools = toolsFor(pick);
   const firstEmpty = empty[0] ?? null;
@@ -275,6 +286,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
         <p className="min-w-0 flex-1 truncate text-center text-[16px] font-bold">Edit your reel</p>
         <span className="w-11" />
       </div>
+
+      {p.nav.error && <p role="alert" className="mx-3 mb-1 shrink-0 bg-red-600/20 px-3 py-2 text-[14px] font-semibold text-red-200">{p.nav.error}</p>}
 
       {/* Player: the real video (hook, clips, texts, sound) on one clock. Tap to play or pause. */}
       <div className="relative flex min-h-0 flex-1 justify-center px-3 pt-1">
@@ -381,7 +394,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
         <Sheet title="Change the hook" onClose={() => setSheet(null)}>
           <div className="mt-2 divide-y divide-line pb-2">
             <HookRow icon={FolderOpen} name="Use a hook you made before" sub="Free. From My files" on={() => { closeSheet(); p.onHookFiles(); }} />
-            <HookRow icon={Upload} name="Upload your own" sub="Free. A hook you filmed" on={() => { target.current = { id: null, many: false, hook: true }; pickOne(); }} />
+            <HookRow icon={Upload} name="Upload your own" sub={busy.includes("hook") ? "Adding your video..." : "Free. A hook you filmed"} disabled={busy.includes("hook")} on={() => { target.current = { id: null, many: false, hook: true }; pickOne(); }} />
             <HookRow icon={Clapperboard} name="Pick another viral hook" sub="Makes a new hook. Your shots stay" on={() => closeThen(() => p.nav.step(2))} />
             <HookRow icon={UserRound} name="Change the face" sub="Makes a new hook. Same hook, someone else" on={() => closeThen(() => p.nav.step(3))} />
           </div>
@@ -400,9 +413,9 @@ export function PhoneEditor(p: PhoneEditorProps) {
                 <div className="flex items-center gap-3">
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-soundtrack-tint text-soundtrack"><Music className="h-5 w-5" /></span>
                   <p className="min-w-0 flex-1 truncate text-[16px] font-semibold">{s0.kind === "hook" ? "Sound from the viral reel" : s0.name}</p>
-                  <button type="button" onClick={() => setPieces(pieces.filter((x) => x.id !== s0.id))} className="min-h-11 px-2 text-[14px] font-bold text-red-600">Remove</button>
+                  <button type="button" onClick={() => { removedSounds.current.add(s0.id); setPieces(pieces.filter((x) => x.id !== s0.id)); }} className="min-h-11 px-2 text-[14px] font-bold text-red-600">Remove</button>
                 </div>
-<Volume value={s0.volume} onCommit={(v) => setPieces(pieces.map((x) => (x.id === s0.id ? { ...x, volume: v } : x)))} />
+<Volume value={s0.volume} onCommit={(v) => setVolume(s0.id, v)} />
               </div>
             ))}
             {!pieces.length && <p className="py-3 text-[15px] text-muted">No sound yet.</p>}
@@ -614,9 +627,9 @@ function Tools({ title, items }: { title?: string; items: { icon: React.Componen
   );
 }
 
-function HookRow({ icon: Icon, name, sub, on }: { icon: React.ComponentType<{ className?: string }>; name: string; sub: string; on: () => void }) {
+function HookRow({ icon: Icon, name, sub, on, disabled = false }: { icon: React.ComponentType<{ className?: string }>; name: string; sub: string; on: () => void; disabled?: boolean }) {
   return (
-    <button type="button" onClick={on} className="flex min-h-[64px] w-full items-center gap-3 py-3 text-left">
+    <button type="button" onClick={on} disabled={disabled} className="flex min-h-[64px] w-full items-center gap-3 py-3 text-left disabled:opacity-50">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center bg-accent-tint text-accent"><Icon className="h-5 w-5" /></span>
       <span className="min-w-0 flex-1"><span className="block text-[16.5px] font-semibold">{name}</span><span className="block text-[13.5px] text-muted">{sub}</span></span>
       <ChevronRight className="h-5 w-5 shrink-0 text-soft" />
@@ -633,7 +646,9 @@ function TrimSheet({ seg, onClose, onDone }: { seg: Seg; onClose: () => void; on
   const video = useRef<HTMLVideoElement>(null);
   const show = (t: number) => { const v = video.current; if (v && Number.isFinite(t)) v.currentTime = t; };
   const max = Math.max(seg.seconds, last.end);
-  const len = Math.max(0, b - a - seg.parts.slice(0, -1).reduce((n, pt, i) => n + (seg.parts[i + 1].start - pt.end), 0));
+  // On-screen length: the file time kept, at the clip's speed (Codex 2027-01-01: 4 s at 2x is 2 s).
+  const kept = trimParts(seg.parts, a, b, Math.max(seg.seconds, last.end)).reduce((n, pt) => n + (pt.end - pt.start), 0);
+  const len = kept / (seg.editable ? speedOf(seg.adjust) : 1);
   return (
     <Sheet title="Trim" onClose={onClose}>
       <div className="mt-2 flex gap-3 pb-2">

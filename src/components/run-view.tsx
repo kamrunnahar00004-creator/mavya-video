@@ -17,7 +17,7 @@ import { PhoneFaceStep } from "@/components/phone-face-step";
 import { DEFAULT_TEXT_STYLE, NEW_TEXT_FONT, NEW_TEXT_SIZE } from "@/lib/studio-data";
 import { type Adjust, speedOf } from "@/lib/adjust";
 import { reconcileGeneration } from "@/lib/generation-edit";
-import { soundPieces } from "@/lib/sound";
+import { shiftSounds, soundPieces } from "@/lib/sound";
 import { deleteSelection, insertClipsChange, partsChange } from "@/lib/edit-ops";
 
 import { type Seg, clipGroup, clipSrc, cutOutTexts, exampleShots, containTexts, demoClips, hookIn, hookSegment, moveClipPiece, removeDemoClip, roomForHook, videoLength, remapLayers, remapTexts, retimeTexts, runSteps, shotList, snapTexts, timeline } from "@/lib/edit";
@@ -1579,8 +1579,12 @@ export function RunView() {
                 const seconds = clipSeconds(c.length);
                 const change = insertClipsChange(cur, [{ id: uid(), label: "Your hook", mediaId: c.mediaId ?? undefined, name: c.name, seconds, start: 0, end: seconds }], 0);
                 const mid: Run = { ...cur, ...change };
-                const gone = hookIn(mid) ? removeDemoClip(mid, "hook", runTexts(mid)) : { hook: mid.hook, demo: mid.demo, texts: runTexts(mid) };
-                save({ ...change, hook: gone.hook, demo: gone.demo, texts: gone.texts });
+                const hookLen = hookIn(mid) ? timeline(mid, null).find((x) => x.id === "hook")?.len ?? 0 : 0;
+                const gone = hookLen ? removeDemoClip(mid, "hook", runTexts(mid)) : { hook: mid.hook, demo: mid.demo, texts: runTexts(mid) };
+                // Sounds after the hook moved later by the new video on insert; with the hook gone they move back by its
+                // length, so they stay on the same clips as before (Codex 2027-01-01).
+                const sounds = change.sounds && hookLen ? shiftSounds(change.sounds, hookLen, -hookLen) : change.sounds;
+                save({ ...change, ...(sounds ? { sounds } : {}), hook: gone.hook, demo: gone.demo, texts: gone.texts });
               }}
               onRestore={(x) => { dropQueuedLayers(); save({ hook: x.hook, demo: x.demo, texts: x.texts, sounds: x.sounds, sound: null }); }}
               save={save}

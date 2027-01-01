@@ -121,7 +121,10 @@ export function trimParts(parts: Part[], start: number, end: number, seconds: nu
   if (!parts.length) return parts;
   const r = (x: number) => Math.round(x * 1000) / 1000;
   const last = parts.length - 1;
-  const lo = Math.max(0, Math.min(start, (last ? parts[0].end : end) - MIN_TRIM));
-  const hi = Math.min(seconds, Math.max(end, (last ? parts[last].start : lo) + MIN_TRIM));
+  // An edge left where it was stays exactly there (Done without moving never stretches a short piece; Codex).
+  const keepA = Math.abs(start - parts[0].start) < 0.0005;
+  const keepB = Math.abs(end - parts[last].end) < 0.0005;
+  const lo = keepA ? parts[0].start : Math.max(0, Math.min(start, (last ? parts[0].end : keepB ? parts[last].end : end) - MIN_TRIM));
+  const hi = keepB ? parts[last].end : Math.min(seconds, Math.max(end, (last ? parts[last].start : lo) + MIN_TRIM));
   return parts.map((p, i) => ({ ...p, ...(i === 0 ? { start: r(lo) } : {}), ...(i === last ? { end: r(hi) } : {}) }));
 }

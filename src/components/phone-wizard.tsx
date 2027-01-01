@@ -75,7 +75,7 @@ type Props = {
   appName?: string | null;
   /** The phone editor (its own chunk, loaded when opened), given the wizard's moves: back to Ready, a step (2 hook,
    *  3 face: a new hook is made from there, confirmed first), and Redo. */
-  editor?: (nav: { back: () => void; step: (n: 2 | 3) => void; redo?: (note?: string) => void; who: string }) => React.ReactNode;
+  editor?: (nav: { back: () => void; step: (n: 2 | 3) => void; redo?: (note?: string) => void; who: string; error?: string | null }) => React.ReactNode;
   /** Straight from a fresh trial checkout: the making screen says "You're in!" (src/lib/welcome.ts). */
   welcome?: boolean;
 };
@@ -169,7 +169,7 @@ export function PhoneWizard(p: Props) {
     <Done top={<TopBar step={4} onBack={() => stepBack(3)} dark />} runId={p.runId} title={p.title} src={p.generated.src} who={star === p.who ? p.who : "your character"}
       canRedo={p.canRedo} error={p.gen.error} welcome={p.welcome} onRedo={p.onRedo} onDemo={() => go(p.editor ? EDIT : 6)} />
   );
-  if (screen === EDIT && p.generated && p.editor) return <>{p.editor({ back: () => stepBack(5), step: (n) => go(n), redo: p.canRedo ? p.onRedo : undefined, who: star === p.who ? p.who : "your character" })}</>;
+  if (screen === EDIT && p.generated && p.editor) return <>{p.editor({ back: () => stepBack(5), step: (n) => go(n), redo: p.canRedo ? p.onRedo : undefined, who: star === p.who ? p.who : "your character", error: p.gen.error })}</>;
   if (screen === 6 && p.generated) return <Computer {...p} src={p.generated.src} onBack={() => stepBack(5)} />;
 
   const step = screen;
