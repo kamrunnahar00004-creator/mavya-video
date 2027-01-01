@@ -55,6 +55,14 @@ const PAGES = [
   ["wiz-4-confirm-back", "/studio/aaaaaaaa-3333-4333-8333-333333333333", null, [`[...document.querySelectorAll('button')].find(b=>/^Use (?!your own)/.test(b.textContent.trim())&&!b.disabled)`, `document.querySelector('button[aria-label=Back]')`], null, `/Pick your AI face/.test(document.body.innerText)`],
   ["wiz-5-redo", "/studio/aaaaaaaa-1111-4111-8111-111111111111", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Redo')`], null, `/What was wrong/.test(document.body.innerText)`],
   ["making", "/studio/aaaaaaaa-3333-4333-8333-333333333333"],
+  // Phase 7: the phone editor. Empty (from Ready's "Add your app demo": the script's shots go in as slots), filled
+  // (2 of 4 shots), a shot picked, its empty-shot sheet, the speed sheet, and back.
+  ["edit-empty", "/studio/aaaaaaaa-1111-4111-8111-111111111111", "Add your app demo", [], null, `/Your hook is in/.test(document.body.innerText) && /Shot 4/.test(document.body.innerText)`],
+  ["edit-filled", "/studio/aaaaaaaa-4444-4444-8444-444444444444", "Add your app demo", [], null, `/Edit your reel/.test(document.body.innerText) && !/Your hook is in/.test(document.body.innerText)`],
+  ["edit-shot", "/studio/aaaaaaaa-4444-4444-8444-444444444444", "Add your app demo", [`document.querySelector('button[aria-label="Shot 2"]')`], null, `/Split/.test(document.body.innerText) && /Speed/.test(document.body.innerText)`],
+  ["edit-slot", "/studio/aaaaaaaa-4444-4444-8444-444444444444", "Add your app demo", [`document.querySelector('button[aria-label^="Shot 3: add"]')`], null, `/Film it/.test(document.body.innerText) && /The magic moment/.test(document.body.innerText)`],
+  ["edit-speed", "/studio/aaaaaaaa-4444-4444-8444-444444444444", "Add your app demo", [`document.querySelector('button[aria-label="Shot 1"]')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Speed')`], null, `/1.5x/.test(document.body.innerText)`],
+  ["edit-back", "/studio/aaaaaaaa-4444-4444-8444-444444444444", "Add your app demo", [`document.querySelector('button[aria-label=Back]')`], null, `/Your hook is ready/.test(document.body.innerText)`],
   ["d-1", "/studio/aaaaaaaa-2222-4222-8222-222222222222"],
   ["d-2", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Steal a hook that already works", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse hooks')`]],
   ["d-3", "/studio/aaaaaaaa-3333-4333-8333-333333333333", "Choose your character", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse characters')`]],

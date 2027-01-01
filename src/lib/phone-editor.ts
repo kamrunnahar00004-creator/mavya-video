@@ -1,0 +1,92 @@
+/**
+ * The phone editor's rules, kept pure so they can be tested (phone plan 2027-01-01, Phase 7; founder-approved
+ * editor mockup). The editor edits the same Run as the computer: hook, demo clips, texts, sounds.
+ */
+import type { DemoClip, Run, SoundPiece, TextLayer } from "@/lib/types";
+import { type Seg, clipSrc, demoClips } from "@/lib/edit";
+
+/** Pixels per second on the phone timeline (CapCut zoomed in: a 2 second shot is 100 px). */
+export const PX = 50;
+
+/** What is picked on the timeline: the hook, a demo clip, a text, or nothing. */
+export type Pick = { kind: "hook" } | { kind: "clip"; id: string } | { kind: "text"; id: string } | null;
+
+/** One undo step: everything an edit can change. */
+export type Snap = { hook: Run["hook"]; demo: Run["demo"]; texts: TextLayer[]; sounds: SoundPiece[] };
+
+/** Undo keeps this many steps (a phone holds a few big runs in memory). */
+export const UNDO_MAX = 40;
+
+/** Adds a step to a stack, dropping the oldest past the limit. Same snapshot twice in a row adds nothing. */
+export function pushSnap(stack: Snap[], s: Snap, max = UNDO_MAX): Snap[] {
+  const last = stack[stack.length - 1];
+  if (last && sameSnap(last, s)) return stack;
+  const next = [...stack, s];
+  return next.length > max ? next.slice(next.length - max) : next;
+}
+
+export const sameSnap = (a: Snap, b: Snap) => a.hook === b.hook && a.demo === b.demo && a.texts === b.texts && JSON.stringify(a.sounds) === JSON.stringify(b.sounds);
+
+/** "Shot N" for a demo clip: its place among all demo clips, filled or not (the script's order). Pieces cut from one
+ *  clip share its number. */
+export function shotNumber(clips: DemoClip[], id: string): number {
+  let n = 0;
+  let group: string | null = null;
+  for (const c of clips) {
+    const g = c.group ?? c.id;
+    if (g !== group) { n++; group = g; }
+    if (c.id === id) return n;
+  }
+  return 0;
+}
+
+/** The demo shots still to film, in the script's order. */
+export const emptyShots = (run: Run): DemoClip[] => demoClips(run).filter((c) => !clipSrc(c));
+
+/** The video has a demo clip in it. */
+export const hasDemo = (run: Run) => demoClips(run).some((c) => clipSrc(c));
+
+/** Timeline scroll for a time, and back. The centre line is the playhead, so scroll 0 = the video's start. */
+export const scrollFor = (t: number) => Math.round(t * PX);
+export const timeFor = (scroll: number, total: number) => Math.max(0, Math.min(Math.max(0, total - 0.01), scroll / PX));
+
+/** 0:01.4 style, like the mockup's play row. */
+export function clockTenths(s: number): string {
+  const v = Math.max(0, s);
+  const m = Math.floor(v / 60);
+  const sec = Math.floor(v % 60);
+  const tenth = Math.floor((v * 10) % 10);
+  return `${m}:${String(sec).padStart(2, "0")}.${tenth}`;
+}
+
+/** What the tools bar shows for a pick. */
+export function toolsFor(pick: Pick): "main" | "hook" | "clip" | "text" {
+  return pick ? pick.kind : "main";
+}
+
+/** The pick still points at something in the video (an undo or a delete can take it away). */
+export function pickAlive(pick: Pick, segs: Seg[], texts: TextLayer[]): Pick {
+  if (!pick) return null;
+  if (pick.kind === "hook") return segs.some((s) => s.id === "hook") ? pick : null;
+  if (pick.kind === "clip") return segs.some((s) => s.id === pick.id) ? pick : null;
+  return texts.some((t) => t.id === pick.id) ? pick : null;
+}
+
+/** Split a clip at the playhead only inside it, not within a frame of its edges (that would leave a sliver). */
+export function canSplitAt(seg: Seg | undefined, t: number): boolean {
+  if (!seg || !seg.editable) return false;
+  return t > seg.offset + 0.1 && t < seg.offset + seg.len - 0.1;
+}
+
+/** Speeds the phone offers (the computer's slider goes 0.5 to 2). */
+export const SPEEDS = [0.5, 1, 1.5, 2] as const;
+
+/** Texts laid out on rows so two at the same time never sit on top of each other on the timeline. */
+export function textRows(texts: TextLayer[]): { t: TextLayer; row: number }[] {
+  const ends: number[] = [];
+  return [...texts].filter((t) => t.text.trim()).sort((a, b) => a.start - b.start).map((t) => {
+    let row = ends.findIndex((e) => e <= t.start + 0.001);
+    if (row < 0) { row = ends.length; ends.push(t.end); } else ends[row] = t.end;
+    return { t, row };
+  });
+}

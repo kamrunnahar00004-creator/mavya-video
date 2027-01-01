@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, Check, Clapperboard, Copy, Loader2, Mail, Music,
 import Link from "@/components/pending-link";
 import { useHandoff } from "@/components/phone-next";
 import { MavyaMark } from "@/components/marketing-chrome";
-import { CONFIRM, screenForPop, stepEntries, stepFix } from "@/lib/phone-steps";
+import { CONFIRM, EDIT, screenForPop, stepEntries, stepFix } from "@/lib/phone-steps";
 // Small on purpose (founder 2026-12-21): the making screen shows at once, without waiting for the big editor file.
 import { Confirm, Done, Making as MakingScreen } from "@/components/phone-generate";
 
@@ -73,6 +73,8 @@ type Props = {
   pickedViews?: number | null;
   /** The seller's app name, when known. */
   appName?: string | null;
+  /** The phone editor (its own chunk, loaded when opened), given its back action. */
+  editor?: (back: () => void) => React.ReactNode;
   /** Straight from a fresh trial checkout: the making screen says "You're in!" (src/lib/welcome.ts). */
   welcome?: boolean;
 };
@@ -161,11 +163,12 @@ export function PhoneWizard(p: Props) {
     <Confirm top={<TopBar step={4} onBack={() => stepBack(3)} />} who={star} app={p.appName ?? null} facePhoto={p.facePhoto} clip={p.pickedClip ?? null}
       poster={p.picked?.thumb ?? null} hookText={p.picked?.text ?? ""} views={p.pickedViews ?? null} error={p.gen.error} onMake={() => { setToFace(false); setMadeFrom(p.generated?.src ?? null); p.onGenerate(); }} />
   );
-  // "Add your app demo" opens the computer screen until the phone editor lands (phone plan Phase 7).
+  // "Add your app demo" opens the phone editor (phone plan Phase 7); without one, the computer screen.
   if (screen === 5 && p.generated) return (
     <Done top={<TopBar step={4} onBack={() => stepBack(3)} dark />} runId={p.runId} title={p.title} src={p.generated.src} who={star === p.who ? p.who : "your character"}
-      canRedo={p.canRedo} error={p.gen.error} welcome={p.welcome} onRedo={p.onRedo} onDemo={() => go(6)} />
+      canRedo={p.canRedo} error={p.gen.error} welcome={p.welcome} onRedo={p.onRedo} onDemo={() => go(p.editor ? EDIT : 6)} />
   );
+  if (screen === EDIT && p.generated && p.editor) return <>{p.editor(() => stepBack(5))}</>;
   if (screen === 6 && p.generated) return <Computer {...p} src={p.generated.src} onBack={() => stepBack(5)} />;
 
   const step = screen;

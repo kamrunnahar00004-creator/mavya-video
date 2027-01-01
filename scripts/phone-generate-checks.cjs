@@ -80,8 +80,8 @@ check('no hook counts, no em dashes, never "publish-ready", Mavya not Claude', (
   assert.ok(!/publish-ready/i.test(ui));
   assert.ok(!/Claude/.test(ui));
 });
-check('Done: the app demo is next (computer screen until the phone editor), save just the hook, tap targets 44px', () => {
-  assert.match(wiz, /onDemo=\{\(\) => go\(6\)\}/);
+check('Done: the app demo is next (the phone editor; the computer screen without one), save just the hook, tap targets 44px', () => {
+  assert.match(wiz, /onDemo=\{\(\) => go\(p\.editor \? EDIT : 6\)\}/);
   assert.match(src, /Add your app demo<ArrowRight/);
   assert.match(src, /"Save just the hook to phone"/);
   assert.match(src, /min-h-12 w-full items-center justify-center gap-2 text-\[15\.5px\]/);

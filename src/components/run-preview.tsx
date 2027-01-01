@@ -25,49 +25,10 @@ export function RunPreview({ run, source, texts, hookCover }: { run: Run; source
   const total = videoLength(segs);
   const pieces = useMemo(() => soundPieces(run, total), [run, total]);
 
-  const [t, setT] = useState(0);
   // Starts paused: the preview plays only when the seller presses play.
   const [playing, setPlaying] = useState(false);
   usePlaybackClaims("phone", setPlaying);
-
-  // One clock for the whole preview. Plays once: at the end it goes back to 0 and stays paused.
-  // While a video plays, the clock follows that video's own time, so the picture never has to jump to catch up: if
-  // the video waits a moment (loading, a join), the clock waits with it. Gaps without a video run on the wall clock.
-  const tNow = useRef(t);
-  useEffect(() => { tNow.current = t; }, [t]);
-  const masterRef: Master = useRef(null);
-  useEffect(() => {
-    if (!playing) return;
-    let raf = 0;
-    let last: number | null = null;
-    let held = 0;
-    const tick = (now: number) => {
-      const dt = last === null ? 0 : (now - last) / 1000;
-      last = now;
-      let next = tNow.current + dt;
-      const m = masterRef.current;
-      if (m && m.v.readyState >= 2) {
-        const vt = m.time(m.v.currentTime);
-        // Follow the video when it is near the clock; a video stuck for over a second is left behind.
-        // A video that stopped (its end comes a moment before the video's full length) must not hold the clock for
-        // good: after a second the wall clock carries it to the end, where playing stops and the sound with it
-        // (founder 2026-11-27: the sound kept playing at 0:09 / 0:09). Only a video moving forward is followed.
-        if (vt <= tNow.current && held < 1 && !m.v.ended) { held += dt; next = tNow.current; }
-        else if (vt > tNow.current && vt < tNow.current + 0.5) { held = 0; next = vt; }
-      }
-      if (next >= total) {
-        tNow.current = 0;
-        setT(0);
-        setPlaying(false);
-        return;
-      }
-      tNow.current = next;
-      setT(next);
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [playing, total]);
+  const { t, setT, masterRef } = usePreviewClock(total, playing, setPlaying);
 
   // An empty video (founder 2026-12-03) stays at 0.
   const time = total > 0 ? Math.min(t, total - 0.001) : 0;
@@ -202,6 +163,52 @@ export function RunPreview({ run, source, texts, hookCover }: { run: Run; source
       </div>
     </div>
   );
+}
+
+/**
+ * One clock for a preview (the watch-only preview and the phone editor). Plays once: at the end it goes back to 0 and
+ * stays paused. While a video plays, the clock follows that video's own time, so the picture never has to jump to
+ * catch up: if the video waits a moment (loading, a join), the clock waits with it. Gaps without a video run on the
+ * wall clock.
+ */
+export function usePreviewClock(total: number, playing: boolean, setPlaying: (v: boolean) => void) {
+  const [t, setT] = useState(0);
+  const tNow = useRef(t);
+  useEffect(() => { tNow.current = t; }, [t]);
+  const masterRef: Master = useRef(null);
+  useEffect(() => {
+    if (!playing) return;
+    let raf = 0;
+    let last: number | null = null;
+    let held = 0;
+    const tick = (now: number) => {
+      const dt = last === null ? 0 : (now - last) / 1000;
+      last = now;
+      let next = tNow.current + dt;
+      const m = masterRef.current;
+      if (m && m.v.readyState >= 2) {
+        const vt = m.time(m.v.currentTime);
+        // Follow the video when it is near the clock; a video stuck for over a second is left behind.
+        // A video that stopped (its end comes a moment before the video's full length) must not hold the clock for
+        // good: after a second the wall clock carries it to the end, where playing stops and the sound with it
+        // (founder 2026-11-27: the sound kept playing at 0:09 / 0:09). Only a video moving forward is followed.
+        if (vt <= tNow.current && held < 1 && !m.v.ended) { held += dt; next = tNow.current; }
+        else if (vt > tNow.current && vt < tNow.current + 0.5) { held = 0; next = vt; }
+      }
+      if (next >= total) {
+        tNow.current = 0;
+        setT(0);
+        setPlaying(false);
+        return;
+      }
+      tNow.current = next;
+      setT(next);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing, total, setPlaying]);
+  return { t, setT, masterRef };
 }
 
 const fmtClock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;

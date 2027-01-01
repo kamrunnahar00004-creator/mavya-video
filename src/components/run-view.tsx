@@ -57,6 +57,8 @@ const ClipEditor = dynamic(() => import("@/components/editor-tools").then(m => m
 const SoundStep = dynamic(() => import("@/components/editor-tools").then(m => m.SoundStep));
 const VideoEditor = dynamic(() => import("@/components/editor-tools").then(m => m.VideoEditor), { loading: () => <div role="dialog" aria-label="Opening editor" className="fixed inset-0 z-50 bg-panel p-6"><RouteSkeleton path="/studio/loading/edit" /></div> });
 const DemoStep = dynamic(() => import("@/components/editor-tools").then(m => m.DemoStep));
+// The phone editor: its own small chunk, loaded when "Add your app demo" opens it (never the computer editor's file).
+const PhoneEditor = dynamic(() => import("@/components/phone-editor").then(m => m.PhoneEditor), { loading: () => <div aria-busy className="h-full bg-[#0d1117]" /> });
 import { GenerateProgress } from "@/components/generate-progress";
 const PRODUCT_KEY = "mavya-product-v1";
 type ProductInfo = { name: string; audience: string };
@@ -1551,6 +1553,22 @@ export function RunView() {
           pickedViews={source?.views ?? null}
           appName={run.product?.brief?.name ?? null}
           welcome={welcome}
+          editor={(back) => (
+            <PhoneEditor key={loadKey} run={run} source={source} segs={segs} texts={texts} videoLen={videoLen}
+              hookThumb={source?.analysis?.segments[0]?.thumb ?? source?.thumbUrl ?? null}
+              onBack={back}
+              onRestore={(x) => { dropQueuedLayers(); save({ hook: x.hook, demo: x.demo, texts: x.texts, sounds: x.sounds, sound: null }); }}
+              save={save}
+              onAdjust={liveAdjust}
+              onFill={(cid, f) => fillClip(cid, f)}
+              onFillMany={(files, from) => fillShots(files, from)}
+              onDeleteClip={deleteClip}
+              onStartShots={() => {
+                const cur = runRef.current ?? run;
+                if (demoClips(cur).length) return;
+                save({ demo: { ...cur.demo, mode: "clips", clips: shotList(source, cur).map((x) => ({ ...x, id: uid() })) } });
+              }} />
+          )}
         />
       ) : (
       <>

@@ -1,0 +1,130 @@
+// Phone editor (phone plan 2027-01-01, Phase 7; founder-approved editor mockup). Behavior checks on the real rules in
+// src/lib/phone-editor.ts, plus the wiring: its own chunk, the wizard screen, undo through run-view's restore, free
+// shot slots (never a new script), the preview clock shared with the watch-only preview, copy rules.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { load } = require('./check-module.cjs');
+let n = 0;
+const check = (name, fn) => { try { fn(); n++; } catch (e) { console.error(`phone-editor: ${name}`); throw e; } };
+const read = (f) => fs.readFileSync(f, 'utf8');
+const clipSrc = (c) => c.src ?? (c.mediaId ? `/api/media/${c.mediaId}` : null);
+const ed = load('src/lib/phone-editor.ts', { '@/lib/edit': { clipSrc, demoClips: (r) => r.demo.clips ?? [] } });
+const steps = load('src/lib/phone-steps.ts');
+const src = read('src/components/phone-editor.tsx');
+const wiz = read('src/components/phone-wizard.tsx');
+const rv = read('src/components/run-view.tsx');
+const prev = read('src/components/run-preview.tsx');
+const plain = (x) => JSON.parse(JSON.stringify(x));
+
+const snap = (k) => ({ hook: { k }, demo: { k }, texts: [], sounds: [] });
+check('undo keeps at most UNDO_MAX steps, oldest dropped first', () => {
+  let s = [];
+  for (let i = 0; i < ed.UNDO_MAX + 5; i++) s = ed.pushSnap(s, snap(i));
+  assert.equal(s.length, ed.UNDO_MAX);
+  assert.equal(s[0].hook.k, 5);
+});
+check('the same state twice adds one undo step, not two', () => {
+  const a = snap(1);
+  const s = ed.pushSnap(ed.pushSnap([], a), { ...a, sounds: [] });
+  assert.equal(s.length, 1);
+});
+check('shot numbers follow the script order, filled or not; cut halves share a number', () => {
+  const clips = [{ id: 'a' }, { id: 'b', group: 'b' }, { id: 'b2', group: 'b' }, { id: 'c' }];
+  assert.deepEqual(['a', 'b', 'b2', 'c', 'x'].map((id) => ed.shotNumber(clips, id)), [1, 2, 2, 3, 0]);
+});
+check('empty shots are the ones with no video yet, in order', () => {
+  const run = { demo: { clips: [{ id: 'a', mediaId: 'm.mp4' }, { id: 'b' }, { id: 'c', src: '/x.mp4' }, { id: 'd' }] } };
+  assert.deepEqual(plain(ed.emptyShots(run).map((c) => c.id)), ['b', 'd']);
+  assert.equal(ed.hasDemo(run), true);
+  assert.equal(ed.hasDemo({ demo: { clips: [{ id: 'b' }] } }), false);
+});
+check('scroll and time map both ways; past the end stays inside the video', () => {
+  assert.equal(ed.scrollFor(2), 2 * ed.PX);
+  assert.equal(ed.timeFor(ed.PX * 3, 10), 3);
+  assert.ok(ed.timeFor(99999, 10) < 10);
+  assert.equal(ed.timeFor(-50, 10), 0);
+  assert.equal(ed.timeFor(100, 0), 0, 'an empty video stays at 0');
+});
+check('play row clock shows tenths', () => {
+  assert.equal(ed.clockTenths(0), '0:00.0');
+  assert.equal(ed.clockTenths(7.25), '0:07.2');
+  assert.equal(ed.clockTenths(65.99), '1:05.9');
+  assert.equal(ed.clockTenths(-1), '0:00.0');
+});
+check('a pick that undo or delete took away is dropped', () => {
+  const segs = [{ id: 'hook' }, { id: 'c1' }];
+  const texts = [{ id: 't1' }];
+  assert.deepEqual(plain(ed.pickAlive({ kind: 'clip', id: 'c1' }, segs, texts)), { kind: 'clip', id: 'c1' });
+  assert.equal(ed.pickAlive({ kind: 'clip', id: 'gone' }, segs, texts), null);
+  assert.equal(ed.pickAlive({ kind: 'hook' }, [{ id: 'c1' }], texts), null);
+  assert.equal(ed.pickAlive({ kind: 'text', id: 'nope' }, segs, texts), null);
+  assert.equal(ed.toolsFor(null), 'main');
+  assert.equal(ed.toolsFor({ kind: 'clip', id: 'c1' }), 'clip');
+});
+check('split only inside a clip, never a sliver at its edges, never the hook before it is made', () => {
+  const seg = { offset: 6, len: 2, editable: true };
+  assert.equal(ed.canSplitAt(seg, 7), true);
+  assert.equal(ed.canSplitAt(seg, 6.05), false);
+  assert.equal(ed.canSplitAt(seg, 7.95), false);
+  assert.equal(ed.canSplitAt(seg, 9), false);
+  assert.equal(ed.canSplitAt({ ...seg, editable: false }, 7), false);
+  assert.equal(ed.canSplitAt(undefined, 7), false);
+});
+check('texts at the same time go on separate rows; empty texts are not shown', () => {
+  const rows = ed.textRows([{ id: 'a', text: 'x', start: 0, end: 6 }, { id: 'b', text: 'y', start: 1, end: 3 }, { id: 'c', text: 'z', start: 6, end: 8 }, { id: 'd', text: '  ', start: 0, end: 1 }]);
+  assert.deepEqual(plain(rows.map((r) => [r.t.id, r.row])), [['a', 0], ['b', 1], ['c', 0]]);
+});
+check('speeds stay inside the computer slider (0.5 to 2)', () => {
+  for (const v of ed.SPEEDS) assert.ok(v >= 0.5 && v <= 2);
+  assert.ok([...ed.SPEEDS].includes(1));
+});
+check('editor is its own chunk: run-view loads it with dynamic(), never a static import', () => {
+  assert.match(rv, /const PhoneEditor = dynamic\(\(\) => import\("@\/components\/phone-editor"\)/);
+  assert.doesNotMatch(rv, /import \{[^}]*PhoneEditor[^}]*\} from "@\/components\/phone-editor"/);
+  assert.doesNotMatch(src, /from "@\/components\/editor-tools"/, 'never pulls in the computer editor file');
+  assert.doesNotMatch(wiz, /phone-editor/, 'the wizard gets the editor as a prop, so its own file stays small');
+});
+check('Ready opens the editor; back walks to Ready; history knows screen 8', () => {
+  assert.equal(steps.EDIT, 8);
+  assert.equal(steps.screenForPop(8, false), 8);
+  assert.equal(steps.screenForPop(9, false), 1);
+  assert.deepEqual([...steps.stepEntries(5, 8)], [8]);
+  assert.match(wiz, /onDemo=\{\(\) => go\(p\.editor \? EDIT : 6\)\}/);
+  assert.match(wiz, /screen === EDIT && p\.generated && p\.editor\) return <>\{p\.editor\(\(\) => stepBack\(5\)\)\}/);
+});
+check('undo goes through run-view restore (hook, demo, texts and sounds at once)', () => {
+  assert.match(rv, /editor=\{\(back\) => \(\s*<PhoneEditor[\s\S]*?onRestore=\{\(x\) => \{ dropQueuedLayers\(\); save\(\{ hook: x\.hook, demo: x\.demo, texts: x\.texts, sounds: x\.sounds, sound: null \}\); \}\}/);
+  assert.match(src, /const act = \(fn: \(\) => void\) => \{\s*setPast\(\(s\) => pushSnap\(s, snap\(\)\)\);\s*setFuture\(\[\]\);/);
+});
+check('no shots yet: the script shots go in as free slots, never a new script (no paid call)', () => {
+  const block = rv.slice(rv.indexOf('onStartShots={() => {'), rv.indexOf('onStartShots={() => {') + 400);
+  assert.match(block, /if \(demoClips\(cur\)\.length\) return;/);
+  assert.match(block, /shotList\(source, cur\)/);
+  assert.doesNotMatch(block, /requestScript|writeScript|fetch\(/);
+});
+check('one clock for both previews (the editor never drifts from the watch-only preview)', () => {
+  assert.match(prev, /export function usePreviewClock\(total: number, playing: boolean, setPlaying/);
+  assert.match(prev, /const \{ t, setT, masterRef \} = usePreviewClock\(total, playing, setPlaying\);/);
+  assert.match(src, /usePreviewClock\(total, playing, setPlaying\)/);
+});
+check('filmstrips are still pictures, never one video per frame', () => {
+  const strip = src.slice(src.indexOf('function Strip('), src.indexOf('function Tools('));
+  assert.doesNotMatch(strip, /<video/);
+});
+check('film it opens the camera; from your phone allows several', () => {
+  assert.match(src, /accept="video\/\*" capture="environment"/);
+  assert.match(src, /accept="video\/\*" multiple/);
+});
+check('copy: no dashes, no Claude, no hook counts, no publish-ready', () => {
+  for (const f of [src, read('src/lib/phone-editor.ts')]) {
+    const text = [...f.matchAll(/>([^<>{}]+)</g)].map((m) => m[1]).join(' ') + [...f.matchAll(/"([^"]*[a-z][^"]*)"/g)].map((m) => m[1]).join(' ');
+    assert.doesNotMatch(text, /[\u2013\u2014]/);
+    assert.doesNotMatch(text, /Claude|publish-ready|hooks? left/i);
+  }
+});
+check('text bars and tools are big enough to tap (32 px and up)', () => {
+  assert.match(src, /className="absolute flex h-8 items-center/);
+  assert.match(src, /min-h-\[60px\] flex-col/);
+});
+
+console.log(`phone-editor: ${n} checks pass`);

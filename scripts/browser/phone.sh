@@ -37,7 +37,16 @@ cat > "$WORK/.data/db.json" <<JSON
 {"id":"aaaaaaaa-3333-4333-8333-333333333333","title":"Habit app hook","createdAt":"2026-11-29T10:00:00Z","updatedAt":"2026-11-29T10:00:00Z","sourceRefId":"ref-ig-1",
  "product":{"url":"https://budget.example","brief":$BRIEF,"at":"$NOW"},
  "hook":{"mode":"upload","text":"","clip":null,"avatarIndex":null,"variationIndex":null,"source":"library"},
- "demo":{"clip":null,"frame":"none","mode":"clips","clips":[]},"texts":[],"project":null}]}
+ "demo":{"clip":null,"frame":"none","mode":"clips","clips":[]},"texts":[],"project":null},
+{"id":"aaaaaaaa-4444-4444-8444-444444444444","title":"Budget app reel","createdAt":"$NOW","updatedAt":"$NOW","sourceRefId":"ref-ig-1",
+ "product":{"url":"https://budget.example","brief":$BRIEF,"at":"$NOW"},
+ "hook":{"mode":"upload","text":"creators: Am I late or is this new?","clip":null,"avatarIndex":0,"variationIndex":null,"face":{"kind":"character","id":"mei"},"generated":{"src":"/api/media/$H.mp4","seconds":6,"at":"$NOW"}},
+ "demo":{"clip":null,"frame":"none","mode":"clips","clips":[
+  {"id":"c1","label":"Show the problem","camera":"Over your shoulder, screen fills the frame","steps":["Open the old, messy way"],"text":"doing this by hand again","target":2,"mediaId":"$H.mp4","seconds":6,"start":0,"end":2},
+  {"id":"c2","label":"Open your product","camera":"Same angle, phone steady","text":"then I found this","target":1.5,"mediaId":"$H.mp4","seconds":6,"start":1,"end":3},
+  {"id":"c3","label":"The magic moment","camera":"Closer, button in frame","steps":["Click the main button","Film until the result shows"],"text":"one click...","target":3},
+  {"id":"c4","label":"The result","camera":"Slow push in","text":"how is this free","target":2}]},
+ "texts":[{"id":"t1","text":"creators: Am I late or is this new?","start":0,"end":6,"x":50,"y":20,"size":6,"font":"Inter","color":"#ffffff","style":"outline"},{"id":"t2","text":"doing this by hand again","start":6,"end":8,"x":50,"y":70,"size":6,"font":"Inter","color":"#ffffff","style":"outline"}],"project":null}]}
 JSON
 # More library reels, one of each app kind, so the hook step shows real chips and a full grid (phone plan Phase 4).
 python3 - "$WORK/.data/db.json" <<'PY'
