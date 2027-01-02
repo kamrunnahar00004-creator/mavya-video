@@ -38,7 +38,9 @@ check('tall screenshots fill the frame (plain) or sit in a phone; wide ones are 
   const phone = S.screenRect('device', 1170, 2532);
   assert.ok(phone.h < S.H && phone.x > 0);
   const web = S.screenRect('plain', 2880, 1800);
-  assert.ok(web.w > S.W && web.h < S.H * 0.7);
+  // Big enough to read on a phone (live reels 2027-01-02: at 44% the laptop words were unreadable).
+  assert.ok(web.w > S.W && web.h >= S.H * 0.65 && web.h < S.H * 0.75);
+  assert.ok(S.screenRect('device', 2880, 1800).h >= S.H * 0.5);
   const laptop = S.screenRect('device', 2880, 1800);
   assert.ok(laptop.h < web.h);
 });
@@ -68,6 +70,8 @@ check('the clip is a silent 1080x1920 30 fps H.264 mp4, made in the browser (no 
   assert.match(lib, /new File\(\[buf\], `\$\{base\}\.mp4`, \{ type: "video\/mp4" \}\)/);
   assert.doesNotMatch(lib, /fetch\(|addAudioTrack/);
   assert.match(lib, /typeof VideoEncoder === "undefined"/);
+  // The picture behind a framed shot stays faint (it read as a ghost copy of the screen).
+  assert.match(lib, /c\.globalAlpha = 0\.1;/);
 });
 check('editor: Screenshots on every empty shot; baking runs inside the uploading mark, then the normal upload', () => {
   assert.match(src, /onShots=\{\(id\) => void openShots\(id\)\}/);

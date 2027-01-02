@@ -63,9 +63,10 @@ export function screenRect(look: ShotLook, iw: number, ih: number): Rect {
     const w = h * a;
     return { x: (W - w) / 2, y: (H - h) / 2 - 10, w, h };
   }
-  // Wide (a website). A close-up like filming the laptop: plain 58% of the height (wider than the frame, the camera
-  // pans toward the tap); device 44%, so the laptop edge shows.
-  const h = H * (look === "plain" ? 0.58 : 0.44);
+  // Wide (a website). A close-up like filming the laptop, as the top demos (screen about 70% of the frame): plain 68%
+  // of the height (wider than the frame, the camera pans toward the tap); device 52%, the laptop edges past the frame.
+  // Smaller, the words can't be read on a phone (live reels 2027-01-02).
+  const h = H * (look === "plain" ? 0.68 : 0.52);
   const w = h * a;
   return { x: (W - w) / 2, y: (H - h) / 2, w, h };
 }
@@ -152,13 +153,14 @@ export function drawFrame(c: Ctx, img: CanvasImageSource, t: number, s: ShotSpec
   c.fillRect(0, 0, W, H);
   if (!(tall && s.look === "plain")) {
     const bs = Math.max(W / s.iw, H / s.ih) * 1.25;
-    c.globalAlpha = 0.22;
+    // Faint: stronger, it read as a ghost copy of the screen (live reels 2027-01-02).
+    c.globalAlpha = 0.1;
     c.drawImage(img, (W - s.iw * bs) / 2, (H - s.ih * bs) / 2, s.iw * bs, s.ih * bs);
     c.globalAlpha = 1;
     const g = c.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, "rgba(11,13,18,0.55)");
-    g.addColorStop(0.5, "rgba(11,13,18,0.25)");
-    g.addColorStop(1, "rgba(11,13,18,0.7)");
+    g.addColorStop(0, "rgba(11,13,18,0.75)");
+    g.addColorStop(0.5, "rgba(11,13,18,0.5)");
+    g.addColorStop(1, "rgba(11,13,18,0.8)");
     c.fillStyle = g;
     c.fillRect(0, 0, W, H);
   }
