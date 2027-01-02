@@ -20,7 +20,7 @@ import { reconcileGeneration } from "@/lib/generation-edit";
 import { shiftSounds, soundPieces } from "@/lib/sound";
 import { deleteSelection, insertClipsChange, partsChange } from "@/lib/edit-ops";
 
-import { type Seg, clipGroup, clipSrc, cutOutTexts, exampleShots, containTexts, demoClips, hookIn, hookSegment, moveClipPiece, removeDemoClip, roomForHook, videoLength, remapLayers, remapTexts, retimeTexts, runSteps, shotList, snapTexts, timeline } from "@/lib/edit";
+import { type Seg, clipGroup, clipSrc, cutOutTexts, exampleShots, containTexts, demoClips, hookIn, hookSegment, moveClipPiece, removeDemoClip, roomForHook, videoLength, remapLayers, remapTexts, retimeTexts, needsProductKind, runSteps, shotList, snapTexts, timeline } from "@/lib/edit";
 
 import { loadFiles } from "@/lib/files-client";
 import { AVATAR_TONES, STALE_RUN_EVENT, abandonCopy, adoptGeneratedVersion, hookTextItem, generationFollows, refusedByGeneration, setEditVersion, takeRefusedSections, unsavedSections, TEXT_Y, clipFromAsset, clipFromFile, saveStateOf, saveErrorOf, subscribeSaves, flushRunSaves, waitRunSaves, patchRun, remixHook, round1, runTexts, uid, uploadFile } from "@/lib/client";
@@ -1621,10 +1621,13 @@ export function RunView() {
               onRemoveText={removeText}
               onPieces={(sounds) => save({ sounds, sound: null })}
               onDeleteClip={deleteClip}
-              onStartShots={() => {
+              needsKind={needsProductKind(run, source)}
+              onStartShots={(kind) => {
                 const cur = runRef.current ?? run;
                 if (demoClips(cur).length) return;
-                save({ demo: { ...cur.demo, mode: "clips", clips: shotList(source, cur).map((x) => ({ ...x, id: uid() })) } });
+                // The answer to "What are you showing?" is saved with the shots it shaped (general steps in its words).
+                const next = kind ? { ...cur, productKind: kind } : cur;
+                save({ ...(kind ? { productKind: kind } : {}), demo: { ...cur.demo, mode: "clips", clips: shotList(source, next).map((x) => ({ ...x, id: uid() })) } });
               }} />
           )}
         />

@@ -7,7 +7,7 @@ const roundTime = (n: number) => Math.round(n * 1000) / 1000;
  * so a caption made for a clip can start a fraction of a millisecond after it: within 1 ms counts as the same moment.
  */
 export const showsAt = (x: { start: number; end: number }, t: number) => t >= x.start - 0.001 && t < x.end - 0.001;
-import type { DemoClip, Part, Reference, Run, TextLayer } from "@/lib/types";
+import type { DemoClip, Part, ProductKind, Reference, Run, TextLayer } from "@/lib/types";
 import { type ClipLayer, type Place, MAX_LAYERS, fitLayers, layerSpeed, splitLayers } from "@/lib/layers";
 
 /**
@@ -562,6 +562,44 @@ export function exampleShots(source: Reference | null): ((NonNullable<DemoClip["
   });
 }
 
+/** Step 1 told Mavya about the product: a website read, the seller's own words, or screens of it. */
+export function knowsProduct(run: Run): boolean {
+  return Boolean(run.product?.brief || run.productNotes?.trim() || run.productScreens?.length);
+}
+
+/**
+ * Ask "What are you showing?" before the demo's shots go in (founder 2027-01-02): step 1 gave nothing, no script
+ * was written for this product and the seller has not answered (or skipped) yet.
+ */
+export function needsProductKind(run: Run, source: Reference | null): boolean {
+  if (knowsProduct(run) || run.productKind || demoClips(run).length) return false;
+  if (run.script?.shots.length && run.script.refId === (source?.id ?? null)) return false;
+  return Boolean(source?.recipe?.demo?.shots?.length);
+}
+
+/** Words for each kind of product (12-year-old simple, no other product's buttons). */
+const KIND_WORDS: Record<ProductKind, { camera: string; open: string[]; act: string; end: string }> = {
+  app: { camera: "Hold your phone close. Its screen fills the picture.", open: ["Open your app", "Let it load"], act: "Tap the main button", end: "Show what your app made" },
+  web: { camera: "Film your laptop screen from behind your shoulder.", open: ["Type your website", "Let the page load"], act: "Click the main button", end: "Show what your website made" },
+  other: { camera: "Hold it close to the camera, in good light.", open: ["Pick up your product", "Show it to the camera"], act: "Use it, one clear move", end: "Show the result" },
+  skip: { camera: "Keep the phone steady. Your product fills the picture.", open: ["Open your product", "Let it load"], act: "Do the main thing, one tap", end: "Show the result" },
+};
+const MIDDLE = ["Do the main thing", "Show the next step", "One more step"];
+
+/** General shots in the viral reel's rhythm: open it, 1 to 3 one-action steps, then the result (top demos: 3 to 5 shots). */
+export function generalShots(kind: ProductKind, recipe: { seconds?: number; example?: NonNullable<DemoClip["example"]> }[]): Omit<DemoClip, "id">[] {
+  const w = KIND_WORDS[kind];
+  const n = Math.max(3, Math.min(5, recipe.length));
+  const secs = (i: number) => Math.round(Math.max(1.5, Math.min(4, recipe[i]?.seconds ?? 2.5)) * 10) / 10;
+  return Array.from({ length: n }, (_, i) => {
+    const last = i === n - 1;
+    const base = { target: secs(i), camera: w.camera, text: "", ...(recipe[i]?.example ? { example: recipe[i].example } : {}) };
+    if (i === 0) return { ...base, label: "Open it", hint: `About ${secs(i)} seconds.`, steps: w.open };
+    if (last) return { ...base, label: "Show the result", hint: `The best part. Hold it about ${secs(i)} seconds.`, steps: [w.end, "End on the best part"] };
+    return { ...base, label: MIDDLE[i - 1], hint: `One move, about ${secs(i)} seconds.`, steps: [w.act] };
+  });
+}
+
 /** Shot list for "Build it clip by clip": from the hook's analysis when there is one, else a proven default
  *  for the reaction + demo format (phone filming the laptop). Suggested texts are samples until the AI writes them per product. */
 export function shotList(source: Reference | null, run?: Run): Omit<DemoClip, "id">[] {
@@ -573,6 +611,10 @@ export function shotList(source: Reference | null, run?: Run): Omit<DemoClip, "i
   // With no script yet, each recipe shot is its own "Like this" example (its moment in the library reel).
   const code = reelCode(source?.sourceUrl);
   const own = (s: { start?: number; end?: number }) => (code && typeof s.start === "number" && typeof s.end === "number" && s.end > s.start ? { example: { code, start: s.start, end: s.end } } : {});
+  // Nothing known about the seller's product: the viral reel's steps name another product's screens and buttons
+  // (founder 2027-01-02: "i didn't add any website so how are you telling me how to film?"). Keep its shot count,
+  // timing and "Like this" moments; every word is general, in the kind the seller picked.
+  if (fromRecipe?.length && run && !knowsProduct(run)) return generalShots(run.productKind ?? "skip", fromRecipe.map((s) => ({ seconds: s.seconds, ...own(s as { start?: number; end?: number }) })));
   if (fromRecipe?.length) return fromRecipe.map((s) => ({ label: s.label, hint: s.hint, target: s.seconds, camera: s.camera, steps: s.steps, text: s.text, ...own(s as { start?: number; end?: number }) }));
   return [
     { label: "Show the problem", target: 2, camera: "Over your shoulder, screen fills the frame", steps: ["Open the old, messy way", "Scroll so it looks endless"], text: "doing this by hand again 😩" },

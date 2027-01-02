@@ -97,9 +97,11 @@ check('undo goes through run-view restore (hook, demo, texts and sounds at once)
   assert.match(src, /const act = \(fn: \(\) => void\) => \{\s*setPast\(\(s\) => pushSnap\(s, snap\(\)\)\);\s*setFuture\(\[\]\);/);
 });
 check('no shots yet: the script shots go in as free slots, never a new script (no paid call)', () => {
-  const block = rv.slice(rv.indexOf('onStartShots={() => {'), rv.indexOf('onStartShots={() => {') + 400);
+  const at = rv.indexOf('onStartShots={(kind) => {');
+  assert.ok(at > 0);
+  const block = rv.slice(at, at + 600);
   assert.match(block, /if \(demoClips\(cur\)\.length\) return;/);
-  assert.match(block, /shotList\(source, cur\)/);
+  assert.match(block, /shotList\(source, next\)/);
   assert.doesNotMatch(block, /requestScript|writeScript|fetch\(/);
 });
 check('one clock for both previews (the editor never drifts from the watch-only preview)', () => {

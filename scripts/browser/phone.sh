@@ -76,6 +76,22 @@ for n in range(1, 7):
   d["runs"].append(r)
 json.dump(d, open(p, "w"))
 PY
+# A done hook with no product (step 1 skipped) on a reel whose recipe names another product's steps: the editor asks
+# "What are you showing?" first (founder 2027-01-02).
+python3 - "$WORK/.data/db.json" <<'PY'
+import json, sys, copy
+p = sys.argv[1]; d = json.load(open(p))
+ref = copy.deepcopy(d["references"][0]); ref["id"] = "ref-ig-kind"
+ref["recipe"] = {"demo": {"shots": [
+  {"label": "Trigger quick shortcut", "hint": "Over-the-shoulder POV at a store display.", "camera": "Over-the-shoulder POV", "steps": ["Tap the back cover"], "text": "triple tap", "seconds": 3, "start": 3, "end": 6},
+  {"label": "Input expense details", "steps": ["Type the price"], "seconds": 4, "start": 6, "end": 10},
+  {"label": "Live balance update", "steps": ["Film the dashboard"], "seconds": 3, "start": 10, "end": 13}]}}
+d["references"].append(ref)
+src = next(r for r in d["runs"] if r["id"] == "aaaaaaaa-1111-4111-8111-111111111111")
+r = copy.deepcopy(src); r["id"] = "aaaaaaaa-6666-4666-8666-666666666666"; r["title"] = "No product reel"; r["product"] = None; r["sourceRefId"] = "ref-ig-kind"
+d["runs"].append(r)
+json.dump(d, open(p, "w"))
+PY
 NODE_DIR="$(dirname "$(command -v node)")"
 (cd "$WORK" && exec setsid env -i HOME="$HOME" PATH="/usr/local/bin:/usr/bin:/bin:$NODE_DIR" npx next dev -p $PORT > "$WORK/dev.log" 2>&1) &
 SERVER=$!

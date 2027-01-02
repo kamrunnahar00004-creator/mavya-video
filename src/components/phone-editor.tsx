@@ -7,7 +7,7 @@
  * Loaded only when opened (its own chunk), so the wizard stays small.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AArrowDown, AArrowUp, Share2, ArrowLeft, Check, Download, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Scissors, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Lightbulb, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
+import { AArrowDown, AArrowUp, Share2, ArrowLeft, Check, Download, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Scissors, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Laptop, Lightbulb, Package, Smartphone, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
 import { ClipLayers } from "@/components/clip-layers";
 import { SegmentVideos, SyncedAudio, TextOverlay, claimPlayback, soundAt, usePlaybackClaims, usePreviewClock } from "@/components/run-preview";
 import { Sheet, useSheetHistory } from "@/components/phone-hook-step";
@@ -27,7 +27,7 @@ import { markUploads, subscribeUploads, uploadsFor } from "@/lib/phone-uploads";
 import { thumbOf } from "@/lib/thumb";
 import { PHONE_COLORS, PHONE_FONTS, PHONE_LOOKS, autoSecond, colorPatch, lookOf, lookPatch, textLook } from "@/lib/text-styles";
 import { NEW_TEXT_FONT, fontCss } from "@/lib/studio-data";
-import { type Clip, type DemoClip, type Part, type Reference, type Run, type SoundPiece, type TextLayer, fmtViews } from "@/lib/types";
+import { type Clip, type DemoClip, type Part, type ProductKind, type Reference, type Run, type SoundPiece, type TextLayer, fmtViews } from "@/lib/types";
 
 const INK = "#0d1117";
 const BAR = "#161b22";
@@ -57,7 +57,9 @@ export type PhoneEditorProps = {
   onPlaceMany: (clips: Clip[], slots: string[]) => string[];
   onDeleteClip: (clipId: string) => void;
   /** No shots yet: put the script's shots in as empty slots (free; never writes a new script). */
-  onStartShots: () => void;
+  onStartShots: (kind?: ProductKind) => void;
+  /** Step 1 gave nothing: ask "What are you showing?" before the shots go in (needsProductKind). */
+  needsKind?: boolean;
   onPatchText: (id: string, patch: Partial<TextLayer>) => void;
   onAddText: (afterId: string | null, window: [number, number], text?: string, template?: TextLayer, look?: Partial<TextLayer>) => void;
   onRemoveText: (id: string) => void;
@@ -93,12 +95,22 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const empty = emptyShots(run);
 
   // No shots yet: the script's shots go in once, as slots to fill.
+  // Step 1 gave nothing: the shots wait for "What are you showing?" (founder 2027-01-02; Codex: ask before they go in).
+  // Asked only when the editor opens with no shots: deleting the last clip later never brings it back over the
+  // editor (Codex 2027-01-02: it blocked Undo).
   const started = useRef(false);
+  const [askAtOpen] = useState(() => Boolean(p.needsKind) && !clips.length);
+  const askKind = askAtOpen && !clips.length;
   useEffect(() => {
-    if (started.current || clips.length) return;
+    if (started.current || clips.length || askKind) return;
     started.current = true;
     p.onStartShots();
-  }, [clips.length, p]);
+  }, [clips.length, askKind, p]);
+  const answerKind = (kind: ProductKind) => {
+    if (started.current) return;
+    started.current = true;
+    p.onStartShots(kind);
+  };
 
   const [playing, setPlaying] = useState(false);
   usePlaybackClaims("phone-editor", setPlaying);
@@ -390,6 +402,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const tools = toolsFor(pick);
   const firstEmpty = empty[0] ?? null;
   const showStart = !hasDemo(run) && !pick;
+
+  if (askKind) return <KindPage onBack={p.nav.back} onPick={answerKind} />;
 
   return (
     <div className="flex h-full flex-col overflow-hidden text-white" style={{ background: INK }}>
@@ -763,6 +777,39 @@ function Strip({ src, still, w }: { src: string | null; still: string | null; w:
   );
   if (!src) return null;
   return <span className="flex h-full">{Array.from({ length: n }, (_, i) => <ThumbImg key={i} src={src} className="h-full min-w-0 flex-1 object-cover" />)}</span>;
+}
+
+/**
+ * "What are you showing?" (founder 2027-01-02): step 1 gave no website or words, so the shots would otherwise copy
+ * another product's steps. One tap picks the kind; Skip gives general steps. Asked once, before the shots go in.
+ */
+function KindPage({ onBack, onPick }: { onBack: () => void; onPick: (k: ProductKind) => void }) {
+  const rows: { k: ProductKind; icon: React.ComponentType<{ className?: string }>; name: string; sub: string }[] = [
+    { k: "app", icon: Smartphone, name: "Phone app", sub: "Something people use on their phone" },
+    { k: "web", icon: Laptop, name: "Website", sub: "Something people use in a browser" },
+    { k: "other", icon: Package, name: "Something else", sub: "A thing you can hold, or a service" },
+  ];
+  return (
+    <div role="dialog" aria-modal="true" aria-label="What are you showing?" className="flex h-full flex-col overflow-hidden text-white" style={{ background: INK }}>
+      <div className="flex shrink-0 items-center px-2 pt-[max(4px,env(safe-area-inset-top))]" style={{ height: 52 }}>
+        <button type="button" onClick={onBack} aria-label="Back" className="flex h-11 w-11 items-center justify-center"><ArrowLeft className="h-6 w-6" /></button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-[max(24px,env(safe-area-inset-bottom))]">
+        <h2 style={{ color: "#fff" }} className="mt-2 text-[26px] font-black leading-tight tracking-[-0.02em]">What are you showing?</h2>
+        <p className="mt-1.5 text-[15.5px] text-white/75">So we show you the right shots to film.</p>
+        <div className="mt-5 space-y-2.5">
+          {rows.map(({ k, icon: Icon, name, sub }) => (
+            <button key={k} type="button" onClick={() => onPick(k)} className="flex min-h-[68px] w-full items-center gap-3.5 border-2 border-white/15 bg-white/[0.04] px-4 py-3 text-left active:bg-white/10">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center bg-white/10"><Icon className="h-6 w-6" /></span>
+              <span className="min-w-0 flex-1"><span className="block text-[17px] font-bold">{name}</span><span className="block text-[14px] text-white/65">{sub}</span></span>
+              <ChevronRight className="h-5 w-5 shrink-0 text-white/50" />
+            </button>
+          ))}
+        </div>
+        <button type="button" onClick={() => onPick("skip")} className="mt-4 flex min-h-11 w-full items-center justify-center text-[15px] font-bold" style={{ color: LINK }}>Skip for now</button>
+      </div>
+    </div>
+  );
 }
 
 /** Bottom tools, always with words. */

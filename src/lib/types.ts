@@ -187,6 +187,7 @@ export type Project = {
 
 /* ---------- Runs ---------- */
 
+export type ProductKind = "app" | "web" | "other" | "skip";
 export type HookMode = "upload" | "avatar";
 export type TextPos = "top" | "center" | "bottom";
 /** Which face goes on the hook: the user's photo or one of the AI faces (face swap, not connected yet). */
@@ -332,6 +333,8 @@ export type Run = {
   productScreens?: string[];
   /** Step 1's optional context box: the seller's own words about the product (who it's for, the main feature, what to show). */
   productNotes?: string;
+  /** What the seller shows when step 1 gave nothing (founder 2027-01-02): asked once before the demo; "skip" = general steps. */
+  productKind?: ProductKind;
   /** The script for this product and hook (POST /api/runs/[id]/script), modelled on the library's analyzed hooks. */
   script?: VideoScript | null;
   /** On-screen texts with timing. The one with id "hook" mirrors hook.text. Absent on older runs. */
