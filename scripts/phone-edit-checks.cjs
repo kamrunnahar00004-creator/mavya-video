@@ -62,10 +62,25 @@ check('saved, exported and compared: validation, the export spec, My files plain
   assert.match(route, /\.\.\.\(upload \? \{ whole: true \} : \{\}\)/);
   assert.match(fs.readFileSync('render/render.mjs', 'utf8'), /const tone = \(pl \|\| seg0\.whole\) && src\?\.hdr \? \[TONEMAP\] : \[\];/);
 });
+check('an Edit whose clip Undo took away closes (Redo never pops it open)', () => {
+  const ed = fs.readFileSync('src/components/phone-editor.tsx', 'utf8');
+  assert.match(ed, /if \(to && sheet\?\.kind === "edit" && sheet\.id !== "hook" && !to\.demo\.clips\?\.some\(\(c\) => c\.id === sheet\.id\)\) setSheet\(null\);/);
+  assert.ok(/freshEdit\(prev\);\n\s*p\.onRestore\(prev\);/.test(ed) && /freshEdit\(next\);\n\s*p\.onRestore\(next\);/.test(ed));
+});
+check('computer Place, Crop and Reset all respect a phone turn (no stretched export)', () => {
+  // Verification 2027-01-02: a box built from the file's own shape stretched a turned clip in both exports.
+  assert.match(desk, /const clipRatio = \(seg: Seg, a: Partial<Adjust> \| undefined = seg\.adjust\) => \{ const r = ratios\[seg\.src \?\? ""\]; return r \? turnedRatio\(r, rotOf\(a\)\) : null; \};/);
+  assert.equal((desk.match(/const ratio = clipRatio\(selSeg, selAdj\);/g) || []).length, 2);
+  // Reset all keeps a phone turn (no Rotate there; undoing it would leave the box the wrong shape, Codex).
+  assert.match(desk, /\{isAdjusted\(\{ \.\.\.value, rotate: 0 \}\) && \(\n\s*<button type="button" onClick=\{\(\) => onChange\(\{ \.\.\.NO_ADJUST, rotate: value\?\.rotate \?\? 0 \}\)\}/);
+  assert.match(desk, /open \|\| isAdjusted\(\{ \.\.\.value, rotate: 0 \}\) \? "border-accent/);
+});
 check('preview, desktop and browser export all turn first (the look sits on the box)', () => {
   assert.match(preview, /const rot = s\.editable \? rotOf\(own\) : 0;/);
-  assert.match(preview, /player\(turnBox\(rot, FRAME_RATIO\)\)/);
-  assert.match(preview, /<div className="absolute" style=\{cropPlacement\(s\.place\)\}>\{player\(turnBox\(rot, s\.place\.ratio\)\)\}<\/div>/);
+  // One tree for every editable clip: a turn, Fit or Reset never swaps the video (no reload, no black flash).
+  assert.match(preview, /if \(s\.place \|\| s\.editable\) \{/);
+  assert.match(preview, /<div className="absolute" style=\{s\.place \? cropPlacement\(s\.place\) : FULL_PICTURE\}>/);
+  assert.match(preview, /\{player\(turnBox\(rot, s\.place \? s\.place\.ratio : FRAME_RATIO\)\)\}/);
   assert.match(desk, /rot \? turnBox\(rot, FRAME_RATIO\) : look/);
   assert.match(desk, /turnedRatio\(v\.videoWidth \/ v\.videoHeight, rotOf\(seg\.adjust\)\)/);
   assert.match(bex, /const rot = \(\(\(track\.rotation \+ turned\) % 360\) \+ 360\) % 360;/);
@@ -82,9 +97,9 @@ check('phone tools: clip Replace, Edit, Split, Speed, Delete; hook Replace (Make
 check('Edit: one undo step per visit, merged changes, Undo starts it again, Fit follows a turn', () => {
   assert.match(src, /const once = \(fn: \(\) => void\) => \{ if \(editSnap\.current\) return fn\(\); editSnap\.current = true; act\(fn\); \};/);
   assert.match(src, /const next = \{ \.\.\.adjustOf\(s\), \.\.\.patch \};/);
-  assert.match(src, /const freshEdit = \(\) => \{ editSnap\.current = false; editLive\.current = \{\}; editGen\.current\+\+; \};/);
-  assert.match(src, /freshEdit\(\);\n\s*p\.onRestore\(prev\);/);
-  assert.match(src, /freshEdit\(\);\n\s*p\.onRestore\(next\);/);
+  assert.match(src, /const freshEdit = \(to\?: Snap\) => \{\n    editSnap\.current = false; editLive\.current = \{\}; editGen\.current\+\+;/);
+  assert.match(src, /freshEdit\(prev\);\n\s*p\.onRestore\(prev\);/);
+  assert.match(src, /freshEdit\(next\);\n\s*p\.onRestore\(next\);/);
   // Rotate never waits (fast taps all count); a fitted box takes the other shape; Fit drops a late answer.
   assert.match(src, /adjustNow\(s, \{ rotate \}, pl \? \(\) => p\.onFit\(s\.id, placeFit\(1 \/ pl\.ratio\)\) : undefined\);/);
   assert.doesNotMatch(src.slice(src.indexOf('const rotateSeg'), src.indexOf('const fitSeg')), /await/);
@@ -131,5 +146,21 @@ check('Edit: one undo step per visit, merged changes, Undo starts it again, Fit 
       });
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // Memory check (founder 2027-01-02): the phone harness keeps a long edit session page that fails when memory,
+  // page parts or listeners keep growing once garbage is cleared.
+  check('phone harness has the long edit session memory page', () => {
+    const shots = fs.readFileSync('scripts/browser/phone-shots.mjs', 'utf8');
+    assert.ok(shots.includes('["edit-heap"') && shots.includes('sel.startsWith("heap:")') && shots.includes('HeapProfiler.collectGarbage') && shots.includes('Memory.getDOMCounters') && shots.includes('did not make every edit') && shots.includes('could not clear garbage') && shots.includes("return 'all'"));
+    assert.ok(fs.readFileSync('scripts/browser/phone.sh', 'utf8').includes('cccc-4ccc-8ccc-ccccccccccc'));
+  });
+  // Pages that change a reel use their own copy per phone size (a MATRIX run saw another size's edits, 2027-01-02).
+  check('phone pages that change a reel use a per-size copy', () => {
+    const shots = fs.readFileSync('scripts/browser/phone-shots.mjs', 'utf8'), sh = fs.readFileSync('scripts/browser/phone.sh', 'utf8');
+    for (const page of ['edit-drag-trim', 'edit-drag-undo', 'edit-reorder', 'edit-reorder-hold', 'edit-reorder-touch', 'edit-reorder-swipe', 'edit-kind', 'edit-kind-web', 'edit-heap', 'edit-rotate', 'edit-adjust', 'edit-adjust-undo', 'edit-rotate-fast']) {
+      const m = new RegExp(`\\["${page}", "([^"]+)"`).exec(shots);
+      assert.ok(m && m[1].endsWith('{n}'), `${page} uses a per-size reel`);
+    }
+    assert.ok(sh.includes('[f"d00{j}-4d00-8d00-d000000000{j}" for j in range(1, 7)]') && sh.includes('"6601-4660-8660-66000000000"') && sh.includes('"6602-4660-8660-66000000000"'));
+  });
   console.log(`phone-edit-checks: ${n} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });

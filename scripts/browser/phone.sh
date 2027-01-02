@@ -78,7 +78,8 @@ for n in range(1, 7):
   r = copy.deepcopy(src); r["id"] = f"aaaaaaaa-5555-4555-8555-55555555555{n}"; r["title"] = "Check shots reel"
   d["runs"].append(r)
   # Edit pages that change the reel (batch B): their own copy per phone size, so a size never sees another's edit.
-  for fam in ("8888-4888-8888-88888888888", "9999-4999-8999-99999999999", "bbbb-4bbb-8bbb-bbbbbbbbbbb"):
+  # Drag trim and hold-drag pages (batches A and F) too: d00<j>, one family per page.
+  for fam in ("8888-4888-8888-88888888888", "9999-4999-8999-99999999999", "bbbb-4bbb-8bbb-bbbbbbbbbbb", "cccc-4ccc-8ccc-ccccccccccc", *[f"d00{j}-4d00-8d00-d000000000{j}" for j in range(1, 7)]):
     r = copy.deepcopy(src); r["id"] = f"aaaaaaaa-{fam}{n}"; r["title"] = "Edit reel"
     d["runs"].append(r)
 json.dump(d, open(p, "w"))
@@ -97,6 +98,10 @@ d["references"].append(ref)
 src = next(r for r in d["runs"] if r["id"] == "aaaaaaaa-1111-4111-8111-111111111111")
 r = copy.deepcopy(src); r["id"] = "aaaaaaaa-6666-4666-8666-666666666666"; r["title"] = "No product reel"; r["product"] = None; r["sourceRefId"] = "ref-ig-kind"
 d["runs"].append(r)
+# Its own copy per phone size and page for a MATRIX run (answering the question on one size put shots in for all).
+for n in range(1, 7):
+  for j, fam in ((0, "6601-4660-8660-66000000000"), (1, "6602-4660-8660-66000000000")):
+    c = copy.deepcopy(r); c["id"] = f"aaaaaaaa-{fam}{n}"; d["runs"].append(c)
 json.dump(d, open(p, "w"))
 PY
 # Reels for screenshots into shots (batch E): a done hook, no clips yet, so the editor puts in empty shots.

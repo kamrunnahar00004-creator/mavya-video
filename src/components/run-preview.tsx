@@ -261,6 +261,8 @@ export function WarmthFilter({ adjust }: { adjust?: Partial<Adjust> | null }) {
  * at a crawl made it worse (Chrome restarts a video's sound clock when its speed comes back up: a 0.3 s freeze at
  * the join and 0.5 s after it), so the next one waits paused.
  */
+const FULL_PICTURE: React.CSSProperties = { left: 0, top: 0, width: "100%", height: "100%" };
+
 export function SegmentVideos({ segs, seg, at, piece, playing, masterRef }: { segs: Seg[]; seg: Seg; at: number; piece: number; playing: boolean; /** Set: the clock follows the playing video. */ masterRef?: Master }) {
   const rateOf = (s: Seg) => (s.editable ? speedOf(s.adjust) : 1);
   const nextSeg = segs.slice(segs.indexOf(seg) + 1).find((s) => s.src);
@@ -289,7 +291,9 @@ export function SegmentVideos({ segs, seg, at, piece, playing, masterRef }: { se
         // Turned (phone Edit, batch B): the video turns inside its box; the look (zoom, flip, colour) is on the box,
         // so it works on the turned picture, like both exports.
         const rot = s.editable ? rotOf(own) : 0;
-        if (s.place || rot) {
+        // An editable clip always keeps the same parts (box, look, picture, video), so a turn, Fit or Reset never swaps
+        // the video for a new one (a reload and a black flash; verification 2027-01-02).
+        if (s.place || s.editable) {
           const b = s.place ? boxOf(s.place) : { x: 0, y: 0, w: 100, h: 100 };
           const player = (style: React.CSSProperties | undefined) => (
             <SyncedVideo
@@ -308,10 +312,11 @@ export function SegmentVideos({ segs, seg, at, piece, playing, masterRef }: { se
           return (
             <div key={`${s.id}|${s.src}|${i}`} className="pointer-events-none absolute overflow-hidden" style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, opacity: now ? 1 : 0 }}>
               <div className="absolute inset-0" style={look}>
-                {!rot ? player(cropPlacement(s.place!))
-                  // Placed and turned: the whole turned picture sits where the crop puts it; the video turns in it.
-                  : s.place ? <div className="absolute" style={cropPlacement(s.place)}>{player(turnBox(rot, s.place.ratio))}</div>
-                  : player(turnBox(rot, FRAME_RATIO))}
+                {/* The whole picture sits where the crop puts it (the full frame when not placed); turned, the video
+                    turns inside it. */}
+                <div className="absolute" style={s.place ? cropPlacement(s.place) : FULL_PICTURE}>
+                  {player(turnBox(rot, s.place ? s.place.ratio : FRAME_RATIO))}
+                </div>
               </div>
             </div>
           );

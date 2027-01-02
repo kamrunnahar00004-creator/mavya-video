@@ -240,7 +240,12 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const editLive = useRef<Record<string, Partial<Adjust>>>({});
   // A new visit, Undo, Redo, Reset or Done: a Fit still reading its video's shape is dropped (Codex).
   const editGen = useRef(0);
-  const freshEdit = () => { editSnap.current = false; editLive.current = {}; editGen.current++; };
+  const freshEdit = (to?: Snap) => {
+    editSnap.current = false; editLive.current = {}; editGen.current++;
+    // Undo or Redo to a reel without the clip being edited: Edit closes, so it never follows the next tap or pops open
+    // again when the clip comes back (verification + Codex 2027-01-02).
+    if (to && sheet?.kind === "edit" && sheet.id !== "hook" && !to.demo.clips?.some((c) => c.id === sheet.id)) setSheet(null);
+  };
   // Sounds removed since the last Undo or Redo: a late volume save never brings them back (Codex 2027-01-01). Undo and
   // Redo clear it, so a sound brought back by Undo can change volume again.
   const removedSounds = useRef(new Set<string>());
@@ -252,7 +257,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
     setPlaying(false);
     removedSounds.current.clear();
     // An Edit still open starts again from what Undo brought back.
-    freshEdit();
+    freshEdit(prev);
     p.onRestore(prev);
   };
   const redo = () => {
@@ -262,7 +267,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
     setPast((s) => pushSnap(s, snap()));
     setPlaying(false);
     removedSounds.current.clear();
-    freshEdit();
+    freshEdit(next);
     p.onRestore(next);
   };
 

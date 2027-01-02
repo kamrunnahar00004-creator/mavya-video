@@ -2129,7 +2129,9 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
   const dropLayer = (seg: Seg, id: string) => onLayers?.(seg.id, savedLayers(seg).filter((x) => x.id !== id));
   /** A clip's shape (width / height), read from its file once (null until known: no place on a guessed shape). */
   const [ratios, setRatios] = useState<Record<string, number>>({});
-  const clipRatio = (seg: Seg) => ratios[seg.src ?? ""] ?? null;
+  // The clip's shape as it shows: a quarter turn made on the phone swaps it, so a box built from it never stretches
+  // the picture in the export (verification 2027-01-02).
+  const clipRatio = (seg: Seg, a: Partial<Adjust> | undefined = seg.adjust) => { const r = ratios[seg.src ?? ""]; return r ? turnedRatio(r, rotOf(a)) : null; };
   // Each file read once (an edit never starts the reads again); nothing is kept after the editor closes.
   const probing = useRef(new Set<string>());
   const open = useRef(false);
@@ -2470,13 +2472,13 @@ export function VideoEditor({ run, source, segs, texts, videoLen, onClose, onRes
             onKey={() => { rememberGesture(); setPieceAdjust(toggleKey(selAdj, fileT)); }}
             // Where the clip sits, first (Full by default), like the clip editor.
             top={onPlace && selSeg.editable && selSeg.src ? <LayerPlacement box={selSeg.place} cropping={boxCrop} onPlace={(p) => {
-              const ratio = clipRatio(selSeg);
+              const ratio = clipRatio(selSeg, selAdj);
               if (!ratio) return;
               setBoxCrop(false);
               remember();
               onPlace(selSeg.id, placeClip(ratio, p));
             }} onCrop={() => {
-              const ratio = clipRatio(selSeg);
+              const ratio = clipRatio(selSeg, selAdj);
               if (!selSeg.place) { if (!ratio) return; remember(); onPlace(selSeg.id, fullPlace(ratio)); }
               setBoxCrop((c) => !c);
             }} /> : undefined}
@@ -3499,7 +3501,7 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
         aria-expanded={open}
         aria-label="More settings"
         title="More settings"
-        className={`flex h-10 w-10 items-center justify-center rounded-xl border ${open || isAdjusted(value) ? "border-accent bg-accent-tint text-accent" : "border-line bg-panel text-muted hover:border-line-strong hover:text-text"}`}
+        className={`flex h-10 w-10 items-center justify-center rounded-xl border ${open || isAdjusted({ ...value, rotate: 0 }) ? "border-accent bg-accent-tint text-accent" : "border-line bg-panel text-muted hover:border-line-strong hover:text-text"}`}
       >
         <SlidersHorizontal className="h-[18px] w-[18px]" />
       </button>
@@ -3531,8 +3533,10 @@ function AdvancedSettings({ value, disabled, onChange, motion, keyOn, onMotion, 
           {ADJUST_ROWS.filter((r) => !hide.includes(r.key)).map(r => r.key === "zoom" && playback
             ? <ClockedMotionRow key={r.key} row={r} value={value} playback={playback} />
             : <AdjustmentControl key={r.key} r={r} v={v} motion={motion} keyOn={keyOn} onMotion={onMotion} onChange={onChange} onKey={onKey} />)}
-          {isAdjusted(value) && (
-            <button type="button" onClick={() => onChange({ ...NO_ADJUST })} className="text-[12.5px] font-semibold text-muted hover:text-accent">
+          {/* A turn made on the phone stays: this panel has no Rotate, and undoing it here would leave its box the
+              wrong shape (a squeezed export; verification 2027-01-02). */}
+          {isAdjusted({ ...value, rotate: 0 }) && (
+            <button type="button" onClick={() => onChange({ ...NO_ADJUST, rotate: value?.rotate ?? 0 })} className="text-[12.5px] font-semibold text-muted hover:text-accent">
               Reset all
             </button>
           )}
