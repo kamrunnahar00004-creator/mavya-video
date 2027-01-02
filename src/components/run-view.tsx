@@ -21,6 +21,7 @@ import { shiftSounds, soundPieces } from "@/lib/sound";
 import { deleteSelection, insertClipsChange, partsChange } from "@/lib/edit-ops";
 
 import { type Seg, clipGroup, clipSrc, cutOutTexts, exampleShots, containTexts, demoClips, hookIn, hookSegment, moveClipPiece, removeDemoClip, roomForHook, videoLength, remapLayers, remapTexts, retimeTexts, needsProductKind, runSteps, shotList, snapTexts, timeline } from "@/lib/edit";
+import { moveClipBefore } from "@/lib/phone-editor";
 
 import { loadFiles } from "@/lib/files-client";
 import { AVATAR_TONES, STALE_RUN_EVENT, abandonCopy, adoptGeneratedVersion, hookTextItem, generationFollows, refusedByGeneration, setEditVersion, takeRefusedSections, unsavedSections, TEXT_Y, clipFromAsset, clipFromFile, saveStateOf, saveErrorOf, subscribeSaves, flushRunSaves, waitRunSaves, patchRun, remixHook, round1, runTexts, uid, uploadFile } from "@/lib/client";
@@ -1631,6 +1632,7 @@ export function RunView() {
                 const now = soundPieces(cur, len);
                 save({ sounds: [...now, { ...piece, at: 0, end: len, row: now.length ? Math.max(...now.map((x) => x.row ?? 0)) + 1 : 0 }], sound: null });
               }}
+              onMoveClip={(cid, before) => reorderClips(moveClipBefore(demoClips(run), cid, before))}
               onDeleteClip={deleteClip}
               needsKind={needsProductKind(run, source)}
               onStartShots={(kind) => {

@@ -53,8 +53,8 @@ check('a caption already shorter than MIN_TEXT never leaves its clip (Codex)', (
 });
 check('handles: only on the picked clip (with a video) or text; touch never scrolls the timeline; cancel drops it', () => {
   // Outside the bar's ends (never overlapping or swapped on a very short bar; Codex).
-  assert.match(src, /\{on && s\.src && handle\("clip", s\.id, "start", name, left - HANDLE, 62, 0, /);
-  assert.match(src, /\{on && s\.src && handle\("clip", s\.id, "end", name, left \+ w, 62, 0, /);
+  assert.match(src, /\{on && s\.src && !hold && handle\("clip", s\.id, "start", name, left - HANDLE, 62, 0, /);
+  assert.match(src, /\{on && s\.src && !hold && handle\("clip", s\.id, "end", name, left \+ w, 62, 0, /);
   assert.match(src, /\{on && handle\("text", x\.id, "end", "the text", left \+ w, 32, row \* 35, /);
   // Screen readers hear the edge's time.
   assert.match(src, /aria-valuenow=\{value\.now\} aria-valuemin=\{value\.min\} aria-valuemax=\{value\.max\} aria-valuetext=\{`\$\{value\.now\.toFixed\(1\)\} seconds`\}/);

@@ -21,7 +21,7 @@ import { downloadHref } from "@/lib/export-name";
 import { ThumbImg } from "@/components/thumb-img";
 import { type Adjust, speedOf } from "@/lib/adjust";
 import { type Seg, clipSrc, demoClips, fileAt, segAt, showsAt, splitDemoClip, timeline } from "@/lib/edit";
-import { PX, dragText, dragTrim, type Pick, type Snap, SPEEDS, nextSize, textWindow, samePick, seekForPick, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, shotsToCheck, swapShots, moveTexts, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
+import { PX, dragText, dragTrim, moveClipBefore, reorderDrop, reorderStep, type Pick, type Snap, SPEEDS, nextSize, textWindow, samePick, seekForPick, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, shotsToCheck, swapShots, moveTexts, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
 import { audioLength, pieceEnd, refSoundSrc, soundName, soundPieces } from "@/lib/sound";
 import { clipFromFile, uid, uploadFile } from "@/lib/client";
 import { markUploads, subscribeUploads, uploadsFor } from "@/lib/phone-uploads";
@@ -59,6 +59,8 @@ export type PhoneEditorProps = {
   /** Returns the shots the clips really went in (the rest went in at the end). */
   onPlaceMany: (clips: Clip[], slots: string[]) => string[];
   onDeleteClip: (clipId: string) => void;
+  /** Hold and drag: clip goes just before clip `before` (null = the end). Its texts go with it. */
+  onMoveClip: (clipId: string, before: string | null) => void;
   /** No shots yet: put the script's shots in as empty slots (free; never writes a new script). */
   onStartShots: (kind?: ProductKind) => void;
   /** Step 1 gave nothing: ask "What are you showing?" before the shots go in (needsProductKind). */
@@ -477,7 +479,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
   // Drag to trim (batch A): saved when the finger lifts, one undo step; the white line goes to the moved edge so the
   // player shows the new first (or last) frame.
   // Stable for the memoized timeline (it never redraws while playing); the handlers run with the latest props.
-  const trimLive = useRef<{ trim: (id: string, parts: Part[], edge: "start" | "end") => void; text: (id: string, a: number, b: number) => void }>({ trim: () => {}, text: () => {} });
+  const trimLive = useRef<{ trim: (id: string, parts: Part[], edge: "start" | "end") => void; text: (id: string, a: number, b: number) => void; move: (id: string, before: string | null) => void }>({ trim: () => {}, text: () => {}, move: () => {} });
   useEffect(() => {
     trimLive.current = {
       trim: (id, parts, edge) => {
@@ -491,10 +493,19 @@ export function PhoneEditor(p: PhoneEditorProps) {
         setT(edge === "start" ? before.offset : Math.max(before.offset, before.offset + len - 0.05));
       },
       text: (id, start, end) => act(() => p.onPatchText(id, { start, end })),
+      // Hold and drag (batch F): the white line goes to the moved clip's new start.
+      move: (id, before) => {
+        setPlaying(false);
+        const cur = latest.current.run;
+        const at = timeline({ ...cur, demo: { ...cur.demo, clips: moveClipBefore(demoClips(cur), id, before) } }, p.source).find((x) => x.id === id);
+        act(() => p.onMoveClip(id, before));
+        if (at) setT(at.offset);
+      },
     };
   });
   const trimBy = useCallback((id: string, parts: Part[], edge: "start" | "end") => trimLive.current.trim(id, parts, edge), []);
   const timeText = useCallback((id: string, start: number, end: number) => trimLive.current.text(id, start, end), []);
+  const moveBy = useCallback((id: string, before: string | null) => trimLive.current.move(id, before), []);
 
   // The example clips on What to film play with sound, so the editor stops first (Codex 2027-01-01).
   const openPage = () => { setPlaying(false); setPage(true); };
@@ -570,7 +581,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
       </div>
 
       <Timeline total={total} time={time} onScrub={scrub}
-        track={<Track run={run} segs={segs} texts={texts} total={total} pick={pick} busy={busy} hookThumb={p.hookThumb} onPick={pickOn} onSlot={openSlot} onAdd={addClip} onTrim={trimBy} onTextTime={timeText} />} />
+        track={<Track run={run} segs={segs} texts={texts} total={total} pick={pick} busy={busy} hookThumb={p.hookThumb} onPick={pickOn} onSlot={openSlot} onAdd={addClip} onTrim={trimBy} onTextTime={timeText} onReorder={moveBy} />} />
 
       <div className="mt-auto shrink-0 border-t border-white/10 px-2 pb-[max(12px,env(safe-area-inset-bottom))] pt-1.5" style={{ background: BAR }}>
         {tools === "main" && (
@@ -582,7 +593,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
           ]} />
         )}
         {tools === "clip" && seg && (
-          <Tools title={`Shot ${shotNumber(clips, seg.id)}`} items={[
+          <Tools title={`Shot ${shotNumber(clips, seg.id)}${segs.filter((x) => x.id !== "hook").length > 1 ? " · Hold it to move it" : ""}`} items={[
             { icon: RotateCcw, label: "Replace", lead: true, on: () => openFiles(seg.id, "phone") },
             { icon: SplitSquareHorizontal, label: "Split", on: split },
             { icon: Gauge, label: "Speed", on: () => setSheet({ kind: "speed", id: seg.id }) },
@@ -802,19 +813,135 @@ function Timeline({ total, time, onScrub, track }: { total: number; time: number
       <div aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 z-10 w-[2px] -translate-x-1/2 bg-white" style={{ boxShadow: "0 0 0 1px rgba(0,0,0,0.35)" }}>
         <span className="keep-round absolute -left-[4px] -top-px h-[10px] w-[10px] rounded-full bg-white" />
       </div>
-      <div ref={box} onScroll={onScroll} className="overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ touchAction: "pan-x" }}>
+      <div ref={box} data-timeline onScroll={onScroll} className="overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ touchAction: "pan-x" }}>
         <div style={{ paddingLeft: half, paddingRight: half, width: "max-content" }}>{track}</div>
       </div>
     </div>
   );
 }
 
-type TrackProps = { run: Run; segs: Seg[]; texts: TextLayer[]; total: number; pick: Pick; busy: readonly string[]; hookThumb: string | null; onPick: (p: Pick) => void; onSlot: (id: string) => void; onAdd: () => void; onTrim: (id: string, parts: Part[], edge: Edge) => void; onTextTime: (id: string, start: number, end: number) => void };
+type TrackProps = { run: Run; segs: Seg[]; texts: TextLayer[]; total: number; pick: Pick; busy: readonly string[]; hookThumb: string | null; onPick: (p: Pick) => void; onSlot: (id: string) => void; onAdd: () => void; onTrim: (id: string, parts: Part[], edge: Edge) => void; onTextTime: (id: string, start: number, end: number) => void; onReorder: (id: string, before: string | null) => void };
 type Edge = "start" | "end";
 type Drag = { kind: "clip" | "text"; id: string; edge: Edge; x0: number; dx: number; pointer: number } | null;
+/** Hold and drag to move a clip: x0 / x are track px (the timeline may scroll under the finger). */
+type Hold = { id: string; pointer: number; x0: number; x: number } | null;
+/** How long a finger stays on a clip before it lifts up to move (CapCut / Edits feel). */
+export const HOLD_MS = 350;
+/** Moving this far first is a scroll, never a hold. */
+const HOLD_SLOP = 8;
+/** The timeline scrolls by itself when the finger is this near its edge. */
+const EDGE_PX = 44;
 
 /** The timeline's rows. Memoized: playing redraws only the scroll, never every tile and picture. */
-const Track = memo(function Track({ run, segs, texts, total, pick, busy, hookThumb, onPick, onSlot, onAdd, onTrim, onTextTime }: TrackProps) {
+const Track = memo(function Track({ run, segs, texts, total, pick, busy, hookThumb, onPick, onSlot, onAdd, onTrim, onTextTime, onReorder }: TrackProps) {
+  // Hold and drag to move a clip (batch F). The hold starts after HOLD_MS without moving; then the tile follows the
+  // finger, a white line shows where it lands, and it moves when the finger lifts (one undo step).
+  const root = useRef<HTMLDivElement>(null);
+  const [hold, setHold] = useState<Hold>(null);
+  const holdLive = useRef<Hold>(null);
+  const press = useRef<{ id: string; pointer: number; cx: number; cy: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const stopHold = useRef<(() => void) | null>(null);
+  // A lift after a hold must not also count as a tap on the clip.
+  const noTap = useRef(false);
+  const latest = useRef({ segs, clips: demoClips(run), onReorder });
+  useEffect(() => { latest.current = { segs, clips: demoClips(run), onReorder }; });
+  useEffect(() => () => { if (press.current) clearTimeout(press.current.timer); stopHold.current?.(); }, []);
+  // Stop the timeline scrolling while a clip moves. On the track from the start, never added mid-touch: the phone
+  // decides to scroll on the first move, so a listener added later can lose to it (Codex).
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const noScroll = (e: TouchEvent) => { if (holdLive.current && e.cancelable) e.preventDefault(); };
+    el.addEventListener("touchmove", noScroll, { passive: false });
+    return () => el.removeEventListener("touchmove", noScroll);
+  }, []);
+  const cancelPress = () => { if (press.current) clearTimeout(press.current.timer); press.current = null; };
+  const setHoldTo = (h: Hold) => { holdLive.current = h; setHold(h); };
+  const startHold = () => {
+    const pr = press.current, el = root.current;
+    press.current = null;
+    if (!pr || !el || live.current) return;
+    const box = el.closest<HTMLElement>("[data-timeline]");
+    const trackX = (cx: number) => cx - el.getBoundingClientRect().left;
+    let cx = pr.cx, raf = 0;
+    noTap.current = true;
+    setHoldTo({ id: pr.id, pointer: pr.pointer, x0: trackX(cx), x: trackX(cx) });
+    // No pick here: a pick moves the white line, and the timeline would jump under the finger.
+    try { navigator.vibrate?.(10); } catch { /* no vibration on this phone */ }
+    // Still blocked on the window too: a finger that leaves the track keeps the page from scrolling.
+    const noScroll = (e: TouchEvent) => { if (e.cancelable) e.preventDefault(); };
+    const noMenu = (e: Event) => e.preventDefault();
+    const move = (e: PointerEvent) => { const h = holdLive.current; if (h && e.pointerId === h.pointer) { cx = e.clientX; setHoldTo({ ...h, x: trackX(cx) }); } };
+    const tick = () => {
+      const h = holdLive.current;
+      if (!h) return;
+      if (box) {
+        const r = box.getBoundingClientRect();
+        const v = cx < r.left + EDGE_PX ? -8 : cx > r.right - EDGE_PX ? 8 : 0;
+        if (v) { box.scrollLeft += v; setHoldTo({ ...h, x: trackX(cx) }); }
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    const end = (drop: boolean) => (e: PointerEvent) => {
+      const h = holdLive.current;
+      if (!h || e.pointerId !== h.pointer) return;
+      done();
+      if (!drop) return;
+      const { segs: ss, clips: cs, onReorder: go } = latest.current;
+      const d = reorderDrop(ss, cs, h.id, trackX(e.clientX));
+      if (d) go(h.id, d.before);
+    };
+    const up = end(true), cancel = end(false);
+    const done = () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("touchmove", noScroll);
+      window.removeEventListener("contextmenu", noMenu);
+      stopHold.current = null;
+      setHoldTo(null);
+      // The tap that may follow the lift is skipped; the next finger down counts again (Codex: a timer ate real taps).
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("touchmove", noScroll, { passive: false });
+    window.addEventListener("contextmenu", noMenu);
+    stopHold.current = done;
+    raf = requestAnimationFrame(tick);
+  };
+  const pressOn = (id: string) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      // One finger: a second one never takes over or ends a hold (Codex).
+      if (live.current || holdLive.current || e.button > 0 || !e.isPrimary) return;
+      cancelPress();
+      const pointer = e.pointerId;
+      press.current = { id, pointer, cx: e.clientX, cy: e.clientY, timer: setTimeout(startHold, HOLD_MS) };
+      // Let go anywhere (a mouse off the clip too) before the hold starts: no hold (Codex).
+      const off = (ev: PointerEvent) => {
+        if (ev.pointerId !== pointer) return;
+        if (press.current?.pointer === pointer) cancelPress();
+        window.removeEventListener("pointerup", off);
+        window.removeEventListener("pointercancel", off);
+      };
+      window.addEventListener("pointerup", off);
+      window.addEventListener("pointercancel", off);
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const pr = press.current;
+      if (pr && pr.pointer === e.pointerId && Math.hypot(e.clientX - pr.cx, e.clientY - pr.cy) > HOLD_SLOP) cancelPress();
+    },
+    onPointerUp: (e: React.PointerEvent) => { if (press.current?.pointer === e.pointerId) cancelPress(); },
+    onPointerCancel: (e: React.PointerEvent) => { if (press.current?.pointer === e.pointerId) cancelPress(); },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+      e.preventDefault();
+      const st = reorderStep(segs, demoClips(run), id, e.key === "ArrowLeft" ? -1 : 1);
+      if (st) onReorder(id, st.before);
+    },
+  });
+  const drop = hold ? reorderDrop(segs, demoClips(run), hold.id, hold.x) : null;
   // Drag to trim (batch A): a picked clip or text shows a handle on each end. The bar follows the finger; the change is
   // saved when the finger lifts (one undo step), cancelled if the touch is taken away (Codex).
   const [drag, setDrag] = useState<Drag>(null);
@@ -858,7 +985,8 @@ const Track = memo(function Track({ run, segs, texts, total, pick, busy, hookThu
   const width = end + slots.length * (SLOT + GAP) + 48;
   const rowsShown = Math.min(2, Math.max(1, ...rows.map((r) => r.row + 1)));
   return (
-    <div className="relative" style={{ width }}>
+    // Any new finger down on the timeline (the hook too) counts as a tap again (Codex).
+    <div ref={root} onPointerDownCapture={() => { if (!holdLive.current) noTap.current = false; }} className="relative select-none" style={{ width, WebkitTouchCallout: "none" }}>
       {/* Ruler: a number every 2 seconds. */}
       <div className="relative h-[14px]" style={{ width: Math.max(end, 1) }}>
         {Array.from({ length: Math.ceil(total) + 1 }, (_, i) => i % 2 === 0 && (
@@ -874,18 +1002,24 @@ const Track = memo(function Track({ run, segs, texts, total, pick, busy, hookThu
           const moved = d ? dragTrim(s, d.edge, d.dx).moved : 0;
           const left = (s.offset + (d?.edge === "start" ? moved : 0)) * PX;
           const w = Math.max(8, (s.len + (d?.edge === "start" ? -moved : moved)) * PX - GAP);
+          const held = hold?.id === s.id;
+          const movable = s.id !== "hook" && segs.filter((x) => x.id !== "hook").length > 1;
           return (
             <Fragment key={s.id}>
-              <button type="button" aria-label={name} aria-pressed={Boolean(on)} onClick={() => onPick(s.id === "hook" ? { kind: "hook" } : { kind: "clip", id: s.id })}
-                className="absolute top-0 h-full overflow-hidden bg-black" style={{ left, width: w, outline: on ? "3px solid #fff" : undefined, outlineOffset: -3, zIndex: on ? 10 : undefined }}>
+              <button type="button" aria-label={name} aria-pressed={Boolean(on)} aria-keyshortcuts={movable ? "Alt+ArrowLeft Alt+ArrowRight" : undefined}
+                onClick={() => { if (noTap.current) { noTap.current = false; return; } onPick(s.id === "hook" ? { kind: "hook" } : { kind: "clip", id: s.id }); }}
+                {...(movable ? pressOn(s.id) : {})}
+                className="absolute top-0 h-full overflow-hidden bg-black" style={{ left, width: w, outline: on ? "3px solid #fff" : undefined, outlineOffset: -3, zIndex: held ? 30 : on ? 10 : undefined,
+                  ...(held && hold ? { transform: `translateX(${hold.x - hold.x0}px) scale(1.06)`, opacity: 0.85, boxShadow: "0 8px 24px rgba(0,0,0,0.6)" } : {}) }}>
                 <Strip src={s.src} still={s.id === "hook" && !(s.src && thumbOf(s.src)) ? hookThumb : null} w={s.len * PX} />
                 <span className="absolute top-0 max-w-max overflow-hidden text-ellipsis whitespace-nowrap bg-black/65 px-1 text-[10.5px] font-bold" style={{ left: 0, right: 0 }}>{name}</span>
               </button>
-              {on && s.src && handle("clip", s.id, "start", name, left - HANDLE, 62, 0, { now: s.parts[0]?.start ?? 0, min: 0, max: s.parts[s.parts.length - 1]?.end ?? s.seconds })}
-              {on && s.src && handle("clip", s.id, "end", name, left + w, 62, 0, { now: s.parts[s.parts.length - 1]?.end ?? s.seconds, min: s.parts[0]?.start ?? 0, max: Math.max(s.seconds, s.parts[s.parts.length - 1]?.end ?? 0) })}
+              {on && s.src && !hold && handle("clip", s.id, "start", name, left - HANDLE, 62, 0, { now: s.parts[0]?.start ?? 0, min: 0, max: s.parts[s.parts.length - 1]?.end ?? s.seconds })}
+              {on && s.src && !hold && handle("clip", s.id, "end", name, left + w, 62, 0, { now: s.parts[s.parts.length - 1]?.end ?? s.seconds, min: s.parts[0]?.start ?? 0, max: Math.max(s.seconds, s.parts[s.parts.length - 1]?.end ?? 0) })}
             </Fragment>
           );
         })}
+        {drop && <span aria-hidden className="pointer-events-none absolute z-40 bg-white" style={{ left: drop.at - 2, top: -4, width: 4, height: 70 }} />}
         {slots.map((c, k) => (
           <button key={c.id} type="button" disabled={busy.includes(c.id)} onClick={() => onSlot(c.id)} aria-label={busy.includes(c.id) ? `Shot ${shotNumber(clips, c.id)}: adding your clip` : `Shot ${shotNumber(clips, c.id)}: add a clip`}
             className="absolute top-0 flex h-full flex-col items-center justify-center border-2 border-dashed border-white/30 text-center" style={{ left: end + k * (SLOT + GAP), width: SLOT }}>

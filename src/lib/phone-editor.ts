@@ -230,3 +230,53 @@ export function moveTexts(texts: TextLayer[], before: Span[], after: Span[]): Te
     return { ...t, start: r(start), end: r(stop) };
   });
 }
+
+/** Put clip `id` just before clip `before` (null = the end). Unknown ids leave the order as it is. */
+export function moveClipBefore(clips: readonly DemoClip[], id: string, before: string | null): DemoClip[] {
+  const moved = clips.find((c) => c.id === id);
+  if (!moved || before === id) return [...clips];
+  const rest = clips.filter((c) => c.id !== id);
+  const pos = before === null ? rest.length : rest.findIndex((c) => c.id === before);
+  if (pos < 0) return [...clips];
+  rest.splice(pos, 0, moved);
+  return rest;
+}
+
+/**
+ * Hold and drag to move a clip (batch F, like CapCut / Edits): where clip `id`, dragged to track x (px), lands.
+ * It goes in front of the first other clip whose middle is right of the finger; the hook always stays first.
+ * Past the last clip it goes after it, still in front of the empty shots. `at` is the white line's x (px).
+ * null: it would stay where it is.
+ */
+export function reorderDrop(segs: readonly Seg[], clips: readonly DemoClip[], id: string, x: number): { before: string | null; at: number } | null {
+  const demo = segs.filter((s) => s.id !== "hook");
+  if (!demo.some((s) => s.id === id)) return null;
+  const others = demo.filter((s) => s.id !== id);
+  if (!others.length) return null;
+  const next = others.find((s) => x < (s.offset + s.len / 2) * PX);
+  let before: string | null;
+  let at: number;
+  if (next) {
+    before = next.id;
+    at = next.offset * PX;
+  } else {
+    const last = others[others.length - 1];
+    const rest = clips.filter((c) => c.id !== id);
+    before = rest[rest.findIndex((c) => c.id === last.id) + 1]?.id ?? null;
+    at = (last.offset + last.len) * PX;
+  }
+  // Same order of the clips on screen: nothing to do. An empty shot between them never counts (Codex: [A, empty, B],
+  // A dropped where it was, went past the empty shot and renumbered the shots).
+  const shown = (xs: readonly DemoClip[]) => xs.filter((c) => c.id === id || demo.some((s) => s.id === c.id)).map((c) => c.id).join();
+  if (shown(moveClipBefore(clips, id, before)) === shown(clips)) return null;
+  return { before, at };
+}
+
+/** Alt + arrow on a clip: one place left or right (the keyboard way to move a clip). */
+export function reorderStep(segs: readonly Seg[], clips: readonly DemoClip[], id: string, dir: -1 | 1): { before: string | null } | null {
+  const demo = segs.filter((s) => s.id !== "hook");
+  const i = demo.findIndex((s) => s.id === id);
+  const n = demo[i + dir];
+  if (i < 0 || !n) return null;
+  return reorderDrop(segs, clips, id, dir < 0 ? n.offset * PX + 0.5 : (n.offset + n.len) * PX - 0.5);
+}
