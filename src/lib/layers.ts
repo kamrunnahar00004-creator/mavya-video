@@ -235,6 +235,16 @@ export function placeFit(ratio: number): Place {
   const h = (w * FRAME_RATIO) / m;
   return { x: r2((100 - w) / 2), y: r2((100 - h) / 2), w, ratio: m };
 }
+/**
+ * A place made on the computer by hand: cropped, moved or resized away from Fit. Rule (D0, Codex 2027-01-02): Turn and
+ * Fit on the phone replace it with the whole picture, Reset with full screen; each says so and Undo brings it back.
+ * Shared by both editors.
+ */
+export function customPlace(pl: Place | undefined): boolean {
+  if (!pl) return false;
+  const fit = placeFit(pl.ratio), a = boxOf(pl), b = boxOf(fit);
+  return Boolean(pl.crop) || Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5 || Math.abs(pl.w - fit.w) > 0.5;
+}
 /** Full, as an explicit box (Crop starts from what shows: the clip covering the frame). */
 export const fullPlace = (ratio: number): Place => placePreset({ x: 0, y: 0, w: 100, ratio: r6(clamp(ratio, 0.06, 16)) }, "full");
 

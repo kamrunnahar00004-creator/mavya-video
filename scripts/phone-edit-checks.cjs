@@ -96,8 +96,8 @@ check('phone tools: clip Replace, Edit, Split, Speed, Delete; hook Replace (Make
 });
 check('Edit: one undo step per visit, merged changes, Undo starts it again, Fit follows a turn', () => {
   assert.match(src, /const once = \(fn: \(\) => void\) => \{ if \(editSnap\.current\) return fn\(\); editSnap\.current = true; act\(fn\); \};/);
-  assert.match(src, /const next = \{ \.\.\.adjustOf\(s\), \.\.\.patch \};/);
-  assert.match(src, /const freshEdit = \(to\?: Snap\) => \{\n    editSnap\.current = false; editLive\.current = \{\}; editGen\.current\+\+;/);
+  assert.match(src, /const before = adjustOf\(s\);\n\s*const next = \{ \.\.\.before, \.\.\.patch \};/);
+  assert.match(src, /const freshEdit = \(to\?: Snap\) => \{\n    editSnap\.current = false; editLive\.current = \{\}; editBase\.current = \{\}; editGen\.current\+\+;/);
   assert.match(src, /freshEdit\(prev\);\n\s*p\.onRestore\(prev\);/);
   assert.match(src, /freshEdit\(next\);\n\s*p\.onRestore\(next\);/);
   // Rotate never waits (fast taps all count); a fitted box takes the other shape; Fit drops a late answer.
@@ -232,6 +232,70 @@ check('phone Volume (founder 2027-01-02): a Volume row in Edit for a shot, 0 to 
     assert.ok(ed.includes('e.preventDefault(); fromScroll.current = false; onScrub(Math.min(Math.max(time + (e.key'));
     const shots = fs.readFileSync('scripts/browser/phone-shots.mjs', 'utf8');
     assert.ok(shots.includes('["edit-line-ruler"') && shots.includes('["edit-line-drag"'));
+  });
+  // D0 (Codex 2027-01-02): Split keeps the piece's own look and zoom keyframes on both halves, and splits the stored
+  // layers (a layer trimmed out of view survives).
+  check('split: both halves keep a piece look + keys; stored layers split, hidden one kept', () => {
+    const E = load('src/lib/edit.ts', { '@/lib/adjust': adjust, '@/lib/layers': L });
+    const look = { brightness: 20, keys: [{ t: 2, zoom: 10, panX: 0, panY: 0 }, { t: 6, zoom: 40, panX: 0, panY: 0 }] };
+    const lay = (id, at, end) => ({ id, kind: 'image', mediaId: 'a1b2c3d4-0000-4000-8000-000000000000', at, end, from: 0, x: 0, y: 0, w: 50, h: 50 });
+    const run = { hook: { mode: 'avatar', text: '', clip: null, removed: true }, demo: { clip: null, frame: 'none', mode: 'clips', clips: [
+      { id: 'c1', label: 'Demo', mediaId: 'm', seconds: 10, start: 0, end: 4, parts: [{ id: 'pa', start: 0, end: 4, adjust: look }], layers: [lay('l1', 1, 3), lay('l2', 5, 7)] }] } };
+    const out = E.splitDemoClip(run, 'c1', 2, 'c2', 'pb').demo.clips;
+    const pieces = (c) => E.partsOf(c);
+    assert.deepEqual(pieces(out[0])[0].adjust, look, 'first half keeps the look');
+    assert.deepEqual(pieces(out[1])[0].adjust, look, 'second half keeps the look and keyframes');
+    assert.equal(J([pieces(out[1])[0].start, pieces(out[1])[0].end]), J([2, 4]));
+    const ids = (c) => (c.layers ?? []).map((l) => [l.id, l.at, l.end]);
+    assert.equal(J(ids(out[0])), J([['l1', 1, 2]]));
+    assert.ok(ids(out[1]).some(([id, at, end]) => id === 'l2' && at === 3 && end === 5), 'a layer past the clip end is kept: ' + J(ids(out[1])));
+    // A styled clip never cut before (its one piece is "p0"): both halves still keep the look (Codex).
+    const plain = { ...run, demo: { ...run.demo, clips: [{ ...run.demo.clips[0], parts: [{ id: 'p0', start: 0, end: 4, adjust: look }] }] } };
+    const two = E.splitDemoClip(plain, 'c1', 2, 'c2', 'pb').demo.clips;
+    assert.deepEqual([pieces(two[0])[0].adjust, pieces(two[1])[0].adjust], [look, look]);
+    assert.equal(E.storeParts([{ id: 'p0', start: 0, end: 2 }]).parts, undefined, 'a plain single piece still stores no list');
+  });
+  // D0 (Codex 2027-01-02): a clip-wide Edit on a clip whose pieces have their own looks keeps their difference.
+  check('piece looks: clip edit shifts own looks by the same amount, inherited stays inherited', () => {
+    const before = { brightness: 0, contrast: 5 };
+    const piece = { brightness: 20, warmth: -10 };
+    assert.equal(J(adjust.pieceLook(piece, { brightness: 10 }, before)), J({ brightness: 30, warmth: -10 }), 'moves by +10, not set to 10');
+    assert.equal(J(adjust.pieceLook(piece, { contrast: 15 }, before)), J(piece), 'a look the piece does not hold stays inherited');
+    assert.equal(adjust.pieceLook({ brightness: 45 }, { brightness: 20 }, before).brightness, 50, 'clamped to the slider range');
+    assert.equal(J(adjust.pieceLook(piece, { rotate: 90, flip: true, volume: 40 }, before)), J({ ...piece, rotate: 90, flip: true, volume: 40 }), 'turn, flip, volume: one value for the whole clip');
+    const keyed = { zoom: 10, keys: [{ t: 1, zoom: 30, panX: 0, panY: 0 }] };
+    assert.equal(J(adjust.pieceLook(keyed, { brightness: 5 }, before).keys), J(keyed.keys), 'zoom keyframes survive an unrelated edit');
+    assert.ok(src.includes('const step = pieceStep(editBase.current[k], cur, patch, before);') && src.includes('piecesTo(s, patch, outright ? null : before)'), 'the phone uses the shared rule');
+    // Consecutive slider moves in one visit: +20 (45 clamps at 50), then back to 0 gives 45 again; contrast after keeps it.
+    let st = adjust.pieceStep(undefined, { brightness: 45 }, { brightness: 20 }, { brightness: 0 });
+    assert.equal(st.next.brightness, 50);
+    st = adjust.pieceStep(st.visit, st.next, { brightness: 0 }, { brightness: 20 });
+    assert.equal(st.next.brightness, 45, 'back to the old value, not 30');
+    st = adjust.pieceStep(st.visit, st.next, { contrast: 10 }, { brightness: 0 });
+    assert.equal(J([st.next.brightness, st.next.contrast]), J([45, undefined]));
+    // From the visit's start, not the live value: past the limit and back gives the old value (Codex).
+    assert.equal(adjust.pieceLook({ brightness: 45 }, { brightness: 0 }, { brightness: 0 }).brightness, 45);
+    assert.ok(src.includes('editBase.current[k] = step.visit;') && src.includes('editLive.current = {}; editBase.current = {};'));
+    assert.ok(src.includes('fit={Boolean(editSeg.place) && !customPlace(editSeg.place)}'), 'Fit is not lit on a hand-made crop');
+  });
+  // D0 (Codex 2027-01-02): Turn / Fit / Reset on a place cropped or moved on the computer replace it with the whole
+  // picture, say so, are one undo step (the place lives in the run snapshot), and Reset zeroes every piece's look.
+  check('custom place: one shared rule, a toast on Turn / Fit / Reset, Undo restores, Reset outright', () => {
+    const fit = L.placeFit(16 / 9);
+    assert.equal(L.customPlace(undefined), false);
+    assert.equal(L.customPlace(fit), false, 'a plain Fit is not custom');
+    assert.equal(L.customPlace({ ...fit, x: fit.x + 10 }), true, 'moved');
+    assert.equal(L.customPlace({ ...fit, w: fit.w - 20 }), true, 'resized');
+    assert.equal(L.customPlace({ ...fit, crop: [0.1, 0, 0, 0] }), true, 'cropped');
+    assert.ok(src.includes('if (customPlace(pl)) setToast("Turned. The whole clip shows now.");'));
+    // Fit shows the whole picture (never back to full screen, which cuts a wide clip); Reset says full screen (Codex).
+    assert.ok(src.includes('setToast("The whole clip shows now.");\n      return once(() => p.onFit(s.id, placeFit(pl.ratio)));'));
+    assert.ok(src.includes('adjustNow(s, patch, s.place ? () => p.onFit(s.id, undefined) : undefined, true);\n    if (customPlace(s.place)) setToast("Reset. Back to full screen.");'));
+    assert.ok(src.includes('next = { ...cur, ...patch };\n        delete editBase.current[k];'), 'Reset sets pieces outright');
+    const shots = fs.readFileSync('scripts/browser/phone-shots.mjs', 'utf8');
+    assert.ok(shots.includes('["edit-place-undo"') && shots.includes('["edit-place-reload"'), 'a real browser run: Fit, Undo, reload');
+    assert.match(src, /return \{ hook: r\.hook, demo: r\.demo, texts: x,/, 'Undo snapshots hold the clips, so their place comes back');
+    assert.ok(!/Math\.abs\(boxOf\(pl\)\.x/.test(src), 'no second copy of the rule in the phone editor');
   });
   console.log(`phone-edit-checks: ${n} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });

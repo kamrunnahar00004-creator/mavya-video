@@ -160,7 +160,7 @@ check('playing redraws only the scroll: the rows are memoized with stable handle
   for (const h of ['scrub', 'pickOn', 'openSlot', 'addClip']) assert.match(src, new RegExp(`const ${h} = useCallback\\(`));
 });
 check('a clip landing under a scrolled line moves the preview to the line (Codex)', () => {
-  assert.match(src, /if \(lastTotal\.current === total\) return;[\s\S]*?onScrub\(timeFor\(el\.scrollLeft, total\)\);/);
+  assert.match(src, /if \(lastTotal\.current === total\) return;[\s\S]*?const t = timeFor\(el\.scrollLeft, total\);[\s\S]*?onScrub\(t\);/);
 });
 check('Bigger / Smaller step through sizes inside the computer range', () => {
   assert.equal(ed.nextSize(3.4, 1), 4.2);

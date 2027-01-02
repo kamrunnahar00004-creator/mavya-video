@@ -84,6 +84,17 @@ for n in range(1, 7):
     d["runs"].append(r)
 json.dump(d, open(p, "w"))
 PY
+# A reel whose Shot 1 (a wide picture) was cropped and moved on the computer (D0: Fit, Undo, reload), one per size.
+python3 - "$WORK/.data/db.json" <<'PY'
+import json, sys, copy
+p = sys.argv[1]; d = json.load(open(p))
+src = next(r for r in d["runs"] if r["id"] == "aaaaaaaa-4444-4444-8444-444444444444")
+for n in range(1, 7):
+  r = copy.deepcopy(src); r["id"] = f"aaaaaaaa-7a7a-47a7-87a7-7a7a7a7a7a7{n}"; r["title"] = "Cropped reel"
+  r["demo"]["clips"][0]["place"] = {"x": 12, "y": 18, "w": 64, "ratio": 1.777778, "crop": [0.1, 0.05, 0.1, 0.2]}
+  d["runs"].append(r)
+json.dump(d, open(p, "w"))
+PY
 # A done hook with no product (step 1 skipped) on a reel whose recipe names another product's steps: the editor asks
 # "What are you showing?" first (founder 2027-01-02).
 python3 - "$WORK/.data/db.json" <<'PY'

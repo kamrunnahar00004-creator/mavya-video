@@ -56,7 +56,8 @@ export const partsOf = (x: { start: number; end: number; parts?: Part[] }): Part
 export const storeParts = (parts: Part[]) => ({
   start: Math.min(...parts.map((p) => p.start)),
   end: Math.max(...parts.map((p) => p.end)),
-  parts: parts.length > 1 || parts[0]?.id !== "p0" ? parts : undefined,
+  // One piece with its own look stays a list, or the look is lost (Codex 2027-01-02: Split inside a styled first piece).
+  parts: parts.length > 1 || parts[0]?.id !== "p0" || parts[0]?.adjust ? parts : undefined,
 });
 
 const pieceLen = (p: Part, speed: number) => Math.max(0.05, p.end - p.start) / speed;
@@ -459,13 +460,16 @@ export function splitDemoClip(run: Run, clipId: string, file: number, newId: str
   const p = seg.parts[i];
   const cut = roundTime(file);
   const first = storeParts([...seg.parts.slice(0, i), { ...p, end: cut }]);
-  const second = storeParts([{ id: partId, start: cut, end: p.end }, ...seg.parts.slice(i + 1)]);
+  // The second half keeps the piece's own look and zoom keyframes (Codex 2027-01-02: it lost them; keyframes are file
+  // times, so they stay on their moments).
+  const second = storeParts([{ ...p, id: partId, start: cut }, ...seg.parts.slice(i + 1)]);
   const group = own.group ?? own.id;
   const rest: DemoClip = { ...own };
   delete rest.gap;
   // Photos and videos over it: what shows before the cut stays on the first half, the rest goes with the second.
   const at = relAt(seg, cut) ?? seg.len;
-  const [mine, theirs] = splitLayers(seg.layers, at, (k) => `${newId}-${k}`.slice(0, 40));
+  // The stored layers, not the ones fitted to the clip's length: a layer trimmed out of view stays stored (Codex).
+  const [mine, theirs] = splitLayers(seg.storedLayers, at, (k) => `${newId}-${k}`.slice(0, 40));
   const next: DemoClip = { ...rest, id: newId, group, ...second, layers: theirs };
   return { demo: { ...run.demo, mode: "clips", clips: clips.flatMap((c) => (c.id === clipId ? [{ ...c, group, ...first, layers: mine }, next] : [c])) } };
 }

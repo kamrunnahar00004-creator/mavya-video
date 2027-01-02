@@ -22,8 +22,8 @@ import Link from "@/components/pending-link";
 import { canSaveToPhone, download, prepare, preparedBlob, saveToPhone } from "@/lib/save-to-phone";
 import { downloadHref } from "@/lib/export-name";
 import { ThumbImg } from "@/components/thumb-img";
-import { type Adjust, fullAdjust, isAdjusted, rotOf, speedOf, turnedRatio } from "@/lib/adjust";
-import { type Place, boxOf, placeFit } from "@/lib/layers";
+import { type Adjust, fullAdjust, isAdjusted, type PieceVisit, pieceStep, rotOf, speedOf, turnedRatio } from "@/lib/adjust";
+import { type Place, customPlace, placeFit } from "@/lib/layers";
 import { previewOf } from "@/lib/media-preview";
 import { type Seg, clipSrc, demoClips, fileAt, pieceAdjust, segAt, showsAt, splitDemoClip, timeline } from "@/lib/edit";
 import { PX, dragText, dragTrim, moveClipBefore, reorderDrop, reorderStep, type Pick, type Snap, SPEEDS, nextSize, textWindow, samePick, seekForPick, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, shotsToCheck, swapShots, moveTexts, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
@@ -238,10 +238,13 @@ export function PhoneEditor(p: PhoneEditorProps) {
   // Edit (batch B) visit state: one undo step per visit, changes merged (see openEdit).
   const editSnap = useRef(false);
   const editLive = useRef<Record<string, Partial<Adjust>>>({});
+  // Per styled piece, this visit: its look and the clip's when the visit's first change came, and every change since, so
+  // a slider pushed past a piece's limit and back gives the piece its old value again (Codex 2027-01-02).
+  const editBase = useRef<Record<string, PieceVisit>>({});
   // A new visit, Undo, Redo, Reset or Done: a Fit still reading its video's shape is dropped (Codex).
   const editGen = useRef(0);
   const freshEdit = (to?: Snap) => {
-    editSnap.current = false; editLive.current = {}; editGen.current++;
+    editSnap.current = false; editLive.current = {}; editBase.current = {}; editGen.current++;
     // Undo or Redo to a reel without the clip being edited: Edit closes, so it never follows the next tap or pops open
     // again when the clip comes back (verification + Codex 2027-01-02).
     if (to && sheet?.kind === "edit" && sheet.id !== "hook" && !to.demo.clips?.some((c) => c.id === sheet.id)) setSheet(null);
@@ -443,20 +446,32 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const openEdit = (id: string) => { freshEdit(); setPlaying(false); setSheet({ kind: "edit", id }); };
   const once = (fn: () => void) => { if (editSnap.current) return fn(); editSnap.current = true; act(fn); };
   const adjustOf = (s: Seg) => editLive.current[s.id] ?? s.adjust ?? {};
-  // A piece cut on the computer with its own look gets the same change, or it would hide it (Codex).
-  const piecesTo = (s: Seg, patch: Partial<Adjust>) => {
+  // A piece cut on the computer with its own look gets the same change, or it would hide it (Codex). Its own looks move
+  // by as much as the clip's, so styled pieces keep their difference (pieceLook, shared with the computer).
+  // Reset sets the values outright (`before` null): every piece goes back to none.
+  const piecesTo = (s: Seg, patch: Partial<Adjust>, before: Partial<Adjust> | null) => {
     for (const part of s.parts) {
       if (!part.adjust) continue;
       const k = `${s.id}|${part.id}`;
-      const next = { ...(editLive.current[k] ?? part.adjust), ...patch };
+      const cur = editLive.current[k] ?? part.adjust;
+      let next: Partial<Adjust>;
+      if (before) {
+        const step = pieceStep(editBase.current[k], cur, patch, before);
+        editBase.current[k] = step.visit;
+        next = step.next;
+      } else {
+        next = { ...cur, ...patch };
+        delete editBase.current[k];
+      }
       editLive.current[k] = next;
       p.onPieceAdjust(s.id, part.id, next);
     }
   };
-  const adjustNow = (s: Seg, patch: Partial<Adjust>, also?: () => void) => {
-    const next = { ...adjustOf(s), ...patch };
+  const adjustNow = (s: Seg, patch: Partial<Adjust>, also?: () => void, outright = false) => {
+    const before = adjustOf(s);
+    const next = { ...before, ...patch };
     editLive.current[s.id] = next;
-    once(() => { p.onAdjust(s.id, next); piecesTo(s, patch); also?.(); });
+    once(() => { p.onAdjust(s.id, next); piecesTo(s, patch, outright ? null : before); also?.(); });
   };
   const srcOf = (s: Seg) => (s.src ? (s.id === "hook" ? s.src : previewOf(s.src)) : null);
   // Never waits (Codex: fast taps lost turns): a turn by 90 swaps the picture's sides, so a fitted box just takes the
@@ -464,12 +479,18 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const rotateSeg = (s: Seg) => {
     const rotate = (rotOf(adjustOf(s)) + 90) % 360;
     const pl = s.place;
-    const custom = pl && (pl.crop || Math.abs(boxOf(pl).x - boxOf(placeFit(pl.ratio)).x) > 0.5 || Math.abs(boxOf(pl).y - boxOf(placeFit(pl.ratio)).y) > 0.5 || Math.abs(pl.w - placeFit(pl.ratio).w) > 0.5);
     adjustNow(s, { rotate }, pl ? () => p.onFit(s.id, placeFit(1 / pl.ratio)) : undefined);
-    if (custom) setToast("Turned. The whole clip shows now.");
+    if (customPlace(pl)) setToast("Turned. The whole clip shows now.");
   };
+  // Fit on a crop or move made on the computer shows the whole picture; Reset goes back to full screen. Both say so
+  // (Undo brings it back).
   const fitSeg = async (s: Seg) => {
-    if (s.place) return once(() => p.onFit(s.id, undefined));
+    const pl = s.place;
+    if (pl && customPlace(pl)) {
+      setToast("The whole clip shows now.");
+      return once(() => p.onFit(s.id, placeFit(pl.ratio)));
+    }
+    if (pl) return once(() => p.onFit(s.id, undefined));
     const src = srcOf(s), gen = editGen.current;
     const r = src ? await videoRatio(src) : null;
     if (gen !== editGen.current) return;
@@ -479,7 +500,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const resetSeg = (s: Seg) => {
     editGen.current++;
     const patch = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, zoom: 0, panX: 0, panY: 0, flip: false, rotate: 0 };
-    adjustNow(s, patch, s.place ? () => p.onFit(s.id, undefined) : undefined);
+    adjustNow(s, patch, s.place ? () => p.onFit(s.id, undefined) : undefined, true);
+    if (customPlace(s.place)) setToast("Reset. Back to full screen.");
   };
 
   // Texts: a drag on the player is one undo step (taken at its first move).
@@ -666,7 +688,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
 
       <div className="mt-auto shrink-0 border-t border-white/10 px-2 pb-[max(12px,env(safe-area-inset-bottom))] pt-1.5" style={{ background: BAR }}>
         {editSeg && (
-          <EditPanel name={editSeg.id === "hook" ? "Hook" : `Shot ${shotNumber(clips, editSeg.id)}`} adjust={editSeg.adjust} fit={Boolean(editSeg.place)}
+          <EditPanel name={editSeg.id === "hook" ? "Hook" : `Shot ${shotNumber(clips, editSeg.id)}`} adjust={editSeg.adjust} fit={Boolean(editSeg.place) && !customPlace(editSeg.place)}
             // Volume for a shot only: hook parts are silent by design (generated with no sound).
             sound={editSeg.id === "hook" ? null : soundOf(editSeg)}
             // A piece cut on the computer counts too (Codex): its moving zoom, its own look to reset.

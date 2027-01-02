@@ -63,6 +63,42 @@ export const isAdjusted = (a?: Partial<Adjust> | null) => {
   return v.keys.length > 0 || (Object.keys(NO_ADJUST) as (keyof Adjust)[]).some((k) => k !== "keys" && v[k] !== NO_ADJUST[k]);
 };
 
+/** Looks a cut piece can hold its own value for: a clip-wide change moves them by the same amount. */
+const SHIFTED = ["brightness", "contrast", "saturation", "warmth", "zoom"] as const;
+
+/**
+ * A clip-wide change (`patch`, set while the clip's own values were `clipBefore`) applied to a cut piece with its own
+ * look (Codex 2027-01-02: it wrote one value over every styled piece). A look the piece holds itself moves by as much
+ * as the clip's did, so pieces keep their difference; a look it does not hold stays inherited. Turn, flip, volume and
+ * the rest are one value for the whole clip. Shared by the phone and computer editors.
+ */
+export function pieceLook(piece: Partial<Adjust>, patch: Partial<Adjust>, clipBefore: Partial<Adjust> | undefined): Partial<Adjust> {
+  const next: Partial<Adjust> = { ...piece };
+  const was = fullAdjust(clipBefore);
+  for (const [k, v] of Object.entries(patch) as [keyof Adjust, Adjust[keyof Adjust]][]) {
+    const shifted = (SHIFTED as readonly string[]).includes(k);
+    if (!shifted) { (next as Record<string, unknown>)[k] = v; continue; }
+    const key = k as (typeof SHIFTED)[number];
+    if (piece[key] === undefined) continue;
+    const row = ADJUST_ROWS.find((r) => r.key === key)!;
+    next[key] = Math.max(row.min, Math.min(row.max, piece[key]! + (v as number) - was[key]));
+  }
+  return next;
+}
+
+/** A styled piece during one Edit visit: its look and the clip's at the visit's first change, and every change since. */
+export type PieceVisit = { piece: Partial<Adjust>; clip: Partial<Adjust>; patch: Partial<Adjust> };
+
+/**
+ * One clip-wide change on a styled piece during a visit (Codex 2027-01-02): always from the visit's start, so a slider
+ * pushed past the piece's limit and back gives its old value again. `cur` is the piece now, `before` the clip now.
+ */
+export function pieceStep(visit: PieceVisit | undefined, cur: Partial<Adjust>, patch: Partial<Adjust>, before: Partial<Adjust>): { visit: PieceVisit; next: Partial<Adjust> } {
+  const v = visit ?? { piece: cur, clip: before, patch: {} };
+  const nextVisit = { ...v, patch: { ...v.patch, ...patch } };
+  return { visit: nextVisit, next: pieceLook(nextVisit.piece, nextVisit.patch, nextVisit.clip) };
+}
+
 /** Playback speed of the hook clip (1 unless set). */
 export const speedOf = (a?: Partial<Adjust> | null) => Math.max(0.5, Math.min(2, a?.speed ?? 1));
 
