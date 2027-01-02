@@ -143,6 +143,8 @@ const PAGES = [
   ["edit-back", "/studio/aaaaaaaa-4444-4444-8444-444444444444", "Add your app demo", [`document.querySelector('button[aria-label=Back]')`], null, `/Your hook is ready/.test(document.body.innerText)`],
   // The computer after the trial (desktop plan D0): home, the editor on a filled reel, My files, the calendar.
   ["desk-home", "/studio", null, [], null, `/Edit reel/.test(document.body.innerText) && location.pathname === '/studio' && !/Something went wrong|could not be found/i.test(document.body.innerText)`],
+  // D1 (behind ?newdesk=1): the phone home, wide. The newest reel and its step on the left, the rest as a grid.
+  ["desk-home-new", "/studio?newdesk=1", null, [], null, `(innerWidth < 768 ? document.querySelector('[data-phone-home=""]') : document.querySelector('[data-phone-home="wide"]')) && /Make a new reel/.test(document.body.innerText) && document.querySelectorAll('[data-phone-home] ul li').length >= 2 && !/Your videos/.test(document.body.innerText)`],
   ["desk-editor", "/studio/aaaaaaaa-4444-4444-8444-444444444444", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Edit video'))`], null, `document.querySelectorAll('[aria-label="Edit video"] [role=button][aria-label^="Clip:"]').length >= 3 && !/Something went wrong|could not be found/i.test(document.body.innerText)`],
   ["d-1", "/studio/aaaaaaaa-2222-4222-8222-222222222222"],
   ["d-2", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Steal a hook that already works", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse hooks')`]],

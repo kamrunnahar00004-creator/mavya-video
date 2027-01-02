@@ -71,8 +71,9 @@ const ui = fs.readFileSync('src/components/phone-home.tsx', 'utf8');
 const list = fs.readFileSync('src/components/runs-list.tsx', 'utf8');
 const pages = fs.readFileSync('src/lib/server/list-pages.ts', 'utf8');
 check('phone home shows on phones only, desktop grid on md+ only', () => {
-  assert.match(ui, /data-phone-home className="card flex h-full flex-col overflow-hidden md:hidden"/);
-  assert.match(list, /<PhoneHome runs=\{runs\}/);
+  // Desktop plan D1: the same home, wide, on computers with ?newdesk=1 only; phones keep md:hidden.
+  assert.ok(ui.includes('const shown = wide ? "" : "md:hidden";') && ui.includes('className={`card flex h-full flex-col overflow-hidden ${shown}`}'));
+  assert.match(list, /\{phone \|\| newDesk \? <PhoneHome wide=\{!phone\} runs=\{runs\}/);
   assert.match(list, /className="card hidden h-full flex-col overflow-hidden md:flex"/);
 });
 check('ready reel saves the newest export through the share sheet helper, fetched ahead', () => {
@@ -166,7 +167,7 @@ check('menu works by keyboard: focus in, arrows, Escape/Tab close and focus back
 });
 check('only one screen is mounted (hidden one would fetch pictures, video, usage)', () => {
   assert.match(list, /const phone = usePhoneWidth\(\);/);
-  assert.match(list, /\{phone \? <PhoneHome /);
+  assert.match(list, /\{phone \|\| newDesk \? <PhoneHome wide=\{!phone\} /);
 });
 
 const { finish } = require('./check-module.cjs');

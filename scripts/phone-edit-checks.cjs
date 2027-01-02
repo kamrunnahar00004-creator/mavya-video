@@ -330,5 +330,23 @@ check('phone Volume (founder 2027-01-02): a Volume row in Edit for a shot, 0 to 
     assert.ok(ab.includes("(await ev(`/Edit your reel/.test(document.body.innerText)`))) return { ms: null, kb: null };"), 'an editor already open fails the run');
     assert.ok(fs.readFileSync('package.json', 'utf8').includes('node scripts/old-reel-roundtrip-checks.cjs'), 'old reel round trip runs in npm test');
   });
+  // Desktop plan D1: the computer home is the phone home laid out wide, behind ?newdesk=1 until D6 (live computer users
+  // keep the old screens). The flag is per browser; phones never read it and keep their own home untouched.
+  check('D1: new computer home behind ?newdesk=1, phone home unchanged', () => {
+    const mk = (search, stored) => { const m = new Map(stored ? [['mavya-new-desktop', stored]] : []); return { URLSearchParams, window: { location: { search } }, localStorage: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }, m }; };
+    const flag = (g) => load('src/lib/desk-flag.ts', { react: { useSyncExternalStore: () => false } }, {}, g);
+    let g = mk('?newdesk=1'); assert.equal(flag(g).readNewDesktop(), true); assert.equal(g.m.get('mavya-new-desktop'), '1');
+    g = mk('', '1'); assert.equal(flag(g).readNewDesktop(), true, 'remembered in this browser');
+    g = mk('?newdesk=0', '1'); assert.equal(flag(g).readNewDesktop(), false, '?newdesk=0 turns it off');
+    g = mk('?x=1'); assert.equal(flag(g).readNewDesktop(), false, 'off by default');
+    assert.equal(flag({ URLSearchParams, window: { location: { search: '' } }, localStorage: { getItem() { throw Error('blocked'); } } }).readNewDesktop(), false, 'blocked storage stays off');
+    const list = fs.readFileSync('src/components/runs-list.tsx', 'utf8'), home = fs.readFileSync('src/components/phone-home.tsx', 'utf8');
+    assert.ok(list.includes('{phone || newDesk ? <PhoneHome wide={!phone} '), 'phones always get the phone home, computers only with the flag');
+    assert.ok(home.includes('const shown = wide ? "" : "md:hidden";') && home.includes('data-phone-home={wide ? "wide" : ""}'));
+    assert.ok(home.includes('grid-cols-[repeat(auto-fill,minmax(150px,1fr))]'), 'covers never shrink below 150 px');
+    assert.ok(home.includes('<span className="absolute right-1.5 top-1.5"><ReelMenu dark run={r} ') && !home.includes('top-1.5 z-10"><ReelMenu dark run={r} '), 'a card menu is never covered by the next card');
+    const shots = fs.readFileSync('scripts/browser/phone-shots.mjs', 'utf8');
+    assert.ok(shots.includes('["desk-home-new", "/studio?newdesk=1"'), 'a real browser page for it');
+  });
   console.log(`phone-edit-checks: ${n} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });

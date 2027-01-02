@@ -4,6 +4,7 @@ import { RouteSkeleton } from "@/components/route-skeleton";
 import { ThumbImg } from "@/components/thumb-img";
 import { PhoneHome } from "@/components/phone-home";
 import { usePhoneWidth } from "@/lib/use-phone";
+import { useNewDesktop } from "@/lib/desk-flag";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "@/components/pending-link";
@@ -107,6 +108,8 @@ export function RunsList() {
   const [deleting, setDeleting] = useState<string | null>(null);
   // Only one of the two screens is mounted: the hidden one would still fetch its pictures, video and usage (Codex).
   const phone = usePhoneWidth();
+  // The new computer flow (desktop plan D1, behind ?newdesk=1 until D6): the phone home, laid out wide.
+  const newDesk = useNewDesktop();
 
   useEffect(() => {
     let alive = true;
@@ -196,7 +199,7 @@ export function RunsList() {
   return (
     <>
     {/* Phones: the home screen with the newest reel and its next step (founder 2027-01-01). Desktop: the grid below. */}
-    {phone ? <PhoneHome runs={runs} error={error} creating={creating} deleting={deleting} more={{ show: Boolean(cursor), busy: loadingMore, load: () => void loadMore() }} onNew={() => void newRun()} onDelete={(r) => void remove(r)} onRename={(r, t) => void rename(r, t)} /> : (
+    {phone || newDesk ? <PhoneHome wide={!phone} runs={runs} error={error} creating={creating} deleting={deleting} more={{ show: Boolean(cursor), busy: loadingMore, load: () => void loadMore() }} onNew={() => void newRun()} onDelete={(r) => void remove(r)} onRename={(r, t) => void rename(r, t)} /> : (
     <div className="card hidden h-full flex-col overflow-hidden md:flex">
       <header className="flex items-center gap-3 border-b border-line px-4 py-4 md:gap-4 md:px-6">
         <h1 className="whitespace-nowrap text-[20px] font-bold md:text-[22px]">Your videos</h1>

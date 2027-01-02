@@ -11,8 +11,9 @@ import { fmtDate, type Run } from "@/lib/types";
 
 /**
  * The phone home screen (founder 2027-01-01, approved mockup): one big card with the newest reel and its one next step,
- * then the other reels as a plain list, grouped by app when there are reels for 2+ apps. Desktop keeps the grid
- * (runs-list.tsx). Posted (a third state) comes with the share button: nothing records a post yet.
+ * then the other reels as a plain list, grouped by app when there are reels for 2+ apps. `wide` (desktop plan D1, the
+ * computer): the same screen laid out wide, the reel and its step on the left, the other reels as a grid on the
+ * right. Same words, same actions. Posted (a third state) comes with the share button: nothing records a post yet.
  */
 
 const titleOf = (r: Run) => (r.title === "Untitled run" ? "Untitled reel" : r.title);
@@ -79,7 +80,11 @@ export function PhoneHome(p: {
   onNew: () => void;
   onDelete: (r: Run) => void;
   onRename: (r: Run, title: string) => void;
+  wide?: boolean;
 }) {
+  const wide = Boolean(p.wide);
+  // Phone: shown under 768 px only (the old computer grid takes over above). Wide: the computer's own home.
+  const shown = wide ? "" : "md:hidden";
   const [trial, setTrial] = useState<{ left: number; of: number } | null>(null);
   useEffect(() => {
     let alive = true;
@@ -100,7 +105,7 @@ export function PhoneHome(p: {
 
   if (p.runs === null)
     return (
-      <div className="card flex h-full flex-col items-center px-5 pt-6 md:hidden">
+      <div className={`card flex h-full flex-col items-center px-5 pt-6 ${shown}`}>
         <div className="shimmer" style={{ width: 188, aspectRatio: "9/16" }} />
         <div className="shimmer mt-5 h-7 w-56" />
         <div className="shimmer mt-6 h-[52px] w-full" />
@@ -109,11 +114,11 @@ export function PhoneHome(p: {
 
   if (!current)
     return (
-      <div className="card flex h-full flex-col items-center justify-center gap-4 px-6 text-center md:hidden">
+      <div className={`card flex h-full flex-col items-center justify-center gap-4 px-6 text-center ${shown}`}>
         <h1 className="text-[26px] font-bold tracking-[-0.02em]">Make your first reel</h1>
         <p className="text-[16px] text-muted">Copy a reel that already went viral, then show your app.</p>
         {p.error && <p role="alert" className="text-[14px] text-red-500">{p.error}</p>}
-        <button type="button" onClick={p.onNew} disabled={p.creating} className="btn-primary w-full py-3.5 text-[17px]">Make a new reel</button>
+        <button type="button" onClick={p.onNew} disabled={p.creating} className={`btn-primary w-full py-3.5 text-[17px] ${wide ? "max-w-sm" : ""}`}>Make a new reel</button>
       </div>
     );
 
@@ -125,11 +130,11 @@ export function PhoneHome(p: {
   const saveLabel = saveButtonLabel({ saved: savedNow === "shared", downloaded: savedNow === "downloaded", share: typeof window !== "undefined" && canSaveToPhone() });
 
   return (
-    <div data-phone-home className="card flex h-full flex-col overflow-hidden md:hidden">
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-6" style={{ scrollbarWidth: "none" }}>
-        <section className="flex flex-col items-center pt-5 text-center">
+    <div data-phone-home={wide ? "wide" : ""} className={`card flex h-full flex-col overflow-hidden ${shown}`}>
+      <div className={`min-h-0 flex-1 overflow-y-auto px-5 pb-6 ${wide ? "lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-10 xl:grid-cols-[360px_minmax(0,1fr)] xl:gap-12 lg:px-10 lg:pb-10" : ""}`} style={{ scrollbarWidth: "none" }}>
+        <section className={`flex flex-col items-center pt-5 text-center ${wide ? "mx-auto w-full max-w-sm lg:sticky lg:top-0 lg:self-start lg:pt-8" : ""}`}>
           {/* The reel itself, playing: the one thing on this screen. */}
-          <div className="relative" style={{ width: 188 }}>
+          <div className="relative" style={{ width: wide ? 240 : 188 }}>
             <Link prefetch={null} href={`/studio/${current.id}`} onTouchStart={() => prefetchRun(current.id)} aria-label={`Open ${titleOf(current)}`} className="relative block overflow-hidden bg-[#243142]" style={{ aspectRatio: "9/16", boxShadow: "0 18px 40px -22px rgba(15,23,42,0.6)" }}>
               {videoSrc ? <video key={videoSrc} src={videoSrc} muted loop playsInline autoPlay preload="metadata" className="absolute inset-0 h-full w-full object-cover" /> : <Still run={current} />}
             </Link>
@@ -152,13 +157,30 @@ export function PhoneHome(p: {
           {trial && <p className="mt-1 text-[13.5px] text-soft">{trial.left} of {trial.of} free reels left</p>}
         </section>
 
+        <div className={wide ? "lg:pt-8" : ""}>
         {rest.length > 0 && groupsOf(rest).map(([app, items]) => (
-          <section key={app ?? "all"} className="mt-8">
+          <section key={app ?? "all"} className={wide ? "mt-8 lg:mt-0 lg:mb-8" : "mt-8"}>
             {/* One app: "Your reels". Reels for 2+ apps: grouped by the app each reel is for. */}
             <h2 className="flex items-baseline justify-between text-[17px] font-bold">
               {app ?? "Your reels"}
               {app && <span className="text-[13.5px] font-normal text-muted">{items.length} {items.length === 1 ? "reel" : "reels"}</span>}
             </h2>
+            {wide ? (
+              // The computer: the same reels as a grid of covers (title, status and date under each).
+              <ul className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-x-4 gap-y-6">
+                {items.map((r) => (
+                  <li key={r.id} className="min-w-0">
+                    <div className="relative">
+                      <Link prefetch={null} href={`/studio/${r.id}`} onMouseEnter={() => prefetchRun(r.id)} aria-label={`Open ${titleOf(r)}`} className="relative block overflow-hidden bg-[#243142]" style={{ aspectRatio: "9/16" }}><Still run={r} /></Link>
+                      {/* No z-index here: each one would stack above an earlier card's open menu (Codex). */}
+                      <span className="absolute right-1.5 top-1.5"><ReelMenu dark run={r} busy={p.deleting === r.id} onRename={p.onRename} onDelete={p.onDelete} /></span>
+                    </div>
+                    <Link prefetch={null} href={`/studio/${r.id}`} className="mt-2 block truncate text-[15px] font-semibold">{titleOf(r)}</Link>
+                    <span className="block truncate text-[13.5px] text-muted">{rowStatus(r)} · {fmtDate(r.createdAt)}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
             <ul className="mt-2 divide-y divide-line">
               {items.map((r) => (
                 <li key={r.id} className="flex items-center gap-3 py-3">
@@ -173,9 +195,11 @@ export function PhoneHome(p: {
                 </li>
               ))}
             </ul>
+            )}
           </section>
         ))}
-        {p.more.show && <button type="button" disabled={p.more.busy} onClick={p.more.load} className="btn-secondary mt-4 w-full py-3">Show more reels</button>}
+        {p.more.show && <button type="button" disabled={p.more.busy} onClick={p.more.load} className={`btn-secondary mt-4 w-full py-3 ${wide ? "lg:w-auto lg:px-8" : ""}`}>Show more reels</button>}
+        </div>
       </div>
     </div>
   );
