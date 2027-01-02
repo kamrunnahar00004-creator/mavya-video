@@ -52,6 +52,8 @@ Screens checked 2027-01-02 at 1440x900 (`DESKTOP=1 bash scripts/browser/phone.sh
   and most teams finish in CapCut. Yorby (closest competitor for app brands): viral library + remix, no real editor
   found. Our edge stays: the demo editing inside the same place.
 - Canva: easier for design people, weaker for fast vertical reels.
+- OpusClip: video with its words beside it, one timeline, layouts (fit, split, fill) per scene, chat for intent and
+  timeline for precision. Simple by design. [opus.pro editor]
 
 Takeaway: the pattern non-editors know on a computer is CapCut's: player in the middle, timeline along the bottom,
 the picked thing's controls on the right. That is the phone editor turned sideways: the phone's bottom tool bar
@@ -85,6 +87,23 @@ Same flow, same words, same tools as the phone, laid out wide like CapCut's zone
     their tests (Codex).
 - My files, Content calendar, Settings: unchanged.
 - The old full editor (`editor-tools.tsx`): FOUNDER DECISION (section 8).
+
+### Design principle (founder 2027-01-02)
+
+"Apply the same simple design principle, look at OpusClip or a bigger simpler editor for desktop, brutally test with
+impeccable, and it should look like the same app for both mobile and desktop."
+
+- Same app on both: the same colors, font, icons, button shapes, words and order. A person who used the phone knows
+  the computer screen at first sight. The phone's dark editor look carries over (today the computer editor is a
+  light form: that goes).
+- Simple like OpusClip: video in the middle, one timeline, a short list of tools beside it, chat later for the rest
+  ("chat is for intent, the timeline is for precision"). No media bin, no track headers, no menus of menus. Extra
+  desktop options sit behind one "More" per tool, never on the first screen.
+- One job per screen in the steps; in the editor, only what the picked thing can do is shown.
+- Words a 12-year-old knows; hover tips in plain words; no dashes.
+- Impeccable, every batch: run the impeccable skill (critique + audit, Operate mode) on each new desktop screen at
+  1440x900 and 1280x720, side by side with the matching phone screen; fix every finding that breaks "same app" or
+  "simple" before the batch is done. D7 runs a full impeccable polish pass on both phone and desktop together.
 
 ## 6. Build approach (engineering)
 
