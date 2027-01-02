@@ -79,7 +79,7 @@ for n in range(1, 7):
   d["runs"].append(r)
   # Edit pages that change the reel (batch B): their own copy per phone size, so a size never sees another's edit.
   # Drag trim and hold-drag pages (batches A and F) too: d00<j>, one family per page.
-  for fam in ("8888-4888-8888-88888888888", "9999-4999-8999-99999999999", "bbbb-4bbb-8bbb-bbbbbbbbbbb", "cccc-4ccc-8ccc-ccccccccccc", *[f"d00{j}-4d00-8d00-d000000000{j}" for j in range(1, 7)]):
+  for fam in ("8888-4888-8888-88888888888", "9999-4999-8999-99999999999", "bbbb-4bbb-8bbb-bbbbbbbbbbb", "cccc-4ccc-8ccc-ccccccccccc", "eeee-4eee-8eee-eeeeeeeeeee", "ffff-4fff-8fff-fffffffffff", *[f"d00{j}-4d00-8d00-d000000000{j}" for j in range(1, 7)]):
     r = copy.deepcopy(src); r["id"] = f"aaaaaaaa-{fam}{n}"; r["title"] = "Edit reel"
     d["runs"].append(r)
 json.dump(d, open(p, "w"))

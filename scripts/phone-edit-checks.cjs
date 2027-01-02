@@ -118,6 +118,38 @@ check('Edit: one undo step per visit, merged changes, Undo starts it again, Fit 
   assert.match(view, /onFit=\{livePlace\}/);
 });
 
+check('phone Volume (founder 2027-01-02): a Volume row in Edit for a shot, 0 to 100%, Mute, none on the silent hook', () => {
+  // A 7th tool button did not fit a 320 px phone (measured: 43 px each, "Replace" needs 46 px), so it lives in Edit.
+  assert.doesNotMatch(src, /label: "Volume"/);
+  // Step 1 like the computer (a 5% step moved a level set there, Codex).
+  assert.match(panel, /<input type="range" min=\{0\} max=\{100\} step=\{1\} value=\{vol\} aria-label="Volume"/);
+  assert.match(panel, /onClick=\{\(\) => \(vol === 0 \? setVolume\(unmuteTo\) : setVolume\(0, vol\)\)\}/);
+  assert.match(panel, /aria-label=\{vol === 0 \? "Unmute" : "Mute"\}/);
+  // Unmute's level: this shot's level at Mute or the slider's last above 0; Undo / Redo never change it; another shot
+  // gets 100 (Codex passes 1 and 2).
+  assert.match(panel, /const setVolume = \(v: number, keep = v\) => \{ if \(keep > 0\) setLoud\(\(m\) => \(\{ \.\.\.m, \[sound\?\.id \?\? ""\]: keep \}\)\); onChange\(\{ volume: v \}\); \};/);
+  // One per clip, by id (a name moves on a reorder): a change on Shot 2 keeps Shot 1's (Codex passes 3 and 4).
+  assert.match(panel, /const unmuteTo = loud\[sound\?\.id \?\? ""\] \?\? 100;/);
+  assert.doesNotMatch(panel, /loud\[name\]|\[name\]: keep/);
+  assert.match(panel, /\{sound && \(/);
+  assert.match(panel, /\{sound\?\.mixed \? "Mixed" : `\$\{vol\}%`\}/);
+  assert.match(src, /sound=\{editSeg\.id === "hook" \? null : soundOf\(editSeg\)\}/);
+  // What each piece really plays at: a piece muted on the computer never shows as 100% (Codex).
+  assert.match(src, /const vs = s\.parts\.map\(\(_, k\) => fullAdjust\(pieceAdjust\(s, k\)\)\.volume\);\n\s*return \{ id: s\.id, v: vs\.length \? Math\.max\(\.\.\.vs\) : fullAdjust\(s\.adjust\)\.volume, mixed: new Set\(vs\)\.size > 1 \};/);
+  // It goes through adjustNow: live, one undo step per visit, and onto pieces cut on the computer.
+  assert.match(src, /onChange=\{\(patch\) => adjustNow\(editSeg, patch\)\}/);
+  // The same 0 to 100 the computer editor, the save check and both exports use.
+  assert.equal(adjust.ADJUST_ROWS.find((r) => r.key === 'volume').max, 100);
+  assert.match(valid, /volume: \[0, 100\]/);
+  assert.match(route, /volume: s\.editable \? a\.volume \/ 100 : 0,/);
+  assert.match(route, /return \{ start: p\.start, end: p\.end, volume: own\.volume \/ 100,/);
+  assert.match(preview, /volume=\{now && s\.editable \? fullAdjust\(own\)\.volume \/ 100 : 0\}/);
+  assert.match(bex, /const volume = own\.volume \?\? seg\.volume;\n\s*if \(volume <= 0\) continue;/);
+  assert.match(bex, /mix\[c\]\[at \+ i\] \+= part\[c\]\[i\] \* volume;/);
+  // Plain words, no dashes.
+  assert.doesNotMatch(panel.slice(panel.indexOf('{sound && (')), /[\u2013\u2014]/);
+});
+
 (async () => {
   // The server export, for real: a wide clip with a red corner at its top left, turned. Clockwise 90: the corner
   // goes top right; 180: bottom right; 270: bottom left (as CSS rotate() and the browser shader turn it).
@@ -146,6 +178,33 @@ check('Edit: one undo step per visit, merged changes, Undo starts it again, Fit 
       });
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  // The server export, for real: a clip's own sound at 100%, 50% and 0% (Volume in phone Edit).
+  const vdir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-volume-'));
+  try {
+    const { pieceHasSound } = await import(path.join(process.cwd(), 'render/render.mjs'));
+    execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=360x640:r=30:d=1', '-f', 'lavfi', '-i', 'sine=f=440:r=48000:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', `${vdir}/clip.mp4`]);
+    execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=440:r=48000:d=1', '-ac', '2', '-ar', '48000', '-f', 'f32le', `${vdir}/sound.f32`]);
+    const file = { file: `${vdir}/clip.mp4`, hasAudio: true, duration: 1, width: 360, height: 640, hdr: false };
+    const rms = (vol, own) => {
+      const spec = { width: 360, height: 640, fps: 30, total: 1, segments: [{ url: 'x', gap: 0, speed: 1, volume: vol, look: null, pieces: [{ start: 0, end: 1, ...(own === undefined ? {} : { volume: own }) }] }], sounds: [], overlays: [] };
+      const step = plan(spec)[0];
+      const has = pieceHasSound(spec, step, file);
+      execFileSync(ff, countArgs(spec, step, file, `${vdir}/count.txt`));
+      const out = `${vdir}/v${vol}-${own}.mkv`;
+      execFileSync(ff, stepArgs(spec, step, file, out, countFrames(fs.readFileSync(`${vdir}/count.txt`, 'utf8')), has ? `${vdir}/sound.f32` : undefined));
+      const raw = execFileSync(ff, ['-v', 'error', '-i', out, '-vn', '-f', 'f32le', '-ac', '1', '-ar', '48000', '-'], { maxBuffer: 1 << 24 });
+      const f = new Float32Array(raw.buffer, raw.byteOffset, raw.length / 4);
+      let sq = 0; for (const x of f) sq += x * x;
+      return { has, rms: Math.sqrt(sq / Math.max(1, f.length)) };
+    };
+    const full = rms(1), half = rms(0.5), none = rms(0), piece = rms(1, 0.25);
+    check('server export: Volume 50% halves the clip sound, 0% is silent, a piece keeps its own level', () => {
+      assert.ok(full.has && full.rms > 0.05, `full ${full.rms}`);
+      assert.ok(Math.abs(half.rms / full.rms - 0.5) < 0.03, `half ${half.rms / full.rms}`);
+      assert.ok(!none.has && none.rms < 1e-4, `none ${none.rms}`);
+      assert.ok(Math.abs(piece.rms / full.rms - 0.25) < 0.03, `piece ${piece.rms / full.rms}`);
+    });
+  } finally { fs.rmSync(vdir, { recursive: true, force: true }); }
   // Memory check (founder 2027-01-02): the phone harness keeps a long edit session page that fails when memory,
   // page parts or listeners keep growing once garbage is cleared.
   check('phone harness has the long edit session memory page', () => {
@@ -156,11 +215,23 @@ check('Edit: one undo step per visit, merged changes, Undo starts it again, Fit 
   // Pages that change a reel use their own copy per phone size (a MATRIX run saw another size's edits, 2027-01-02).
   check('phone pages that change a reel use a per-size copy', () => {
     const shots = fs.readFileSync('scripts/browser/phone-shots.mjs', 'utf8'), sh = fs.readFileSync('scripts/browser/phone.sh', 'utf8');
-    for (const page of ['edit-drag-trim', 'edit-drag-undo', 'edit-reorder', 'edit-reorder-hold', 'edit-reorder-touch', 'edit-reorder-swipe', 'edit-kind', 'edit-kind-web', 'edit-heap', 'edit-rotate', 'edit-adjust', 'edit-adjust-undo', 'edit-rotate-fast']) {
+    for (const page of ['edit-drag-trim', 'edit-drag-undo', 'edit-reorder', 'edit-reorder-hold', 'edit-reorder-touch', 'edit-reorder-swipe', 'edit-kind', 'edit-kind-web', 'edit-heap', 'edit-rotate', 'edit-adjust', 'edit-adjust-undo', 'edit-rotate-fast', 'edit-volume', 'edit-volume-redo']) {
       const m = new RegExp(`\\["${page}", "([^"]+)"`).exec(shots);
       assert.ok(m && m[1].endsWith('{n}'), `${page} uses a per-size reel`);
     }
-    assert.ok(sh.includes('[f"d00{j}-4d00-8d00-d000000000{j}" for j in range(1, 7)]') && sh.includes('"6601-4660-8660-66000000000"') && sh.includes('"6602-4660-8660-66000000000"'));
+    assert.ok(sh.includes('[f"d00{j}-4d00-8d00-d000000000{j}" for j in range(1, 7)]') && sh.includes('"6601-4660-8660-66000000000"') && sh.includes('"6602-4660-8660-66000000000"') && sh.includes('"eeee-4eee-8eee-eeeeeeeeeee"') && sh.includes('"ffff-4fff-8fff-fffffffffff"'));
+  });
+  // The white line goes anywhere (founder 2027-01-02): ruler tap jumps, the white dot drags (same scroll rule).
+  check('timeline line: tap the ruler to jump, drag the white dot to move', () => {
+    const ed = fs.readFileSync('src/components/phone-editor.tsx', 'utf8');
+    assert.ok(ed.includes('<div data-ruler className="relative h-[22px] cursor-pointer"'));
+    assert.match(ed, /const x = e\.clientX - inner\.getBoundingClientRect\(\)\.left - half;\n\s*fromScroll\.current = false;\n\s*onScrub\(Math\.min\(Math\.max\(x \/ PX, 0\), Math\.max\(total - 0\.001, 0\)\)\);/);
+    assert.ok(ed.includes('aria-label="Drag to move the white line"') && ed.includes('el.scrollLeft = g.s0 + (e.clientX - g.x0);') && ed.includes('onClick={onRulerTap}'));
+    // Past the end the time stops changing: never a stuck flag that skips the next jump (Codex).
+    assert.equal((ed.match(/if \(Math\.abs\(t - time\) < 1e-6\) return;\n\s*fromScroll\.current = true;\n\s*onScrub\(t\);/g) || []).length, 2);
+    assert.ok(ed.includes('e.preventDefault(); fromScroll.current = false; onScrub(Math.min(Math.max(time + (e.key'));
+    const shots = fs.readFileSync('scripts/browser/phone-shots.mjs', 'utf8');
+    assert.ok(shots.includes('["edit-line-ruler"') && shots.includes('["edit-line-drag"'));
   });
   console.log(`phone-edit-checks: ${n} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -4,7 +4,7 @@
  * the chunks it shares with the computer editor) stay as small as before.
  */
 import { useRef, useState } from "react";
-import { Check, Contrast, Droplet, FlipHorizontal2, RotateCw, Shrink, Sun, Thermometer, ZoomIn } from "lucide-react";
+import { Check, Contrast, Droplet, FlipHorizontal2, RotateCw, Shrink, Sun, Thermometer, Volume2, VolumeX, ZoomIn } from "lucide-react";
 import { useSheetHistory } from "@/components/phone-hook-step";
 import { type Adjust, fullAdjust } from "@/lib/adjust";
 
@@ -22,12 +22,24 @@ const EDIT_ROWS: { key: EditKey; label: string; icon: React.ComponentType<{ clas
 /**
  * Edit (batch B, like CapCut's Adjust): in place of the tools, so the video stays in sight. A slider for the picked
  * row; Rotate, Fit and Flip are one tap. Back (or Done) closes it.
+ * Volume (founder 2027-01-02: "where is the sound option?"): its own row, always in sight, for a shot (the hook is
+ * silent by design, so it has none). 0 to 100%, like the computer editor and both exports; Mute is one tap and Unmute
+ * puts back the level it had. A 7th tool button did not fit a 320 px phone (43 px each, "Replace" needs 46 px).
+ * Pieces cut on the computer with different levels show "Mixed"; a change on the phone sets them all (Codex).
  */
-export function EditPanel({ name, adjust, fit, moving: anyMoving, changed, onChange, onRotate, onFit, onFlip, onReset, onDone }: { name: string; adjust?: Partial<Adjust>; fit: boolean; moving: boolean; changed: boolean; onChange: (p: Partial<Adjust>) => void; onRotate: () => void; onFit: () => void; onFlip: () => void; onReset: () => void; onDone: () => void }) {
+export function EditPanel({ name, adjust, fit, moving: anyMoving, changed, sound = null, onChange, onRotate, onFit, onFlip, onReset, onDone }: { name: string; adjust?: Partial<Adjust>; fit: boolean; moving: boolean; changed: boolean; /** The Volume row (shots, not the silent hook): the level heard, or the loudest piece's when pieces differ. */ sound?: { id: string; v: number; mixed: boolean } | null; onChange: (p: Partial<Adjust>) => void; onRotate: () => void; onFit: () => void; onFlip: () => void; onReset: () => void; onDone: () => void }) {
   const box = useRef<HTMLDivElement>(null);
   const close = useSheetHistory(onDone, box);
   const [key, setKey] = useState<EditKey>("brightness");
   const a = fullAdjust(adjust);
+  const vol = sound?.v ?? 100;
+  // The level Unmute goes back to: this shot's level when Mute was tapped or the slider last stood above 0. Undo and
+  // Redo never change it (Codex: 40%, Mute, Undo, Redo, Unmute gave 100%); another shot, or a shot muted before Edit
+  // opened, gets 100. One per clip, by its id (its name moves on a reorder), so a change on Shot 2 keeps Shot 1's
+  // (Codex passes 3 and 4).
+  const [loud, setLoud] = useState<Record<string, number>>({});
+  const setVolume = (v: number, keep = v) => { if (keep > 0) setLoud((m) => ({ ...m, [sound?.id ?? ""]: keep })); onChange({ volume: v }); };
+  const unmuteTo = loud[sound?.id ?? ""] ?? 100;
   const row = EDIT_ROWS.find((r) => r.key === key)!;
   const v = a[row.key];
   // A zoom that moves over time (made on a computer) is changed there (Codex: the slider did nothing on it).
@@ -48,6 +60,19 @@ export function EditPanel({ name, adjust, fit, moving: anyMoving, changed, onCha
           onChange={(e) => onChange({ [row.key]: Number(e.target.value) })} className="h-11 min-w-0 flex-1 accent-white" />}
         {!moving && <span className="w-9 shrink-0 text-right text-[13.5px] font-bold tabular-nums">{v > 0 && row.min < 0 ? "+" : ""}{v}</span>}
       </div>
+      {sound && (
+        <div className="flex h-11 items-center gap-3 px-3">
+          <span className="w-[84px] shrink-0 text-[13.5px] font-bold">Volume</span>
+          {/* Step 1, as on the computer (a 5% step moved a level like 37% set there; Codex). */}
+          <input type="range" min={0} max={100} step={1} value={vol} aria-label="Volume" aria-valuetext={sound?.mixed ? "Mixed" : `${vol}%`}
+            onChange={(e) => setVolume(Number(e.target.value))} className="h-11 min-w-0 flex-1 accent-white" />
+          <span className="w-11 shrink-0 text-right text-[13.5px] font-bold tabular-nums">{sound?.mixed ? "Mixed" : `${vol}%`}</span>
+          <button type="button" aria-pressed={vol === 0} onClick={() => (vol === 0 ? setVolume(unmuteTo) : setVolume(0, vol))}
+            aria-label={vol === 0 ? "Unmute" : "Mute"} className={`flex h-11 w-11 shrink-0 items-center justify-center ${vol === 0 ? "text-[#8cc2ea]" : ""}`}>
+            {vol === 0 ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-4">
         {EDIT_ROWS.map(({ key: k, label, icon: Icon }) => (
           <button key={k} type="button" aria-pressed={key === k} onClick={() => setKey(k)} className={chip(key === k)}><Icon className="h-5 w-5" />{label}</button>

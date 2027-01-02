@@ -667,6 +667,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
       <div className="mt-auto shrink-0 border-t border-white/10 px-2 pb-[max(12px,env(safe-area-inset-bottom))] pt-1.5" style={{ background: BAR }}>
         {editSeg && (
           <EditPanel name={editSeg.id === "hook" ? "Hook" : `Shot ${shotNumber(clips, editSeg.id)}`} adjust={editSeg.adjust} fit={Boolean(editSeg.place)}
+            // Volume for a shot only: hook parts are silent by design (generated with no sound).
+            sound={editSeg.id === "hook" ? null : soundOf(editSeg)}
             // A piece cut on the computer counts too (Codex): its moving zoom, its own look to reset.
             moving={editSeg.parts.some((_, k) => fullAdjust(pieceAdjust(editSeg, k)).keys.length > 0)}
             changed={Boolean(editSeg.place) || editSeg.parts.some((_, k) => looksChanged(pieceAdjust(editSeg, k)))}
@@ -890,23 +892,48 @@ function Timeline({ total, time, onScrub, track }: { total: number; time: number
     // The white line was just moved (a drag trim seeks to the new edge): keep that exact time, never the scroll's
     // pixel-rounded one (Codex 2027-01-02: 1.005 s became 1.000 s, the clip before).
     if (expect.current !== null) return;
+    const t = timeFor(el.scrollLeft, total);
+    if (Math.abs(t - time) < 1e-6) return;
     fromScroll.current = true;
-    onScrub(timeFor(el.scrollLeft, total));
+    onScrub(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs only when the length changes; time is read as it is then
   }, [total, onScrub]);
   const onScroll = () => {
     const el = box.current;
     if (!el) return;
     if (expect.current !== null && Math.abs(el.scrollLeft - expect.current) <= 2) { expect.current = null; return; }
     expect.current = null;
+    // Past the end (empty shots) the time stops changing: no scrub, so the flag never sticks and skips the next jump
+    // (Codex 2027-01-02).
+    const t = timeFor(el.scrollLeft, total);
+    if (Math.abs(t - time) < 1e-6) return;
     fromScroll.current = true;
-    onScrub(timeFor(el.scrollLeft, total));
+    onScrub(t);
+  };
+  // The white line goes anywhere, back and forth (founder 2027-01-02; CapCut / Edits swipe the clips under it, Final
+  // Cut Pro for iPad also taps the ruler and drags the line): tap a time on the ruler to jump there, or drag the white
+  // dot (the clips slide under it, so the same scroll rule moves the video).
+  const grab = useRef<{ pointer: number; x0: number; s0: number } | null>(null);
+  const onRulerTap = (e: React.MouseEvent) => {
+    const el = box.current, inner = el?.firstElementChild;
+    if (!el || !inner || !(e.target as Element).closest("[data-ruler]")) return;
+    const x = e.clientX - inner.getBoundingClientRect().left - half;
+    fromScroll.current = false;
+    onScrub(Math.min(Math.max(x / PX, 0), Math.max(total - 0.001, 0)));
   };
   return (
     <div className="relative mt-2 shrink-0">
       <div aria-hidden className="pointer-events-none absolute inset-y-0 left-1/2 z-10 w-[2px] -translate-x-1/2 bg-white" style={{ boxShadow: "0 0 0 1px rgba(0,0,0,0.35)" }}>
         <span className="keep-round absolute -left-[4px] -top-px h-[10px] w-[10px] rounded-full bg-white" />
       </div>
-      <div ref={box} data-timeline onScroll={onScroll} className="overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ touchAction: "pan-x" }}>
+      {/* The white dot: drag it to move the line (a finger-sized grab area around the small dot). */}
+      <div role="slider" tabIndex={0} aria-label="Drag to move the white line" aria-valuemin={0} aria-valuemax={Math.round(total * 10) / 10} aria-valuenow={Math.round(time * 10) / 10}
+        className="absolute left-1/2 top-[-10px] z-20 h-[32px] w-[32px] -translate-x-1/2 cursor-ew-resize" style={{ touchAction: "none" }}
+        onPointerDown={(e) => { const el = box.current; if (!el) return; e.currentTarget.setPointerCapture(e.pointerId); grab.current = { pointer: e.pointerId, x0: e.clientX, s0: el.scrollLeft }; }}
+        onPointerMove={(e) => { const g = grab.current, el = box.current; if (!g || !el || g.pointer !== e.pointerId) return; el.scrollLeft = g.s0 + (e.clientX - g.x0); }}
+        onPointerUp={() => { grab.current = null; }} onPointerCancel={() => { grab.current = null; }}
+        onKeyDown={(e) => { if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return; e.preventDefault(); fromScroll.current = false; onScrub(Math.min(Math.max(time + (e.key === "ArrowRight" ? 0.1 : -0.1), 0), Math.max(total - 0.001, 0))); }} />
+      <div ref={box} data-timeline onScroll={onScroll} onClick={onRulerTap} className="overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" style={{ touchAction: "pan-x" }}>
         <div style={{ paddingLeft: half, paddingRight: half, width: "max-content" }}>{track}</div>
       </div>
     </div>
@@ -1081,7 +1108,8 @@ const Track = memo(function Track({ run, segs, texts, total, pick, busy, hookThu
     // Any new finger down on the timeline (the hook too) counts as a tap again (Codex).
     <div ref={root} onPointerDownCapture={() => { if (!holdLive.current) noTap.current = false; }} className="relative select-none" style={{ width, WebkitTouchCallout: "none" }}>
       {/* Ruler: a number every 2 seconds. */}
-      <div className="relative h-[14px]" style={{ width: Math.max(end, 1) }}>
+      {/* Tap a time to jump there (Timeline's onRulerTap); taller than the numbers so a finger hits it. */}
+      <div data-ruler className="relative h-[22px] cursor-pointer" style={{ width: Math.max(end, 1) }}>
         {Array.from({ length: Math.ceil(total) + 1 }, (_, i) => i % 2 === 0 && (
           <span key={i} className="absolute top-0 text-[10px] font-semibold tabular-nums text-white/45" style={{ left: i * PX }}>{i}s</span>
         ))}
@@ -1229,6 +1257,12 @@ function videoRatio(src: string): Promise<number | null> {
   void got.then((r) => { if (r === null) ratios.delete(src); });
   return got;
 }
+
+/** The level Edit's Volume row shows: what each piece plays at (a piece cut on the computer may have its own). */
+const soundOf = (s: Seg) => {
+  const vs = s.parts.map((_, k) => fullAdjust(pieceAdjust(s, k)).volume);
+  return { id: s.id, v: vs.length ? Math.max(...vs) : fullAdjust(s.adjust).volume, mixed: new Set(vs).size > 1 };
+};
 
 /** Anything Edit's Reset puts back (light, colour, zoom, position, flip, turn). */
 const looksChanged = (a?: Partial<Adjust>) => isAdjusted({ ...fullAdjust(a), speed: 1, volume: 100, keys: [] });
