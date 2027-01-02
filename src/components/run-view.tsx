@@ -133,18 +133,20 @@ export function RunView() {
   /** The demo slot a pick from My files goes into first (a slot's From My files). */
   const filesTarget = useRef<string | null>(null);
   /** The My files tab to open on ("Check library": step 4 opens Generated, step 5 Demos). */
-  const [libraryTab, setLibraryTab] = useState<"generated" | "demos" | "uploads" | undefined>(undefined);
+  const [libraryTab, setLibraryTab] = useState<"generated" | "demos" | "uploads" | "music" | undefined>(undefined);
   // My files opened from a clip's camera menu: what is picked goes on top of that clip (founder 2026-11-29). Cleared
   // whenever My files closes, so a later opening never sends a pick there (Codex 2026-11-29).
   const [layerPick, setLayerPick] = useState<string | null>(null);
   const openLayerFiles = (clipId: string) => { setLayerPick(clipId); filesTarget.current = null; setLibraryTab("uploads"); setLibraryOpen(true); };
-  const closeLibrary = () => { setLayerPick(null); setShotFiles(false); setEditorFiles(false); setLibraryOpen(false); };
+  const closeLibrary = () => { setLayerPick(null); setShotFiles(false); setSoundFiles(false); setEditorFiles(false); setLibraryOpen(false); };
   // My files opened from the phone editor: it gets its own Back entry, so the phone's Back closes it, not the editor
   // (Codex 2027-01-01).
   const [editorFiles, setEditorFiles] = useState(false);
   const libraryBox = useRef<HTMLDivElement>(null);
   // My files opened for a phone editor shot: its Uploads (phones otherwise show only hooks and characters).
   const [shotFiles, setShotFiles] = useState(false);
+  // The phone Sound sheet's From My files: only the Music tab (batch C).
+  const [soundFiles, setSoundFiles] = useState(false);
   /** The phone editor's "take an undo step now", called right before a My files pick lands. */
   const phoneEditorSnap = useRef<(() => void) | null>(null);
   // The phone's QR code opened from a clip's camera menu: phone uploads go on top of that clip. Both QR panels read
@@ -1595,6 +1597,7 @@ export function RunView() {
               currentRun={() => runRef.current ?? run}
               onShotFiles={(cid) => { filesTarget.current = cid; setLayerPick(null); setShotFiles(true); setEditorFiles(true); setLibraryTab("uploads"); setLibraryOpen(true); }}
               onParts={(cid, parts) => setParts(cid, parts)}
+              onSoundFiles={() => { setLayerPick(null); setSoundFiles(true); setEditorFiles(true); setLibraryTab("music"); setLibraryOpen(true); }}
               onHookFiles={() => { setLayerPick(null); setEditorFiles(true); setLibraryTab("generated"); setLibraryOpen(true); }}
               onOwnHook={(c) => {
                 // The filmed video goes in first, then the AI hook leaves the timeline (kept in the run: Undo or a new
@@ -1620,6 +1623,14 @@ export function RunView() {
               onAddText={addText}
               onRemoveText={removeText}
               onPieces={(sounds) => save({ sounds, sound: null })}
+              // A sound that finished uploading joins the latest reel (the editor may have been left and opened again
+              // meanwhile, its copy stale; Codex 2027-01-02).
+              onAddSound={(piece) => {
+                const cur = runRef.current ?? run;
+                const len = videoLength(timeline(cur, source));
+                const now = soundPieces(cur, len);
+                save({ sounds: [...now, { ...piece, at: 0, end: len, row: now.length ? Math.max(...now.map((x) => x.row ?? 0)) + 1 : 0 }], sound: null });
+              }}
               onDeleteClip={deleteClip}
               needsKind={needsProductKind(run, source)}
               onStartShots={(kind) => {
@@ -1955,7 +1966,8 @@ export function RunView() {
               refs={refs}
               refreshKey={libraryKey}
               // Phones: only what steps 2 to 4 use (hooks, characters, generated hooks); demo and sound are computer work.
-              phoneTabs={phoneWidth && !shotFiles}
+              phoneTabs={phoneWidth && !shotFiles && !soundFiles}
+              only={soundFiles ? "music" : undefined}
               initialTab={libraryTab}
               reuse={Boolean(layerPick) || shotFiles}
               onClose={() => closeLibrary()}
@@ -2017,6 +2029,7 @@ export function RunView() {
                 setToast("Demo replaced");
               }}
               onUseSound={(p) => {
+                phoneEditorSnap.current?.();
                 // The sound is replaced by this one, under the whole video.
                 save({ sounds: [{ ...p, id: uid(), at: 0, end: videoLen, row: 0 }], sound: null });
                 closeLibrary();

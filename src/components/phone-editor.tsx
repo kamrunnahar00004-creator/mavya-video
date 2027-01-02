@@ -23,8 +23,8 @@ import { ThumbImg } from "@/components/thumb-img";
 import { type Adjust, speedOf } from "@/lib/adjust";
 import { type Seg, clipSrc, demoClips, fileAt, segAt, showsAt, splitDemoClip, timeline } from "@/lib/edit";
 import { MIN_TRIM, PX, type Pick, type Snap, SPEEDS, nextSize, trimParts, textWindow, samePick, seekForPick, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, shotsToCheck, swapShots, moveTexts, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
-import { pieceEnd, refSoundSrc, soundName, soundPieces } from "@/lib/sound";
-import { clipFromFile, uid } from "@/lib/client";
+import { audioLength, pieceEnd, refSoundSrc, soundName, soundPieces } from "@/lib/sound";
+import { clipFromFile, uid, uploadFile } from "@/lib/client";
 import { markUploads, subscribeUploads, uploadsFor } from "@/lib/phone-uploads";
 import { thumbOf } from "@/lib/thumb";
 import { PHONE_COLORS, PHONE_FONTS, PHONE_LOOKS, autoSecond, colorPatch, lookOf, lookPatch, textLook } from "@/lib/text-styles";
@@ -67,6 +67,8 @@ export type PhoneEditorProps = {
   onRemoveText: (id: string) => void;
   /** The sound line, saved whole. */
   onPieces: (sounds: SoundPiece[]) => void;
+  /** A new sound under the whole video, on its own row, added to run-view's latest reel. */
+  onAddSound: (piece: Omit<SoundPiece, "at" | "end" | "row">) => void;
   /** Trim: a clip's (or the hook's) pieces. */
   onParts: (clipId: string, parts: Part[]) => void;
   /** A filmed video becomes the hook (the AI hook leaves the timeline; Undo brings it back). */
@@ -75,6 +77,8 @@ export type PhoneEditorProps = {
   onHookFiles: () => void;
   /** My files (Uploads) for one shot: the picked clips go in there first, then the next empty shots. */
   onShotFiles: (clipId: string) => void;
+  /** My files, Music tab: a sound used or uploaded before (batch C). */
+  onSoundFiles: () => void;
   /** run-view calls this right before a My files pick lands, so it is one Undo step here too. */
   snapRef: React.RefObject<(() => void) | null>;
   /** The video as it is now (run-view's latest), also after this editor was left. */
@@ -446,6 +450,30 @@ export function PhoneEditor(p: PhoneEditorProps) {
     setPieces(now.map((x) => (x.id === id ? { ...x, volume: v } : x)));
   };
 
+  // Sound (batch C, founder 2027-01-02): the viral reel's sound, one from the phone, or one from My files. A new sound
+  // goes on its own row under the whole video, like the computer's. Save waits while it uploads.
+  const soundInput = useRef<HTMLInputElement>(null);
+  const newRow = (list: SoundPiece[]) => (list.length ? Math.max(...list.map((x) => x.row ?? 0)) + 1 : 0);
+  const onSoundFile = async (f: File | undefined) => {
+    if (!f) return;
+    if (!f.type.startsWith("audio/") && !f.type.startsWith("video/") && !/\.(mp3|m4a|aac|wav|ogg|mp4|mov)$/i.test(f.name)) { setToast("Pick a song or a video with sound."); return; }
+    closeSheet();
+    const mark = [`up:sound:${uid()}`];
+    setBusy(mark, true);
+    try {
+      const { mediaId } = await uploadFile(f, true);
+      const src = `/api/media/${mediaId}`;
+      const length = await audioLength(src);
+      if (length === null) { setToast("This file has no sound we can play."); return; }
+      act(() => p.onAddSound({ id: uid(), kind: "upload", src, name: f.name.replace(/\.[^.]+$/, "").slice(0, 60) || "Your sound", start: 0, length: Math.round(length * 10) / 10, volume: 100 }));
+      setToast("Sound added");
+    } catch {
+      setToast("Couldn't add your sound. Try again.");
+    } finally {
+      setBusy(mark, false);
+    }
+  };
+
   // The example clips on What to film play with sound, so the editor stops first (Codex 2027-01-01).
   const openPage = () => { setPlaying(false); setPage(true); };
   const tools = toolsFor(pick);
@@ -459,6 +487,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
       <input ref={filmInput} type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
       <input ref={pickOneInput} type="file" accept="video/*" className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
       <input ref={pickInput} type="file" accept="video/*" multiple className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
+      <input ref={soundInput} type="file" accept="audio/*,video/*" className="hidden" onChange={(e) => { void onSoundFile(e.target.files?.[0]); e.target.value = ""; }} />
       <input ref={shotsInput} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { onPickedShots(e.target.files); e.target.value = ""; }} />
 
       {/* Top: back to the hook, the title, (Save comes with the export step). */}
@@ -625,11 +654,18 @@ export function PhoneEditor(p: PhoneEditorProps) {
             ))}
             {!pieces.length && <p className="py-3 text-[15px] text-muted">No sound yet.</p>}
             {viral && p.source && !pieces.some((x) => x.kind === "hook") && (
-              <button type="button" onClick={() => { const src = p.source; if (src) setPieces([...pieces, { id: uid(), kind: "hook", src: viral, name: soundName(src), refId: src.id, at: 0, end: total, start: 0, volume: 100, row: pieces.length ? Math.max(...pieces.map((x) => x.row ?? 0)) + 1 : 0 }]); closeSheet(); }}
+              <button type="button" onClick={() => { const src = p.source; if (src) setPieces([...pieces, { id: uid(), kind: "hook", src: viral, name: soundName(src), refId: src.id, at: 0, end: total, start: 0, volume: 100, row: newRow(pieces) }]); closeSheet(); }}
                 className="flex min-h-12 w-full items-center gap-3 py-3 text-left text-[16px] font-bold text-accent">
                 <Plus className="h-5 w-5" />Use the sound from the viral reel
               </button>
             )}
+            <button type="button" onClick={() => soundInput.current?.click()} className="flex min-h-12 w-full items-center gap-3 py-3 text-left text-[16px] font-bold text-accent">
+              <Upload className="h-5 w-5" />Upload a sound
+            </button>
+            <button type="button" onClick={() => closeThen(() => p.onSoundFiles())} className="flex min-h-12 w-full items-center gap-3 py-3 text-left text-[16px] font-bold text-accent">
+              <FolderOpen className="h-5 w-5" />From My files
+            </button>
+            <p className="flex gap-2 pt-3 text-[14px] leading-snug text-muted"><Lightbulb className="mt-0.5 h-4 w-4 shrink-0" />Want a trending sound? Add it in Instagram when you post. Instagram lets you use those sounds only there.</p>
           </div>
         </Sheet>
       )}

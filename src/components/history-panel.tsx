@@ -60,9 +60,11 @@ const TAB_FADE: Record<string, string> = {
   "00": "[mask-image:linear-gradient(to_right,transparent,black_40px,black_calc(100%-40px),transparent)]",
 };
 
-export function HistoryPanel({ run: openRun, refs, refreshKey, initialTab, onClose, onUseHook, onUseFace, onUseGenerated, onUseDemo, onUseUpload, onUseSound, reuse = false, page = false, phoneTabs = false }: {
+export function HistoryPanel({ run: openRun, refs, refreshKey, initialTab, onClose, onUseHook, onUseFace, onUseGenerated, onUseDemo, onUseUpload, onUseSound, reuse = false, page = false, phoneTabs = false, only }: {
   /** A phone inside a video: only Generated hooks, Characters and Hooks (steps 2 to 4); Use there never touches the demo or sound. */
   phoneTabs?: boolean;
+  /** One tab only (the phone Sound sheet's From My files: Music). */
+  only?: Tab;
   /** Its own page (/files, founder 2026-12-01): no video open, so no Use; Save, Rename and Delete only. */
   page?: boolean;
   /** Picking a photo or video to put on top of a clip: only Uploaded shows, and files already in the video can be used
@@ -92,7 +94,7 @@ export function HistoryPanel({ run: openRun, refs, refreshKey, initialTab, onClo
   const [sources, setSources] = useState<FileSources | null>(peekFiles);
   const opened = useRef(false);
   const [pickedTab, setTab] = useState<Tab>(reuse ? "uploads" : initialTab ?? "generated");
-  const tab: Tab = phoneTabs && !PHONE_TABS.includes(pickedTab) ? "generated" : pickedTab;
+  const tab: Tab = only ?? (phoneTabs && !PHONE_TABS.includes(pickedTab) ? "generated" : pickedTab);
   // The tab row: is it scrolled to its end (no fade), and the open tab kept in view.
   const tabRow = useRef<HTMLDivElement>(null);
   const [tabEdges, setTabEdges] = useState({ start: true, end: true });
@@ -352,7 +354,7 @@ export function HistoryPanel({ run: openRun, refs, refreshKey, initialTab, onClo
         ref={tabRow}
         onScroll={(e) => measureTabs(e.currentTarget)}
         className={`flex gap-3.5 overflow-x-auto border-b border-line px-4 text-[13px] font-semibold ${page ? "[scrollbar-width:none] md:px-6 [&::-webkit-scrollbar]:hidden" : "[scrollbar-width:thin]"} ${TAB_FADE[`${tabEdges.start ? 1 : 0}${tabEdges.end ? 1 : 0}`]}`}>
-        {TABS.filter((t) => (!reuse || t.id === "uploads") && (!phoneTabs || PHONE_TABS.includes(t.id))).map((t) => (
+        {TABS.filter((t) => (only ? t.id === only : (!reuse || t.id === "uploads") && (!phoneTabs || PHONE_TABS.includes(t.id)))).map((t) => (
           <button
             key={t.id}
             type="button"
