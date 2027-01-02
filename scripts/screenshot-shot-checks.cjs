@@ -120,6 +120,8 @@ check('memory: each clip lets go of its picture, canvas and (on failure) encoder
 });
 check('the screenshot page opens alone (open sheets share one Back step) and skips shots still uploading (Codex)', () => {
   assert.match(src, /closeThen\(\(\) => setShotPics\(\{ files, id \}\)\);/);
-  assert.match(src, /const shotSlots = \(id: string \| null\) => \[\.\.\.\(id \? \[id\] : \[\]\), \.\.\.empty\.map\(\(c\) => c\.id\)\.filter\(\(x\) => x !== id && !busyRef\.current\.includes\(x\)\)\];/);
+  assert.match(src, /const shotSlots = \(id: string \| null, up: readonly string\[\]\) => \[\.\.\.\(id \? \[id\] : \[\]\), \.\.\.empty\.map\(\(c\) => c\.id\)\.filter\(\(x\) => x !== id && !up\.includes\(x\)\)\];/);
+  // While rendering it uses the drawn busy list, never the live ref (React: no refs during render).
+  assert.match(src, /plan=\{shotPlan\(shotPics\.id, shotPics\.files\.length, busy\)\}/);
 });
 console.log(`screenshot-shot-checks: ${n} checks pass`);

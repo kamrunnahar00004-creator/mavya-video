@@ -8,7 +8,7 @@ let n = 0;
 const check = (name, fn) => { try { fn(); n++; } catch (e) { console.error(`phone-editor: ${name}`); throw e; } };
 const read = (f) => fs.readFileSync(f, 'utf8');
 const clipSrc = (c) => c.src ?? (c.mediaId ? `/api/media/${c.mediaId}` : null);
-const ed = load('src/lib/phone-editor.ts', { '@/lib/edit': { clipSrc, demoClips: (r) => r.demo.clips ?? [] } });
+const ed = load('src/lib/phone-editor.ts', { '@/lib/edit': { clipSrc, demoClips: (r) => r.demo.clips ?? [] }, '@/lib/adjust': { speedOf: (a) => a?.speed ?? 1 } });
 const steps = load('src/lib/phone-steps.ts');
 const src = read('src/components/phone-editor.tsx');
 const wiz = read('src/components/phone-wizard.tsx');
@@ -219,7 +219,9 @@ check('trim moves only the outer edges, stays inside the file, never shorter tha
   assert.deepEqual(plain(ed.trimParts([], 0, 1, 2)), []);
 });
 check('an unchanged trim adds no undo step', () => {
-  assert.match(src, /if \(JSON\.stringify\(parts\) !== JSON\.stringify\(trimSeg\.parts\)\) act\(\(\) => p\.onParts\(id, parts\)\);/);
+  // Drag to trim (batch A, the Trim sheet is gone): an unchanged drag saves nothing.
+  assert.match(src, /if \(JSON\.stringify\(next\) !== JSON\.stringify\(seg\.parts\)\) onTrim\(d\.id, next, d\.edge\);/);
+  assert.match(src, /if \(Math\.abs\(dx\) < 1\) return;/);
   assert.match(rv, /onParts=\{\(cid, parts\) => setParts\(cid, parts\)\}/);
 });
 check('change the hook: free ways say Free; ways that make a new hook say so, with no counts, and go through Confirm', () => {
@@ -269,8 +271,8 @@ check('a late volume save never brings back a removed sound and uses the latest 
   assert.match(src, /const now = soundPieces\(latest\.current\.run, latest\.current\.total\);/);
   assert.match(src, /removedSounds\.current\.add\(s0\.id\)/);
 });
-check('trim shows the on-screen length at the clip speed (Codex)', () => {
-  assert.match(src, /const len = kept \/ \(seg\.editable \? speedOf\(seg\.adjust\) : 1\);/);
+check('trim counts the clip speed (Codex; now drag to trim, batch A)', () => {
+  assert.match(src, /const sp = before\.editable \? speedOf\(before\.adjust\) : 1;/);
 });
 check('a failed Redo shows its message in the editor (Codex)', () => {
   assert.match(wiz, /error: p\.gen\.error \}\)\}<\/>;/);
@@ -585,8 +587,6 @@ check('no black boxes (live test 2027-01-01 verifier): loading clip, Like this a
   const like = src.slice(src.indexOf('function LikeThis('), src.indexOf('function FilmPage('));
   assert.ok(!/key=\{play/.test(like), 'Like this keeps one player');
   assert.match(like, /if \(play\) void el\.play\(\)\.catch\(\(\) => undefined\);\s*else el\.pause\(\);/);
-  const trim = src.slice(src.indexOf('function TrimSheet('), src.indexOf('function Volume('));
-  assert.ok(trim.indexOf('<ThumbImg') > -1 && trim.indexOf('<ThumbImg') < trim.indexOf('<video'));
   // The finished reel shows whole on tall phones (Pixel 7 cut the hook text at both sides).
   assert.match(src, /<video src=\{done\.src\} muted loop playsInline autoPlay className="absolute inset-0 h-full w-full object-contain object-top" \/>/);
 });

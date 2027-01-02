@@ -4,6 +4,7 @@
  */
 import type { DemoClip, Part, Run, SoundPiece, TextLayer } from "@/lib/types";
 import { type Seg, clipSrc, demoClips } from "@/lib/edit";
+import { speedOf } from "@/lib/adjust";
 
 /** Pixels per second on the phone timeline (CapCut zoomed in: a 2 second shot is 100 px). */
 export const PX = 50;
@@ -147,6 +148,46 @@ export function trimParts(parts: Part[], start: number, end: number, seconds: nu
   const hi = keepB ? parts[last].end : Math.min(seconds, Math.max(end, (last ? parts[last].start : lo) + MIN_TRIM));
   return parts.map((p, i) => ({ ...p, ...(i === 0 ? { start: r(lo) } : {}), ...(i === last ? { end: r(hi) } : {}) }));
 }
+
+/**
+ * Drag to trim (batch A, founder 2027-01-02: "you can drag from the clip itself to trim", like CapCut / Edits): a
+ * clip's edge handle moved dx pixels on the timeline. Screen seconds become file seconds at the clip's speed (Codex:
+ * 1 s of timeline at 2x is 2 s of file). Returns the new pieces and how far the edge moved on screen (seconds), both
+ * kept inside the file and never shorter than MIN_TRIM.
+ */
+export function dragTrim(seg: Pick_<Seg, "parts" | "seconds" | "adjust" | "editable">, edge: "start" | "end", dx: number): { parts: Part[]; moved: number } {
+  const parts = seg.parts;
+  if (!parts.length) return { parts, moved: 0 };
+  const speed = seg.editable ? speedOf(seg.adjust) : 1;
+  const first = parts[0], last = parts[parts.length - 1];
+  const max = Math.max(seg.seconds, last.end);
+  const d = (dx / PX) * speed;
+  const r = (x: number) => Math.round(x * 1000) / 1000;
+  if (edge === "start") {
+    const a = r(Math.min(Math.max(0, first.start + d), (parts.length > 1 ? first.end : last.end) - MIN_TRIM));
+    return { parts: trimParts(parts, a, last.end, max), moved: (a - first.start) / speed };
+  }
+  const b = r(Math.max(Math.min(max, last.end + d), (parts.length > 1 ? last.start : first.start) + MIN_TRIM));
+  return { parts: trimParts(parts, first.start, b, max), moved: (b - last.end) / speed };
+}
+
+/** Shortest a text can be, seconds. */
+export const MIN_TEXT = 0.3;
+
+/**
+ * A text bar's edge dragged dx pixels: its start or end moves, inside the clip it belongs to (founder 2026-11-07: a
+ * caption stays inside its own clip) and never shorter than MIN_TEXT.
+ */
+export function dragText(t: Pick_<TextLayer, "start" | "end">, segs: Seg[], edge: "start" | "end", dx: number): { start: number; end: number } {
+  const own = segs.find((s) => t.start >= s.offset - 0.001 && t.start < s.offset + s.len - 0.001) ?? null;
+  const lo = own ? own.offset : 0, hi = own ? own.offset + own.len : Math.max(t.end, ...segs.map((s) => s.offset + s.len));
+  const d = dx / PX;
+  const r = (x: number) => Math.round(x * 1000) / 1000;
+  // The clip's edges win over the shortest length (a caption already shorter than MIN_TEXT never leaves its clip; Codex).
+  if (edge === "start") return { start: r(Math.max(lo, Math.min(t.start + d, t.end - MIN_TEXT))), end: t.end };
+  return { start: t.start, end: r(Math.min(hi, Math.max(t.end + d, t.start + MIN_TEXT))) };
+}
+type Pick_<T, K extends keyof T> = { [P in K]: T[P] };
 
 /** What a shot holds (its video and how it is cut); the rest (label, how to film it, "Like this") stays with the shot. */
 const HELD = ["mediaId", "src", "name", "seconds", "start", "end", "parts", "adjust", "layers", "place"] as const;
