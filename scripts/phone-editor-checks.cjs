@@ -292,7 +292,7 @@ check('What to film: a page with its own Back entry; the next shot is open; only
 });
 check('From My files for a shot: Uploads on the phone, that shot first, one Undo step (Codex plan 7c)', () => {
   assert.match(rv, /onShotFiles=\{\(cid\) => \{ filesTarget\.current = cid; setLayerPick\(null\); setShotFiles\(true\); setEditorFiles\(true\); setLibraryTab\("uploads"\); setLibraryOpen\(true\); \}\}/);
-  assert.match(rv, /phoneTabs=\{phoneWidth && !shotFiles && !soundFiles\}/);
+  assert.match(rv, /phoneTabs=\{newFlow && !shotFiles && !soundFiles\}/);
   assert.match(rv, /reuse=\{Boolean\(layerPick\) \|\| shotFiles\}/);
   assert.match(rv, /const closeLibrary = \(\) => \{ setLayerPick\(null\); setShotFiles\(false\); setSoundFiles\(false\); setEditorFiles\(false\); setLibraryOpen\(false\); \};/);
   const up = rv.slice(rv.indexOf('const target = filesTarget.current;'), rv.indexOf('const target = filesTarget.current;') + 600);

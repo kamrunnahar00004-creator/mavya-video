@@ -6,6 +6,7 @@ import { CHARACTERS, characterById } from "@/lib/characters";
 import type { Face } from "@/lib/types";
 import { OwnRow, Sheet } from "@/components/phone-hook-step";
 import { ThumbImg } from "@/components/thumb-img";
+import { useWide } from "@/components/wide-context";
 
 /**
  * Phone step 3 "Pick your AI face" (phone plan 2027-01-01, founder-approved face-step mockup). One chip row (All, Women,
@@ -66,6 +67,7 @@ export function PhoneFaceStep({ current, initial, loadRecent, onPick, onOwn }: {
   onPick: (f: Face) => void;
   onOwn: (kind: "upload" | "describe") => void;
 }) {
+  const wide = useWide();
   const [recent, setRecent] = useState<RecentFace[]>(initial);
   const [chip, setChip] = useState<FaceChip>("All");
   const [sheet, setSheet] = useState(false);
@@ -102,7 +104,7 @@ export function PhoneFaceStep({ current, initial, loadRecent, onPick, onOwn }: {
           </button>
         ))}
       </div>
-      <div className="mt-3 grid grid-cols-3 gap-2">
+      <div className={`mt-3 grid gap-2 ${wide ? "grid-cols-6" : "grid-cols-3"}`}>
         <button type="button" onClick={() => setSheet(true)} className="flex aspect-[3/4] flex-col items-center justify-center gap-2 border-2 border-dashed border-line-strong bg-raised/60 text-center">
           <span className="keep-round flex h-10 w-10 items-center justify-center rounded-full bg-panel text-accent"><Plus className="h-5 w-5" strokeWidth={2.6} /></span>
           <span className="px-1 text-[13.5px] font-bold leading-tight">Use your own</span>

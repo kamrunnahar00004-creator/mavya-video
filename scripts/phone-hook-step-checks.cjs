@@ -84,7 +84,8 @@ check('copy rules: reel counts only, no hook counts, no dashes', () => {
 check('back closes the preview first; its entry is added once and turns into the next step only after a pick works (Codex)', () => {
   const pv = src.slice(src.indexOf('function Preview('), src.indexOf('/** "3 in every 100'));
   assert.match(pv, /window\.history\.pushState\(\{ \.\.\.\(window\.history\.state \?\? \{\}\), mavyaPreview: true \}, ""\);/);
-  assert.match(pv, /\}, \[\]\);\s*const close = \(\) => closeBy\(closeRef\.current\);/, 'pushed once, not on every render');
+  // The history effect has no deps (the computer's focus effect sits between it and close since D2).
+  assert.match(pv, /mavyaStep: \(st\.mavyaStep \?\? 1\) \+ 1 \}, ""\);\s*\};\s*\}, \[\]\);/, 'pushed once, not on every render');
   assert.match(pv, /if \(used\.current && st\?\.mavyaPreview\) window\.history\.replaceState\(\{ \.\.\.st, mavyaPreview: false, mavyaStep: \(st\.mavyaStep \?\? 1\) \+ 1 \}, ""\);/, 'only on close after Use (the wizard moved on)');
   assert.match(pv, /if \(!busy && error\) used\.current = false;/, 'a failed pick leaves history alone');
   assert.match(pv, /\{error && <p role="alert"/, 'pick errors show inside the preview');

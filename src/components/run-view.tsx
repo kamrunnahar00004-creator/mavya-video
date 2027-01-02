@@ -54,6 +54,7 @@ import { PhoneWizard } from "@/components/phone-wizard";
 import { WelcomeNote } from "@/components/welcome-note";
 import { hasWelcome, withoutWelcome } from "@/lib/welcome";
 import { usePhoneDevice } from "@/lib/use-phone";
+import { useNewDesktop } from "@/lib/desk-flag";
 
 const ClipEditor = dynamic(() => import("@/components/editor-tools").then(m => m.ClipEditor));
 const SoundStep = dynamic(() => import("@/components/editor-tools").then(m => m.SoundStep));
@@ -101,8 +102,12 @@ export function RunView() {
   const router = useRouter();
   // A phone stays a phone when turned sideways (usePhoneDevice), or it left the editor.
   const phoneWidth = usePhoneDevice();
+  // Desktop plan D2: the new computer flow (?newdesk=1 until D6) walks the same steps as a phone; only the layout
+  // differs (phoneWidth). Live computer users keep the old tabs meanwhile.
+  const newDesk = useNewDesktop();
+  const newFlow = phoneWidth || newDesk;
   /** A finished step: phones move on to the next screen; a computer stays on the step (founder 2026-12-07). */
-  const stayOnComputer = (p: number[] | undefined) => (phoneWidth ? undefined : p);
+  const stayOnComputer = (p: number[] | undefined) => (newFlow ? undefined : p);
   const [run, setRun] = useState<Run | null>(null);
   // "You're in!" once, straight from a fresh trial checkout (src/lib/welcome.ts): read from the address, then taken off
   // it, so a refresh or a copied link never shows it again.
@@ -370,14 +375,14 @@ export function RunView() {
   // Loaded again after this reel's app changes, so the list never points at an app that moved (Codex).
   const [appsKey, setAppsKey] = useState(0);
   useEffect(() => {
-    if (!phoneWidth) return;
+    if (!newFlow) return;
     let live = true;
     fetch("/api/apps", { signal: AbortSignal.timeout(5000) })
       .then((r) => (r.ok ? r.json() : { apps: [] }))
       .then((d: { apps?: unknown }) => { if (live) setApps(Array.isArray(d.apps) ? (d.apps as SellerApp[]) : []); })
       .catch(() => { if (live) setApps([]); });
     return () => { live = false; };
-  }, [phoneWidth, appsKey]);
+  }, [newFlow, appsKey]);
   /** Takes the app fields of a run the server sent back (copy or clear), keeping every other unsaved edit. */
   const takeApp = useCallback((u: Run) => {
     setRun((r) => {
@@ -866,7 +871,7 @@ export function RunView() {
   // (Codex 2026-12-01: Generate opened step 5, hiding the hook as it was made).
   const openSteps = (() => {
     const want = picked ?? [current];
-    return phoneWidth && want.some((n) => n >= 5) ? [...new Set([...want.filter((n) => n < 5), 4])] : want;
+    return newFlow && want.some((n) => n >= 5) ? [...new Set([...want.filter((n) => n < 5), 4])] : want;
   })();
   // Computer (founder 2026-12-07, like hooked.so): the steps are tabs, one open at a time, in any order; each step's
   // contents and buttons stay as they were. The step asked for last wins; with none, the first unfinished one, so
@@ -874,7 +879,7 @@ export function RunView() {
   const tabStep = openSteps[openSteps.length - 1] ?? current;
   // Computer (founder 2026-12-07): finishing a step stays on that step; only making the hook moves on (to Demo). So the
   // tab first shown is pinned, and the "step done, move on" calls below keep the pick on a computer (stayOnComputer).
-  if (!phoneWidth && !picked) setPicked([tabStep]);
+  if (!newFlow && !picked) setPicked([tabStep]);
   const pickTab = (n: number) => {
     // Opening any other step moves on from step 1 (it no longer holds itself open for the optional context), so
     // finishing that step later never jumps back to step 1.
@@ -1523,10 +1528,11 @@ export function RunView() {
   return (
     // Phones: fixed over the whole screen (bug 2026-12-31, QA demo account on a slowed Android: opening a video from
     // Videos, the app's top bar and tabs left ~7 s late and the whole step screen jumped up 66 px).
-    <div className={phoneWidth ? "fixed inset-0 z-30 flex flex-col overflow-hidden bg-bg" : "card flex h-full flex-col overflow-hidden"}>
+    <div className={phoneWidth ? "fixed inset-0 z-30 flex flex-col overflow-hidden bg-bg" : `card flex h-full flex-col overflow-hidden ${newDesk ? "bg-bg" : ""}`}>
       {/* Phones (founder 2026-12-01): one full screen per step, like an app; the same pieces as the computer's steps. */}
-      {phoneWidth ? (
+      {newFlow ? (
         <PhoneWizard
+          wide={!phoneWidth}
           runId={run.id}
           title={run.title === "Untitled run" || run.title === "Untitled video" ? "" : run.title}
           done={stepDone}
@@ -1810,7 +1816,7 @@ export function RunView() {
                   applyGenerated({ src: `/api/media/${c.mediaId}`, seconds: clipSeconds(c.length), at: new Date().toISOString() }, cur.script?.hookText || cur.hook.text);
                   // An uploaded hook counts as making it: on to Demo, like Generate, unless another tab was picked while it
                   // uploaded (founder and Codex 2026-12-07). Phones move on as before.
-                  setPicked((p) => (p && p[p.length - 1] !== 4 ? p : phoneWidth ? undefined : [5]));
+                  setPicked((p) => (p && p[p.length - 1] !== 4 ? p : newFlow ? undefined : [5]));
                 }}
                 onCheckLibrary={() => { setLayerPick(null); setLibraryTab("generated"); setLibraryOpen(true); }}
                 onReplace={() => {
@@ -1971,7 +1977,7 @@ export function RunView() {
               refs={refs}
               refreshKey={libraryKey}
               // Phones: only what steps 2 to 4 use (hooks, characters, generated hooks); demo and sound are computer work.
-              phoneTabs={phoneWidth && !shotFiles && !soundFiles}
+              phoneTabs={newFlow && !shotFiles && !soundFiles}
               only={soundFiles ? "music" : undefined}
               initialTab={libraryTab}
               reuse={Boolean(layerPick) || shotFiles}
@@ -1994,7 +2000,7 @@ export function RunView() {
                 // The words do not come along: the hook text box is left empty (same look and spot) and step 3 opens to type them.
                 applyGenerated(g, "", { refStart: from.hook.refStart ?? from.hook.start, refEnd: from.hook.refEnd ?? from.hook.end, face: from.hook.face ?? hook.face, source: from.hook.source, describe: from.hook.describe, describeReady: from.hook.describeReady, adjust: from.hook.adjust }, from.sourceRefId, true);
                 // A computer stays on the tab it was on (founder 2026-12-07); phones show the hook text step.
-                setPicked((p) => (phoneWidth ? [3] : p));
+                setPicked((p) => (newFlow ? [3] : p));
                 closeLibrary();
                 setToast("Hook replaced");
               }}
@@ -2018,7 +2024,7 @@ export function RunView() {
                   phoneEditorSnap.current?.();
                   placeInSlots(cs, target);
                   // A computer stays on the tab it was on (founder 2026-12-07).
-                  setPicked((p) => (phoneWidth ? [5] : p));
+                  setPicked((p) => (newFlow ? [5] : p));
                   setToast(cs.length > 1 ? `${cs.length} clips added` : "Clip added");
                 }).catch(() => setToast(assets.length > 1 ? "Couldn't add the clips. Try again." : "Couldn't add the clip. Try again.")).finally(() => markUploads(id, [loading], false));
               }}

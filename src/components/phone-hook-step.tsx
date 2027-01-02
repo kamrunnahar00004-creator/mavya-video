@@ -6,6 +6,7 @@ import { hookCode, hookVideoUrl, inLibrary } from "@/lib/library-hooks";
 import { HOOK_CATEGORIES, hookCategory, type HookCategory } from "@/lib/hook-category";
 import { fmtViews, type Reference } from "@/lib/types";
 import { Thumb } from "@/components/source-picker";
+import { useWide } from "@/components/wide-context";
 
 /**
  * Phone step 2 "Pick a viral hook" (phone plan 2027-01-01, founder-approved hook-step mockup). The grid, most viewed
@@ -47,6 +48,7 @@ export function PhoneHookStep({ refs, app, busyId, error, onPick, onOwn, onMore,
   /** A reel opened: an older pick's error is cleared (it belonged to another reel; Codex). */
   onOpenReel?: () => void;
 }) {
+  const wide = useWide();
   const library = useMemo(() => refs.filter((r) => inLibrary(r)), [refs]);
   const kinds = useMemo(() => new Map(library.map((r) => [r.id, hookCategory(r)])), [library]);
   const counts = useMemo(() => {
@@ -110,7 +112,7 @@ export function PhoneHookStep({ refs, app, busyId, error, onPick, onOwn, onMore,
         </button>
       </div>
       {error && <p role="alert" className="mb-2 text-[14px] font-semibold text-red-600">{error}</p>}
-      <div className="mt-1 grid grid-cols-3 gap-2">
+      <div className={`mt-1 grid gap-2 ${wide ? "grid-cols-5" : "grid-cols-3"}`}>
         {/* Your own hook: always the first tile, so it is never 274 reels down. */}
         <button type="button" onClick={() => setSheet("own")} className="flex aspect-[9/16] flex-col items-center justify-center gap-2 border-2 border-dashed border-line-strong bg-raised/60 text-center">
           <span className="keep-round flex h-10 w-10 items-center justify-center rounded-full bg-panel text-accent"><Plus className="h-5 w-5" strokeWidth={2.6} /></span>
@@ -200,6 +202,7 @@ function closeBy(onClose: () => void) {
 }
 
 function Preview({ r, busy, locked = false, error, onClose, onUse }: { r: Reference; busy: boolean; /** Another reel is still being picked. */ locked?: boolean; error?: string | null; onClose: () => void; onUse: () => void }) {
+  const wide = useWide();
   const [muted, setMuted] = useState(true);
   const [more, setMore] = useState(false);
   const app = soldApp(r.summary);
@@ -224,6 +227,23 @@ function Preview({ r, busy, locked = false, error, onClose, onUse }: { r: Refere
       if (used.current && st?.mavyaPreview) window.history.replaceState({ ...st, mavyaPreview: false, mavyaStep: (st.mavyaStep ?? 1) + 1 }, "");
     };
   }, []);
+  // Computer (desktop plan D2, Codex): a real dialog for the keyboard. Tab stays inside it, and closing puts focus back
+  // on the reel that opened it.
+  const box = useRef<HTMLDivElement>(null);
+  // Read while rendering, before Close takes focus (autoFocus), so it is still the reel that was clicked (Codex).
+  const [opener] = useState(() => (typeof document === "undefined" ? null : (document.activeElement as HTMLElement | null)));
+  useEffect(() => {
+    if (!wide) return;
+    const onTab = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || !box.current) return;
+      const all = [...box.current.querySelectorAll<HTMLElement>("button:not([disabled]),a[href],[tabindex]:not([tabindex='-1'])")];
+      if (!all.length) return;
+      const first = all[0], last = all[all.length - 1], at = document.activeElement;
+      if (e.shiftKey ? at === first || !box.current.contains(at) : at === last || !box.current.contains(at)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+    };
+    window.addEventListener("keydown", onTab);
+    return () => { window.removeEventListener("keydown", onTab); if (opener?.isConnected) opener.focus(); };
+  }, [wide, opener]);
   const close = () => closeBy(closeRef.current);
   const pick = () => { used.current = true; onUse(); };
   const use = (
@@ -231,8 +251,9 @@ function Preview({ r, busy, locked = false, error, onClose, onUse }: { r: Refere
       {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <>Use this hook<ArrowRight className="h-5 w-5" /></>}
     </button>
   );
-  return (
-    <div role="dialog" aria-modal="true" aria-label="Reel preview" className="fixed inset-0 z-50 flex flex-col bg-ink text-white">
+  // Computer (desktop plan D2): the same preview as a phone-shaped dialog in the middle, the page dimmed around it.
+  const dialog = (
+    <div ref={box} role="dialog" aria-modal="true" aria-label="Reel preview" className={wide ? "relative flex aspect-[9/16] h-[min(92dvh,860px)] max-w-[92vw] flex-col overflow-hidden bg-ink text-white" : "fixed inset-0 z-50 flex flex-col bg-ink text-white"}>
       {video
         ? <video src={video} poster={r.coverUrl ?? r.analysis?.segments[0]?.thumb ?? r.thumbUrl ?? undefined} muted={muted} loop playsInline autoPlay className={more ? "absolute inset-x-0 top-0 h-[44%] w-full object-contain" : "absolute inset-0 h-full w-full object-cover"} />
         : <Thumb r={r} className={more ? "absolute inset-x-0 top-0 h-[44%] w-full object-contain" : "absolute inset-0 h-full w-full"} />}
@@ -273,6 +294,12 @@ function Preview({ r, busy, locked = false, error, onClose, onUse }: { r: Refere
       )}
     </div>
   );
+  return wide ? (
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <button type="button" tabIndex={-1} aria-label="Close" onClick={close} className="absolute inset-0 bg-black/70" />
+      {dialog}
+    </div>
+  ) : dialog;
 }
 
 /** "3 in every 100 people who saw it" (under 1 in 100: "Fewer than 1 in every 100 ..."). */
@@ -349,18 +376,20 @@ export function useSheetHistory(onClose: () => void, box: React.RefObject<HTMLEl
 
 /** A bottom sheet (useSheetHistory: Back, Escape, focus). */
 export function Sheet({ title, onClose, children, x = false }: { title: string; onClose: () => void; children: React.ReactNode; x?: boolean }) {
+  const wide = useWide();
   const box = useRef<HTMLDivElement>(null);
   const close = useSheetHistory(onClose, box);
   return (
     <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" tabIndex={-1} aria-label="Close" onClick={close} className="absolute inset-0 bg-black/45" />
-      <div ref={box} className="absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto overscroll-contain bg-panel px-5 text-text pb-[max(24px,env(safe-area-inset-bottom))] pt-3">
-        <button type="button" autoFocus onClick={close} aria-label="Close" className="mx-auto -mt-2 mb-1 flex h-11 w-20 items-center justify-center"><span className="h-[5px] w-11 bg-line" /></button>
+      {/* Computer (desktop plan D2): a small box in the middle with a plain X, not a sheet from the bottom. */}
+      <div ref={box} className={wide ? "absolute left-1/2 top-1/2 max-h-[80dvh] w-[min(440px,92vw)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto overscroll-contain bg-panel px-5 pb-6 pt-4 text-text" : "absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto overscroll-contain bg-panel px-5 text-text pb-[max(24px,env(safe-area-inset-bottom))] pt-3"}>
+        {!wide && <button type="button" autoFocus onClick={close} aria-label="Close" className="mx-auto -mt-2 mb-1 flex h-11 w-20 items-center justify-center"><span className="h-[5px] w-11 bg-line" /></button>}
         {/* `x`: a plain close button by the title (editor sheets; live test 2027-01-02: a lost seller found no way out). */}
-        {x ? (
+        {x || wide ? (
           <div className="mb-2 flex items-center justify-between gap-3">
             <p className="text-[19px] font-bold">{title}</p>
-            <button type="button" onClick={close} aria-label={`Close ${title}`} className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center text-[26px] leading-none text-muted">×</button>
+            <button type="button" autoFocus={wide} onClick={close} aria-label={`Close ${title}`} className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center text-[26px] leading-none text-muted">×</button>
           </div>
         ) : (
           <p className="mb-2 text-[19px] font-bold">{title}</p>

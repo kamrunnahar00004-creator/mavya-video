@@ -5,6 +5,7 @@ import { ArrowLeft, ArrowRight, Check, Clapperboard, Copy, Loader2, Mail, Music,
 import Link from "@/components/pending-link";
 import { useHandoff } from "@/components/phone-next";
 import { MavyaMark } from "@/components/marketing-chrome";
+import { WideCtx } from "@/components/wide-context";
 import { CONFIRM, EDIT, screenForPop, stepEntries, stepFix } from "@/lib/phone-steps";
 // Small on purpose (founder 2026-12-21): the making screen shows at once, without waiting for the big editor file.
 import { Confirm, Done, Making as MakingScreen } from "@/components/phone-generate";
@@ -78,11 +79,27 @@ type Props = {
   editor?: (nav: { back: () => void; step: (n: 2 | 3) => void; redo?: (note?: string) => void; who: string; error?: string | null }) => React.ReactNode;
   /** Straight from a fresh trial checkout: the making screen says "You're in!" (src/lib/welcome.ts). */
   welcome?: boolean;
+  /** The new computer flow (desktop plan D2): same screens, laid out for a wide window. */
+  wide?: boolean;
 };
 
 const SCREENS = 4;
 
+/** Desktop plan D2 (`wide`, the new computer flow): the same step screens, centered in the page's card, at most 960
+ *  px wide; the pieces inside read WideCtx for more columns and centered dialogs. Phones: exactly as before. */
 export function PhoneWizard(p: Props) {
+  // Always the same tree (Codex): a flagged window crossing 768 px only changes the value, never remounts the steps.
+  return <WideCtx.Provider value={Boolean(p.wide)}><Wizard {...p} /></WideCtx.Provider>;
+}
+
+function Wizard(p: Props) {
+  // The step screens in a centered column on a computer; the editor keeps the whole card.
+  // Grids (steps 2 and 3) up to 960 px, the short screens (1, Confirm) 600 px, a full video (making, ready) phone-shaped.
+  const frame = (el: React.ReactNode) => {
+    if (!p.wide) return el;
+    const video = screen === 4 || screen === 5;
+    return <div className={`mx-auto flex h-full flex-col ${video ? "aspect-[9/16] max-w-full overflow-hidden" : screen === 1 || screen === CONFIRM ? "w-full max-w-[600px]" : "w-full max-w-[960px]"}`}>{el}</div>;
+  };
   // The screen the seller moved to; otherwise the first one that still needs something.
   const [moved, setMoved] = useState<number | null>(null);
   // Upload/Describe used: move on to the face screen once the hook is in (no second "Use this hook" tap; Codex 2026-12-21).
@@ -165,29 +182,29 @@ export function PhoneWizard(p: Props) {
 
   // Who stars in it, in words: "Mei", "you" (their photo), "your AI person" (described).
   const star = p.who === "your character" ? (p.facePhoto ? "you" : "your AI person") : p.who;
-  if (screen === 4) return <MakingScreen top={<TopBar step={4} onBack="home" dark />} who={p.who} facePhoto={p.facePhoto} thumb={p.picked?.thumb ?? null} startedAt={p.gen.startedAt} estimate={p.estimate} welcome={p.welcome} />;
-  if (screen === CONFIRM) return (
+  if (screen === 4) return frame(<MakingScreen top={<TopBar step={4} onBack="home" dark />} who={p.who} facePhoto={p.facePhoto} thumb={p.picked?.thumb ?? null} startedAt={p.gen.startedAt} estimate={p.estimate} welcome={p.welcome} />);
+  if (screen === CONFIRM) return frame(
     <Confirm top={<TopBar step={4} onBack={() => stepBack(3)} />} who={star} app={p.appName ?? null} facePhoto={p.facePhoto} clip={p.pickedClip ?? null}
       poster={p.picked?.thumb ?? null} hookText={p.picked?.text ?? ""} views={p.pickedViews ?? null} error={p.gen.error} onMake={() => { setToFace(false); setMadeFrom(p.generated?.src ?? null); p.onGenerate(); }} />
   );
   // "Add your app demo" opens the phone editor (phone plan Phase 7); without one, the computer screen.
-  if (screen === 5 && p.generated) return (
+  if (screen === 5 && p.generated) return frame(
     <Done top={<TopBar step={4} onBack={() => stepBack(3)} dark />} runId={p.runId} title={p.title} src={p.generated.src} who={star === p.who ? p.who : "your character"}
       canRedo={p.canRedo} error={p.gen.error} welcome={p.welcome} onRedo={p.onRedo} onDemo={() => go(p.editor ? EDIT : 6)} />
   );
   if (screen === EDIT && p.generated && p.editor) return <>{p.editor({ back: () => stepBack(5), step: (n) => go(n), redo: p.canRedo ? p.onRedo : undefined, who: star === p.who ? p.who : "your character", error: p.gen.error })}</>;
-  if (screen === 6 && p.generated) return <Computer {...p} src={p.generated.src} onBack={() => stepBack(5)} />;
+  if (screen === 6 && p.generated) return frame(<Computer {...p} src={p.generated.src} onBack={() => stepBack(5)} />);
 
   const step = screen;
   // Back goes one step back (phone plan 2027-01-01, founder-approved mockups); step 1 goes to the videos list.
   const back = () => stepBack(step - 1);
-  if (step === 1) return (
+  if (step === 1) return frame(
     <div className="flex h-full flex-col bg-bg">
       <TopBar step={1} onBack="home" />
       {cloneElement(p.appStep, { onDone: nextFromApp })}
     </div>
   );
-  return (
+  return frame(
     <div className="flex h-full flex-col bg-bg">
       <TopBar step={step} onBack={back} />
 
@@ -229,7 +246,7 @@ export function PhoneWizard(p: Props) {
       </div>
 
       {/* The grid has no bottom button: a reel's own preview has "Use this hook". */}
-      {!(step === 2 && !p.picked && p.hookTab === "library") && <div className="shrink-0 space-y-1.5 border-t border-line bg-bg px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
+      {!(step === 2 && !p.picked && p.hookTab === "library") && <div className={`shrink-0 space-y-1.5 border-t border-line bg-bg px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 ${p.wide ? "[&>*]:mx-auto [&>*]:max-w-md" : ""}`}>
         {step === 2 && (p.picked || !p.hookAction ? (
           <button type="button" disabled={!p.done[1]} onClick={() => go(3)} className={BIG_BUTTON}>
             {p.done[1] ? <>Use this hook<ArrowRight className="h-5 w-5" /></> : "Pick a hook first"}

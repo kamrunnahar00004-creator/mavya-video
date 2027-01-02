@@ -142,10 +142,11 @@ const PAGES = [
   ["edit-hook-new-back", "/studio/aaaaaaaa-4444-4444-8444-444444444444", "Add your app demo", [`document.querySelector('button[aria-label="Hook"]')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Replace')`, `[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Pick another viral hook'))`, `/Pick a viral hook/.test(document.body.innerText) && (window.__backed || (window.__backed = true, history.back(), true)) && document.querySelector('h1,h2,p')`], null, `/Edit your reel/.test(document.body.innerText) && !/Pick a viral hook/.test(document.body.innerText)`],
   ["edit-back", "/studio/aaaaaaaa-4444-4444-8444-444444444444", "Add your app demo", [`document.querySelector('button[aria-label=Back]')`], null, `/Your hook is ready/.test(document.body.innerText)`],
   // The computer after the trial (desktop plan D0): home, the editor on a filled reel, My files, the calendar.
-  ["desk-home", "/studio", null, [], null, `/Edit reel/.test(document.body.innerText) && location.pathname === '/studio' && !/Something went wrong|could not be found/i.test(document.body.innerText)`],
+  ["desk-home", "/studio?newdesk=0", null, [], null, `/Edit reel/.test(document.body.innerText) && location.pathname === '/studio' && !/Something went wrong|could not be found/i.test(document.body.innerText)`],
   // D1 (behind ?newdesk=1): the phone home, wide. The newest reel and its step on the left, the rest as a grid.
   ["desk-home-new", "/studio?newdesk=1", null, [], null, `(innerWidth < 768 ? document.querySelector('[data-phone-home=""]') : document.querySelector('[data-phone-home="wide"]')) && /Make a new reel/.test(document.body.innerText) && document.querySelectorAll('[data-phone-home] ul li').length >= 2 && !/Your videos/.test(document.body.innerText)`],
-  ["desk-editor", "/studio/aaaaaaaa-4444-4444-8444-444444444444", null, [`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Edit video'))`], null, `document.querySelectorAll('[aria-label="Edit video"] [role=button][aria-label^="Clip:"]').length >= 3 && !/Something went wrong|could not be found/i.test(document.body.innerText)`],
+  // Under 768 px a window is a phone (phone flow, no old editor): the page only proves nothing broke there.
+  ["desk-editor", "/studio/aaaaaaaa-4444-4444-8444-444444444444?newdesk=0", null, [`innerWidth < 768 ? document.body : [...document.querySelectorAll('button')].find(b=>b.textContent.includes('Edit video'))`], null, `(innerWidth < 768 ? / of 4|Your hook is ready|Edit your reel/.test(document.body.innerText) : document.querySelectorAll('[aria-label="Edit video"] [role=button][aria-label^="Clip:"]').length >= 3) && !/Something went wrong|could not be found/i.test(document.body.innerText)`],
   ["d-1", "/studio/aaaaaaaa-2222-4222-8222-222222222222"],
   ["d-2", "/studio/aaaaaaaa-2222-4222-8222-222222222222", "Steal a hook that already works", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse hooks')`]],
   ["d-3", "/studio/aaaaaaaa-3333-4333-8333-333333333333", "Choose your character", [`[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Browse characters')`]],
@@ -162,7 +163,24 @@ const PAGES = [
   ["files-scrolled", "/files", null, [`[...document.querySelectorAll('button[data-open]')][0]?.parentElement.lastElementChild`]],
   ["calendar", "/posts"],
   ["calendar-add", "/posts", "Add videos"],
-].filter(([name]) => !process.env.PAGES || process.env.PAGES.split(",").includes(name));
+];
+// Desktop plan D2: the same step pages on the new computer flow (?newdesk=1): the phone's steps, never the 6 tabs.
+for (const w of ["wiz-1", "wiz-2", "wiz-2-preview", "wiz-2-sort", "wiz-3", "wiz-4-confirm", "wiz-5", "making", "edit-empty"]) {
+  const pg = PAGES.find(([name]) => name === w);
+  const e = pg[5] ? `(${pg[5]}) && ` : "";
+  // Each page proves its own step (Codex: "of 4" alone passed on the wrong step).
+  const own = { "wiz-1": `/1 of 4/`, "wiz-2": `/2 of 4/`, "wiz-2-preview": `/Use this hook/`, "wiz-2-sort": `/Fewest views/`, "wiz-3": `/3 of 4/`, "wiz-4-confirm": `/4 of 4/`, "wiz-5": `/Your hook is ready/`, "making": `/4 of 4/`, "edit-empty": `/Edit your reel/` }[w];
+  PAGES.push([`desk-${w}`, `${pg[1]}${pg[1].includes("?") ? "&" : "?"}newdesk=1`, pg[2] ?? null, pg[3] ?? [], pg[4] ?? null, `${e}${own}.test(document.body.innerText) && !document.querySelector('[role="tablist"]')`]);
+}
+// Codex (D2): the computer preview is a real dialog. Tab from its last button comes back to its first (Close).
+PAGES.push(["desk-wiz-2-preview-tab", "/studio/aaaaaaaa-2222-4222-8222-222222222222?newdesk=1", "Yes, keep going", [`document.querySelector('button[aria-label^="Reel with"]')`], null,
+  `innerWidth < 768 || (() => { const d = document.querySelector('[aria-label="Reel preview"]'); if (!d) return false; const b = [...d.querySelectorAll('button:not([disabled])')]; b[b.length - 1].focus(); window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })); return document.activeElement === b[0]; })()`]);
+// Closing the computer preview gives focus back to the reel that opened it (Codex: Close took focus first).
+PAGES.push(["desk-wiz-2-preview-focus", "/studio/aaaaaaaa-2222-4222-8222-222222222222?newdesk=1", "Yes, keep going", [`(() => { const t = document.querySelector('button[aria-label^="Reel with"]'); t?.focus(); return t; })()`], null,
+  `innerWidth < 768 || (async () => { const d = document.querySelector('[aria-label="Reel preview"]'); if (!d) return false; d.querySelector('button[aria-label="Close"]').click(); await new Promise((r) => setTimeout(r, 800)); return !document.querySelector('[aria-label="Reel preview"]') && /^Reel with/.test(document.activeElement?.getAttribute("aria-label") ?? ""); })()`]);
+// The old computer pages say ?newdesk=0: the flag is remembered per browser and a flagged page just before must never
+// turn them into the new flow.
+const PICKED = PAGES.filter(([name]) => !process.env.PAGES || process.env.PAGES.split(",").includes(name));
 
 const chrome = spawn(CHROME, ["--headless=new", "--no-sandbox", "--remote-debugging-port=9343", `--user-data-dir=${PROFILE}`, "--window-size=390,844", "about:blank"], { stdio: "ignore" });
 const watchdog = setTimeout(() => { console.error("phone: did not finish in time"); chrome.kill(); process.exit(1); }, (Number(process.env.WATCHDOG_MIN) || (process.env.MATRIX ? (process.env.DESKTOP ? 240 : 100) : 6)) * 60_000);
@@ -226,12 +244,12 @@ try {
   W = dw; H = dh; DEV = dev; DZ = dz ?? 1;
   if (!DESKTOP) await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: 2, mobile: true });
   else await send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: dz ?? 1, mobile: false, screenWidth: Math.round(W * (dz ?? 1)), screenHeight: Math.round(H * (dz ?? 1)) });
-  for (const [name0, path0, open, then, after, expect] of PAGES) {
+  for (const [name0, path0, open, then, after, expect] of PICKED) {
     const name = DEV ? `${DEV}-${name0}` : name0;
     // "{n}": this phone's own copy of a video (pages that really change it; phone.sh seeds one per phone).
     // The computer matrix has 12 sizes but 6 seeded copies: sizes 7-12 reuse copies 1-6 (no computer page edits one yet).
     const path = path0.replace("{n}", String((k % 6) + 1));
-    fakeBusy = name0.startsWith("making");
+    fakeBusy = name0.replace(/^desk-/, "").startsWith("making");
     // Each page starts fresh: a step passed on an earlier page (same test video) is remembered in local storage and
     // would skip step 1 (Codex).
     await send("Storage.clearDataForOrigin", { origin: new URL(B).origin, storageTypes: "local_storage" });

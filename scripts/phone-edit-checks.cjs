@@ -348,5 +348,29 @@ check('phone Volume (founder 2027-01-02): a Volume row in Edit for a shot, 0 to 
     const shots = fs.readFileSync('scripts/browser/phone-shots.mjs', 'utf8');
     assert.ok(shots.includes('["desk-home-new", "/studio?newdesk=1"'), 'a real browser page for it');
   });
+  // Desktop plan D2: with the flag, a computer walks the phone's 4 steps (no 6 tabs); the flow follows the flag, the layout
+  // follows the screen. Wide pieces read WideCtx, which only PhoneWizard provides, so /start and phones never change.
+  check('D2: computer steps = phone steps behind the flag, wide layout only through WideCtx', () => {
+    assert.ok(view.includes('const newFlow = phoneWidth || newDesk;') && view.includes('wide={!phoneWidth}'));
+    assert.equal((view.match(/\bphoneWidth\b/g) || []).length, 5, 'phoneWidth only picks the layout (definition, comment, newFlow, shell, wide)');
+    assert.ok(view.includes('const stayOnComputer = (p: number[] | undefined) => (newFlow ? undefined : p);'), 'a step done moves on like a phone');
+    assert.ok(view.includes('{newFlow ? (\n        <PhoneWizard'), 'the new flow renders the wizard');
+    const wiz = fs.readFileSync('src/components/phone-wizard.tsx', 'utf8'), hk = fs.readFileSync('src/components/phone-hook-step.tsx', 'utf8'), fc = fs.readFileSync('src/components/phone-face-step.tsx', 'utf8');
+    assert.ok(wiz.includes('return <WideCtx.Provider value={Boolean(p.wide)}><Wizard {...p} /></WideCtx.Provider>;'), 'one tree either way: crossing 768 px never remounts the steps (Codex)');
+    assert.ok(hk.includes('const [opener] = useState(() =>'), 'the opener is read before Close takes focus (Codex)');
+    assert.ok(fs.readFileSync('scripts/browser/phone-shots.mjs', 'utf8').includes('["desk-wiz-2-preview-focus"'), 'a real browser close gives focus back');
+    assert.ok(wiz.includes('const video = screen === 4 || screen === 5;') && wiz.includes('"aspect-[9/16] max-w-full overflow-hidden"'), 'a full video stays phone-shaped');
+    const body = wiz.slice(wiz.indexOf('  if (screen === 4) return'), wiz.indexOf('function TopBar('));
+    assert.deepEqual([...body.matchAll(/return (?!frame\()(\(|<)[^\n]*/g)].map((m) => m[0].slice(0, 30)), ['return <>{p.editor({ back: () '], 'every step screen is framed; only the editor keeps the card');
+    assert.ok(hk.includes('${wide ? "grid-cols-5" : "grid-cols-3"}') && fc.includes('${wide ? "grid-cols-6" : "grid-cols-3"}'));
+    assert.ok(hk.includes('className={wide ? "relative flex aspect-[9/16]') && hk.includes('{!wide && <button type="button" autoFocus onClick={close} aria-label="Close"'), 'preview and sheets become centered boxes');
+    const ctx = fs.readFileSync('src/components/wide-context.ts', 'utf8');
+    assert.ok(ctx.includes('export const WideCtx = createContext(false);'));
+    for (const f of fs.readdirSync('src/app/start', { recursive: true }).filter((x) => /\.tsx?$/.test(x))) assert.ok(!fs.readFileSync(path.join('src/app/start', f), 'utf8').includes('WideCtx'), '/start never turns wide: ' + f);
+    const shots = fs.readFileSync('scripts/browser/phone-shots.mjs', 'utf8');
+    assert.ok(shots.includes('for (const w of ["wiz-1", "wiz-2", "wiz-2-preview", "wiz-2-sort", "wiz-3", "wiz-4-confirm", "wiz-5", "making", "edit-empty"]) {') && shots.includes(`!document.querySelector('[role="tablist"]')`));
+    assert.ok(shots.includes('fakeBusy = name0.replace(/^desk-/, "").startsWith("making");') && shots.includes('"wiz-3": `/3 of 4/`'), 'each computer page proves its own step (Codex)');
+    assert.ok(hk.includes('if (opener?.isConnected) opener.focus();') && shots.includes('["desk-wiz-2-preview-tab"'), 'the computer preview keeps Tab inside and gives focus back (Codex)');
+  });
   console.log(`phone-edit-checks: ${n} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });

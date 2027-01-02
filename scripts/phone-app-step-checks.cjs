@@ -88,7 +88,7 @@ check('Codex round 1: no mixing, no stale copies, no moves while changing', () =
   assert.ok(/JSON\.stringify\(\{ fromRun: app\.runId, url: app\.url \}\)/.test(use));
   assert.ok(/productJobRef\.current = null;\s*setProductJob\(null\);/.test(use), 'a running site read is forgotten at once');
   assert.equal((use.match(/setAppsKey\(\(k\) => k \+ 1\);/g) || []).length, 2, 'list reloads after a copy or a clear');
-  assert.ok(/\}, \[phoneWidth, appsKey\]\);/.test(rv));
+  assert.ok(/\}, \[newFlow, appsKey\]\);/.test(rv));
 });
 check('Codex round 2: failed saves stop a switch, late reads stay away, no switch while a site is read', () => {
   const rv = read('src/components/run-view.tsx');
