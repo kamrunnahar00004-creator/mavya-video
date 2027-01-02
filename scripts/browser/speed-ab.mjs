@@ -40,6 +40,9 @@ async function pageRun(base) {
   const loadMs = ready === null ? null : Date.now() - t0;
   await sleep(800);
   const jsKB = await ev(`Math.round(performance.getEntriesByType('resource').filter(r=>r.initiatorType==='script'||/\\.js(\\?|$)/.test(r.name)).reduce((n,r)=>n+(r.transferSize||r.encodedBodySize||0),0)/1024)`);
+  // Which scripts, for when jsKB grows: js-<port>.json next to this file (name, KB), largest first.
+  const files = await ev(`JSON.stringify(performance.getEntriesByType('resource').filter(r=>r.initiatorType==='script'||/\\.js(\\?|$)/.test(r.name)).map(r=>[r.name.replace(/^.*\\//,''),Math.round((r.transferSize||r.encodedBodySize||0)/102.4)/10]).sort((a,b)=>b[1]-a[1]))`);
+  try { fs.writeFileSync(`js-${new URL(base).port}.json`, files ?? "[]"); } catch { /* only a debugging aid */ }
   const t1 = Date.now();
   await ev(`[...document.querySelectorAll('button')].find(b=>b.textContent.includes('Edit video')).click()`);
   const opened = await until(`document.querySelectorAll('[aria-label="Edit video"] [role=button][aria-label^="Clip:"]').length>=4`);

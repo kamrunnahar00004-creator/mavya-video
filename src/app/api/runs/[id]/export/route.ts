@@ -4,7 +4,7 @@ import { billingRpc } from "@/lib/server/billing-state";
 import { createSupabaseAdminClient } from "@/lib/supabase/server";
 import { advanceExport, cancelBrowserExport, exportJob, noteBrowserAlive } from "@/lib/server/export-jobs";
 import { randomUUID } from "node:crypto";
-import { fullAdjust } from "@/lib/adjust";
+import { fullAdjust, rotOf } from "@/lib/adjust";
 import { segSpeed, timeline, videoLength, hookIn } from "@/lib/edit";
 import { cloud, getRun, libraryLink, mediaAccess, mediaLink, mediaUploadLink, newUpload } from "@/lib/server/store";
 import { currentUser, signInFirst } from "@/lib/server/who";
@@ -112,7 +112,10 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/e
     // A placed demo clip shows its whole picture, so it exports from its original, not the working copy cut to 9:16
     // (Codex 2026-11-29); its light copy (uncut, tone-mapped) is there for a browser that can't decode the original.
     let fallback: string | undefined;
-    const upload = s.editable && s.place && s.id !== "hook" ? /^\/api\/media\/([^/?#]+)$/.exec(s.src ?? "")?.[1] : undefined;
+    // Turned a quarter (phone Edit, batch B): the working copy's 9:16 cut would be turned on its side, so the whole
+    // original goes too (Codex 2027-01-02), for the clip or any piece of it.
+    const quarter = s.editable && s.parts.some((p) => rotOf({ ...s.adjust, ...p.adjust }) % 180 !== 0);
+    const upload = s.editable && (s.place || quarter) && s.id !== "hook" ? /^\/api\/media\/([^/?#]+)$/.exec(s.src ?? "")?.[1] : undefined;
     if (upload) {
       if (!(await previewReady(upload).catch(() => false))) return Response.json({ error: "Your clips are still being prepared. Try again in a minute." }, { status: 409 });
       fallback = await signedGet(previewKey(upload), LINK_SECONDS);
@@ -124,17 +127,19 @@ export async function POST(request: Request, ctx: RouteContext<"/api/runs/[id]/e
     segments.push({
       url,
       ...(fallback ? { fallback } : {}),
+      // From the whole original (placed or turned): the server tone-maps an HDR one, as for a placed clip.
+      ...(upload ? { whole: true } : {}),
       gap: s.gap,
       speed: segSpeed(s),
       volume: s.editable ? a.volume / 100 : 0,
-      look: s.editable ? { brightness: a.brightness, contrast: a.contrast, saturation: a.saturation, warmth: a.warmth, zoom: a.zoom, panX: a.panX, panY: a.panY, flip: a.flip, keys: a.keys } : null,
+      look: s.editable ? { brightness: a.brightness, contrast: a.contrast, saturation: a.saturation, warmth: a.warmth, zoom: a.zoom, panX: a.panX, panY: a.panY, flip: a.flip, rotate: rotOf(a), keys: a.keys } : null,
       // Placed on the frame (src/lib/layers.ts placeClip): its box in output pixels and its crop.
       ...(s.editable && s.place ? { place: { ...boxPixels(s.place, W, H), crop: cropOf(s.place) } } : {}),
       // A piece of a Cut clip with its own settings carries its own look and sound (Speed is the clip's).
       pieces: s.parts.map((p) => {
         if (!s.editable || !p.adjust) return { start: p.start, end: p.end };
         const own = fullAdjust({ ...s.adjust, ...p.adjust });
-        return { start: p.start, end: p.end, volume: own.volume / 100, look: { brightness: own.brightness, contrast: own.contrast, saturation: own.saturation, warmth: own.warmth, zoom: own.zoom, panX: own.panX, panY: own.panY, flip: own.flip, keys: own.keys } };
+        return { start: p.start, end: p.end, volume: own.volume / 100, look: { brightness: own.brightness, contrast: own.contrast, saturation: own.saturation, warmth: own.warmth, zoom: own.zoom, panX: own.panX, panY: own.panY, flip: own.flip, rotate: rotOf(own), keys: own.keys } };
       }),
     });
   }

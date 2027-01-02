@@ -1,0 +1,135 @@
+// Founder 2027-01-02 (batch B): clip tools become Replace (Redo inside it for the hook), Edit (Brightness, Contrast,
+// Color, Warmth, Zoom, Rotate, Fit, Flip), Split, Speed, Delete. Rotate turns the picture clockwise first (before the
+// cover crop, flip and zoom) in the preview, the browser export and the server export. Fit shows the whole picture.
+const assert = require('node:assert/strict'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { load } = require('./check-module.cjs');
+process.chdir(path.join(__dirname, '..'));
+const adjust = load('src/lib/adjust.ts'), L = load('src/lib/layers.ts');
+const src = fs.readFileSync('src/components/phone-editor.tsx', 'utf8');
+// The Edit panel is its own chunk (speed budget: the editor's shared chunks stay as before).
+const panel = fs.readFileSync('src/components/phone-edit-panel.tsx', 'utf8');
+const preview = fs.readFileSync('src/components/run-preview.tsx', 'utf8');
+const desk = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
+const bex = fs.readFileSync('src/lib/browser-export.ts', 'utf8');
+const route = fs.readFileSync('src/app/api/runs/[id]/export/route.ts', 'utf8');
+const valid = fs.readFileSync('src/lib/server/run-validation.ts', 'utf8');
+const files = fs.readFileSync('src/lib/my-files.ts', 'utf8');
+const view = fs.readFileSync('src/components/run-view.tsx', 'utf8');
+let n = 0; const check = (name, fn) => { try { fn(); n++; } catch (e) { console.error(`phone-edit: ${name}`); throw e; } };
+const J = (x) => JSON.stringify(x);
+
+check('rotOf: only 0 / 90 / 180 / 270, clockwise, any old value folded in', () => {
+  assert.equal(adjust.rotOf(undefined), 0); assert.equal(adjust.rotOf({ rotate: 90 }), 90);
+  assert.equal(adjust.rotOf({ rotate: 450 }), 90); assert.equal(adjust.rotOf({ rotate: -90 }), 270); assert.equal(adjust.rotOf({ rotate: 100 }), 90);
+  assert.equal(adjust.NO_ADJUST.rotate, 0);
+  assert.equal(adjust.isAdjusted({ rotate: 90 }), true);
+});
+check('turned shape: 90 / 270 swap the sides, 180 keeps them', () => {
+  assert.equal(adjust.turnedRatio(16 / 9, 90), 9 / 16); assert.equal(adjust.turnedRatio(16 / 9, 180), 16 / 9); assert.equal(adjust.turnedRatio(2, 270), 0.5);
+});
+check('turnBox: on its side the video is the box turned (it covers the box after the turn)', () => {
+  assert.equal(adjust.turnBox(0, 0.5625), undefined);
+  assert.equal(J(adjust.turnBox(180, 0.5625)), J({ transform: 'rotate(180deg)' }));
+  const b = adjust.turnBox(90, 9 / 16);
+  // 9:16 frame: the element is 16:9 of the frame's size, centred, then turned.
+  assert.ok(Math.abs(parseFloat(b.width) - 177.7778) < 0.01 && Math.abs(parseFloat(b.height) - 56.25) < 0.01);
+  assert.ok(Math.abs(parseFloat(b.left) + 38.8889) < 0.01 && Math.abs(parseFloat(b.top) - 21.875) < 0.01);
+  assert.equal(b.transform, 'rotate(90deg)'); assert.equal(b.maxWidth, 'none');
+  assert.equal(adjust.turnBox(270, 1).transform, 'rotate(270deg)');
+});
+check('Fit: the whole picture, as big as fits, centred (wide, tall, same shape)', () => {
+  // 16:9 in a 9:16 frame: full width, 31.64% tall, centred.
+  const w = L.placeFit(16 / 9); assert.equal(w.w, 100); assert.equal(w.x, 0);
+  const wb = L.boxOf(w); assert.ok(Math.abs(wb.h - 31.640625) < 0.02 && Math.abs(wb.y - (100 - wb.h) / 2) < 0.02);
+  // A very tall picture (1:4): full height, narrower.
+  const t = L.boxOf(L.placeFit(0.25)); assert.ok(Math.abs(t.h - 100) < 0.2 && t.w < 50 && Math.abs(t.x - (100 - t.w) / 2) < 0.02);
+  // The frame's own shape fills it.
+  const f = L.boxOf(L.placeFit(9 / 16)); assert.ok(Math.abs(f.w - 100) < 0.01 && Math.abs(f.h - 100) < 0.01);
+  assert.equal(w.crop, undefined);
+});
+check('ffmpeg turn filters (helper and server match): clockwise transpose, 180 as both flips', () => {
+  assert.equal(J(adjust.turnFilters(90)), J(['transpose=1'])); assert.equal(J(adjust.turnFilters(180)), J(['hflip', 'vflip']));
+  assert.equal(J(adjust.turnFilters(270)), J(['transpose=2'])); assert.equal(J(adjust.turnFilters(0)), J([]));
+});
+check('saved, exported and compared: validation, the export spec, My files plain check', () => {
+  assert.match(valid, /optional\(v\.rotate, \(n\) => \[0, 90, 180, 270\]\.includes\(n as number\)\)/);
+  assert.equal((route.match(/rotate: rotOf\((a|own)\)/g) ?? []).length, 2);
+  assert.match(files, /!look\.flip && !look\.rotate && /);
+  // A quarter turn exports from the whole original (the working copy is cut to 9:16), tone-mapped if HDR.
+  assert.match(route, /const quarter = s\.editable && s\.parts\.some\(\(p\) => rotOf\(\{ \.\.\.s\.adjust, \.\.\.p\.adjust \}\) % 180 !== 0\);/);
+  assert.match(route, /const upload = s\.editable && \(s\.place \|\| quarter\) && s\.id !== "hook"/);
+  assert.match(route, /\.\.\.\(upload \? \{ whole: true \} : \{\}\)/);
+  assert.match(fs.readFileSync('render/render.mjs', 'utf8'), /const tone = \(pl \|\| seg0\.whole\) && src\?\.hdr \? \[TONEMAP\] : \[\];/);
+});
+check('preview, desktop and browser export all turn first (the look sits on the box)', () => {
+  assert.match(preview, /const rot = s\.editable \? rotOf\(own\) : 0;/);
+  assert.match(preview, /player\(turnBox\(rot, FRAME_RATIO\)\)/);
+  assert.match(preview, /<div className="absolute" style=\{cropPlacement\(s\.place\)\}>\{player\(turnBox\(rot, s\.place\.ratio\)\)\}<\/div>/);
+  assert.match(desk, /rot \? turnBox\(rot, FRAME_RATIO\) : look/);
+  assert.match(desk, /turnedRatio\(v\.videoWidth \/ v\.videoHeight, rotOf\(seg\.adjust\)\)/);
+  assert.match(bex, /const rot = \(\(\(track\.rotation \+ turned\) % 360\) \+ 360\) % 360;/);
+  assert.match(bex, /const dw = turned % 180 \? track\.displayHeight : track\.displayWidth/);
+});
+check('phone tools: clip Replace, Edit, Split, Speed, Delete; hook Replace (Make it again inside), Edit, Speed', () => {
+  assert.match(src, /label: "Replace", lead: true, on: \(\) => openFiles\(seg\.id, "phone"\) \},\n\s*\{ icon: SlidersHorizontal, label: "Edit", on: \(\) => openEdit\(seg\.id\) \},\n\s*\{ icon: SplitSquareHorizontal, label: "Split"/);
+  assert.match(src, /label: "Edit", on: \(\) => openEdit\("hook"\)/);
+  assert.doesNotMatch(src, /label: "Redo"/);
+  assert.match(src, /name="Make it again" sub="Same hook and face, made again" on=\{\(\) => setSheet\(\{ kind: "redo" \}\)\}/);
+  for (const w of ['Brightness', 'Contrast', 'Color', 'Warmth', 'Zoom']) assert.match(panel, new RegExp(`label: "${w}", icon: `));
+  for (const w of ['Rotate', 'Fit', 'Flip']) assert.match(panel, new RegExp(`className="h-5 w-5" />${w}</button>`));
+});
+check('Edit: one undo step per visit, merged changes, Undo starts it again, Fit follows a turn', () => {
+  assert.match(src, /const once = \(fn: \(\) => void\) => \{ if \(editSnap\.current\) return fn\(\); editSnap\.current = true; act\(fn\); \};/);
+  assert.match(src, /const next = \{ \.\.\.adjustOf\(s\), \.\.\.patch \};/);
+  assert.match(src, /const freshEdit = \(\) => \{ editSnap\.current = false; editLive\.current = \{\}; editGen\.current\+\+; \};/);
+  assert.match(src, /freshEdit\(\);\n\s*p\.onRestore\(prev\);/);
+  assert.match(src, /freshEdit\(\);\n\s*p\.onRestore\(next\);/);
+  // Rotate never waits (fast taps all count); a fitted box takes the other shape; Fit drops a late answer.
+  assert.match(src, /adjustNow\(s, \{ rotate \}, pl \? \(\) => p\.onFit\(s\.id, placeFit\(1 \/ pl\.ratio\)\) : undefined\);/);
+  assert.doesNotMatch(src.slice(src.indexOf('const rotateSeg'), src.indexOf('const fitSeg')), /await/);
+  assert.match(src, /if \(gen !== editGen\.current\) return;/);
+  // Pieces cut on the computer get the change; a moving zoom is not a dead slider; another clip moves Edit to it.
+  assert.match(src, /p\.onPieceAdjust\(s\.id, part\.id, next\);/);
+  assert.match(panel, /This zoom moves\. Change it on a computer\./);
+  assert.match(src, /const EditPanel = dynamic\(\(\) => import\("@\/components\/phone-edit-panel"\)/);
+  assert.match(src, /if \(id\) \{ freshEdit\(\); setSheet\(\{ kind: "edit", id \}\); return; \}/);
+  assert.match(view, /onPieceAdjust=\{livePieceAdjust\}/);
+  // Codex pass 2: a piece's own moving zoom or look counts; the desktop fullscreen keeps one video element.
+  assert.match(src, /moving=\{editSeg\.parts\.some\(\(_, k\) => fullAdjust\(pieceAdjust\(editSeg, k\)\)\.keys\.length > 0\)\}/);
+  assert.match(src, /changed=\{Boolean\(editSeg\.place\) \|\| editSeg\.parts\.some\(\(_, k\) => looksChanged\(pieceAdjust\(editSeg, k\)\)\)\}/);
+  assert.match(desk, /const wrapped = boxed \|\| Boolean\(rot\);/);
+  assert.match(desk, /return \(\) => \{ cancelAnimationFrame\(raf\); if \(t0\) t0\.style\.transform = ""; \};/);
+  assert.match(view, /onFit=\{livePlace\}/);
+});
+
+(async () => {
+  // The server export, for real: a wide clip with a red corner at its top left, turned. Clockwise 90: the corner
+  // goes top right; 180: bottom right; 270: bottom left (as CSS rotate() and the browser shader turn it).
+  const { plan, countArgs, countFrames, stepArgs, turn } = await import(path.join(process.cwd(), 'render/render.mjs'));
+  assert.equal(J(turn(90)), J(adjust.turnFilters(90))); assert.equal(J(turn(-90)), J(adjust.turnFilters(270))); n++;
+  const ff = path.join(process.cwd(), 'node_modules/ffmpeg-static/ffmpeg');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'phone-edit-'));
+  try {
+    execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=640x360:r=30:d=1', '-vf', 'drawbox=x=0:y=0:w=120:h=120:c=red:t=fill,format=yuv420p', '-c:v', 'libx264', '-crf', '10', '-preset', 'veryfast', `${dir}/wide.mp4`]);
+    // 180 keeps the shape: a tall clip, so the frame shows all of it.
+    execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=360x640:r=30:d=1', '-vf', 'drawbox=x=0:y=0:w=120:h=120:c=red:t=fill,format=yuv420p', '-c:v', 'libx264', '-crf', '10', '-preset', 'veryfast', `${dir}/tall.mp4`]);
+    const W = 360, H = 640;
+    const at = (buf, x, y) => { const i = (y * W + x) * 3; return [buf[i], buf[i + 1], buf[i + 2]]; };
+    const red = (p) => p[0] > 180 && p[1] < 80 && p[2] < 80;
+    for (const [rot, corner] of [[90, 'tr'], [180, 'br'], [270, 'bl']]) {
+      const spec = { width: W, height: H, fps: 30, total: 1, segments: [{ url: 'x', gap: 0, speed: 1, volume: 0, look: { rotate: rot }, pieces: [{ start: 0, end: 1 }] }], sounds: [], overlays: [] };
+      const step = plan(spec)[0], file = rot === 180 ? { file: `${dir}/tall.mp4`, hasAudio: false, duration: 1, width: 360, height: 640, hdr: false } : { file: `${dir}/wide.mp4`, hasAudio: false, duration: 1, width: 640, height: 360, hdr: false };
+      execFileSync(ff, countArgs(spec, step, file, `${dir}/count.txt`));
+      const args = stepArgs(spec, step, file, `${dir}/p${rot}.mkv`, countFrames(fs.readFileSync(`${dir}/count.txt`, 'utf8')), undefined);
+      execFileSync(ff, args);
+      const buf = execFileSync(ff, ['-v', 'error', '-i', `${dir}/p${rot}.mkv`, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-'], { maxBuffer: 1 << 24 });
+      // Turned, each clip is tall (360x640), the frame's own shape: nothing cropped, the corner stays whole.
+      const spots = { tl: at(buf, 10, 10), tr: at(buf, W - 10, 10), bl: at(buf, 10, H - 10), br: at(buf, W - 10, H - 10) };
+      check(`server export turned ${rot}: the red corner is ${corner}, no other corner`, () => {
+        for (const [k, p] of Object.entries(spots)) assert.equal(red(p), k === corner, `${k} ${p}`);
+      });
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  console.log(`phone-edit-checks: ${n} checks pass`);
+})().catch((e) => { console.error(e); process.exit(1); });

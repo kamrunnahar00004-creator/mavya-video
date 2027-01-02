@@ -15,6 +15,9 @@ export type Adjust = {
   speed: number;
   /** Mirror left/right. */
   flip: boolean;
+  /** Turn the picture clockwise: 0, 90, 180 or 270 degrees (phone Edit, batch B). Applied first, before the cover
+   *  crop, flip and zoom, in the preview and both exports. */
+  rotate: number;
   /** The clip's own sound, 0..100 (100 = as recorded). Mixed under the music like CapCut. */
   volume: number;
   /** Zoom / position keyframes. Times are seconds in the generated file, so they stay on the same moment after Cut or Speed. */
@@ -36,7 +39,22 @@ export const ADJUST_ROWS: AdjustRow[] = [
   { key: "zoom", label: "Zoom", min: 0, max: 100, step: 1 },
 ];
 
-export const NO_ADJUST: Adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, zoom: 0, panX: 0, panY: 0, speed: 1, flip: false, volume: 100, keys: [] };
+export const NO_ADJUST: Adjust = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, zoom: 0, panX: 0, panY: 0, speed: 1, flip: false, rotate: 0, volume: 100, keys: [] };
+
+/** The clockwise turn, as 0, 90, 180 or 270. */
+export const rotOf = (a?: Partial<Adjust> | null) => ((Math.round((a?.rotate ?? 0) / 90) * 90) % 360 + 360) % 360;
+/** A picture's width / height after the turn. */
+export const turnedRatio = (ratio: number, rot: number) => (rot % 180 ? 1 / ratio : ratio);
+/**
+ * Where a <video> sits inside a box of width / height `box` so that, turned by `rot` around its middle, it covers the
+ * box (object-fit: cover does the rest). 90 / 270: the element is the box on its side.
+ */
+export function turnBox(rot: number, box: number): CSSProperties | undefined {
+  if (!rot) return undefined;
+  if (rot === 180) return { transform: "rotate(180deg)" };
+  const w = 100 / box, h = 100 * box;
+  return { left: `${(100 - w) / 2}%`, top: `${(100 - h) / 2}%`, width: `${w}%`, height: `${h}%`, maxWidth: "none", transform: `rotate(${rot}deg)` };
+}
 
 export const fullAdjust = (a?: Partial<Adjust> | null): Adjust => ({ ...NO_ADJUST, ...a });
 
@@ -220,11 +238,15 @@ export function panBy(zoom: number, dx: number, dy: number, w: number, h: number
   return { panX: clamp(from.panX + (dx / (reach * w)) * 100), panY: clamp(from.panY + (dy / (reach * h)) * 100) };
 }
 
+/** ffmpeg filters for a clockwise turn (render/render.mjs turn mirrors this). */
+export const turnFilters = (rot: number): string[] => (rot === 90 ? ["transpose=1"] : rot === 180 ? ["hflip", "vflip"] : rot === 270 ? ["transpose=2"] : []);
+
 /** The same look as an ffmpeg -vf chain, for the export (9:16 frame of size w x h). */
 export function ffmpegAdjust(a: Partial<Adjust> | null | undefined, w: number, h: number): string[] {
   const v = fullAdjust(a);
   const out: string[] = [];
   if (v.speed !== 1) out.push(`setpts=PTS/${v.speed}`);
+  out.push(...turnFilters(rotOf(v)));
   if (v.flip) out.push("hflip");
   // Static helper; the hosted renderer applies keyframes with zoompan in render/render.mjs.
   if (v.zoom) {

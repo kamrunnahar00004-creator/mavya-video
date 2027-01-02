@@ -233,9 +233,10 @@ check('change the hook: free ways say Free; ways that make a new hook say so, wi
   assert.doesNotMatch(src, /Uses \d|\d+ hooks?/);
   assert.match(wiz, /step: \(n\) => go\(n\)/);
 });
-check('Redo from the editor asks first (the same Redo sheet as Ready) and only when the hook can be made again', () => {
+check('Redo from the editor (Replace > Make it again) asks first (the same Redo sheet as Ready) and only when the hook can be made again', () => {
   assert.match(src, /import \{ RedoSheet \} from "@\/components\/phone-generate";/);
-  assert.match(src, /\.\.\.\(p\.nav\.redo && run\.hook\.generated \?/);
+  // Batch B: inside Replace (Make it again), not its own tool.
+  assert.match(src, /\{p\.nav\.redo && run\.hook\.generated && <HookRow icon=\{Sparkles\} name="Make it again"/);
   assert.match(wiz, /redo: p\.canRedo \? p\.onRedo : undefined/);
 });
 check('own filmed hook: goes in first, then the AI hook leaves the timeline (kept for Undo); never an empty video', () => {
@@ -549,9 +550,9 @@ check('My files face pick from the editor is one Undo step; a saved app forgets 
 });
 
 check('every tool row (shot, hook, text) has Close back to the main tools (live test 2027-01-01)', () => {
-  const clip = src.slice(src.indexOf('{tools === "clip" && seg && ('), src.indexOf('{tools === "hook" && ('));
+  const clip = src.slice(src.indexOf('{!editSeg && tools === "clip" && seg && ('), src.indexOf('{!editSeg && tools === "hook" && ('));
   assert.match(clip, /\{ icon: X, label: "Close", on: \(\) => setPick\(null\) \}/);
-  const hook = src.slice(src.indexOf('{tools === "hook" && ('), src.indexOf('{tools === "text" && pickedText && ('));
+  const hook = src.slice(src.indexOf('{!editSeg && tools === "hook" && ('), src.indexOf('{!editSeg && tools === "text" && pickedText && ('));
   assert.match(hook, /label: "Close"/);
 });
 

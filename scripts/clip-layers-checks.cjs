@@ -221,8 +221,8 @@ finish('clip-layers-checks', 174, () => checks, async () => {
 
   // Codex 2026-11-29, placement review.
   const tools4 = fs.readFileSync('src/components/editor-tools.tsx', 'utf8');
-  ok(/<BoxFrame box=\{seg\.place \?\? FULL_BOX\}/.test(tools4) && /className=\{seg\.place \? "pointer-events-none absolute" : "absolute inset-0 h-full w-full object-cover"\}/.test(tools4), 'switching between Full and a place never reloads the clip\'s video (one tree)');
-  ok(/const target = boxed \? v\?\.parentElement : v;/.test(tools4) && /if \(box\) return <div className="absolute inset-0" style=\{style\}>/.test(tools4), 'fullscreen zooms and flips a placed clip\'s box picture, as the preview and exports do');
+  ok(/<BoxFrame box=\{seg\.place \?\? FULL_BOX\}/.test(tools4) && /return video\(seg\.place \? "pointer-events-none absolute" : "absolute inset-0 h-full w-full object-cover", seg\.place \? cropPlacement\(b as Place\) : rot \? turnBox\(rot, FRAME_RATIO\) : look\);/.test(tools4), 'switching between Full and a place never reloads the clip\'s video (one tree)');
+  ok(/const target = boxed \|\| rot \? v\?\.parentElement\?\.parentElement : v;/.test(tools4) && /<div className="absolute inset-0" style=\{wrapped \? style : undefined\}>/.test(tools4), 'fullscreen zooms and flips a placed clip\'s box picture, as the preview and exports do');
   ok(/removed: undefined, place: undefined \},/.test(fs.readFileSync('src/components/run-view.tsx', 'utf8')), 'a new hook video starts at Full (its shape may differ)');
   let wide = L.fullPlace(16 / 9);
   for (let k = 0; k < 20; k++) wide = L.cropLayer(L.cropLayer(wide, 'l', -10), 'r', 10);
@@ -250,11 +250,11 @@ finish('clip-layers-checks', 174, () => checks, async () => {
   const bigBox = { ...L.placeClip(16 / 9, 'top'), w: 300, x: 80 };
   const shrunk = L.resizeLayer(bigBox, 'nw', 230, 0, false).layer;
   ok(Math.abs(shrunk.x) <= 300 && Math.abs(shrunk.y) <= 300, `a resize never lands where it cannot be saved (${shrunk.x}, ${shrunk.y})`);
-  ok(/return v && v\.videoWidth && v\.videoHeight \? v\.videoWidth \/ v\.videoHeight : null;/.test(tools4) && /const ratio = mainRatio\(\); if \(!ratio\) return;/.test(tools4), 'no place is picked on a guessed shape');
+  ok(/return v && v\.videoWidth && v\.videoHeight \? turnedRatio\(v\.videoWidth \/ v\.videoHeight, rotOf\(seg\.adjust\)\) : null;/.test(tools4) && /const ratio = mainRatio\(\); if \(!ratio\) return;/.test(tools4), 'no place is picked on a guessed shape');
 
   // Codex 2026-11-29, placement review round 3.
   const routeP = fs.readFileSync('src/app/api/runs/[id]/export/route.ts', 'utf8');
-  ok(/const upload = s\.editable && s\.place && s\.id !== "hook"/.test(routeP) && /fallback = await signedGet\(previewKey\(upload\), LINK_SECONDS\);[\s\S]{0,300}await mediaLink\(upload, LINK_SECONDS\);/.test(routeP) && /trackOf\(seg\.url, \(seg as \{ fallback\?: string \}\)\.fallback\)/.test(fs.readFileSync('src/lib/browser-export.ts', 'utf8')), 'a placed demo clip exports from its whole original (not the copy cut to 9:16), its light copy if this browser cannot decode it');
+  ok(/const upload = s\.editable && \(s\.place \|\| quarter\) && s\.id !== "hook"/.test(routeP) && /fallback = await signedGet\(previewKey\(upload\), LINK_SECONDS\);[\s\S]{0,300}await mediaLink\(upload, LINK_SECONDS\);/.test(routeP) && /trackOf\(seg\.url, \(seg as \{ fallback\?: string \}\)\.fallback\)/.test(fs.readFileSync('src/lib/browser-export.ts', 'utf8')), 'a placed demo clip exports from its whole original (not the copy cut to 9:16), its light copy if this browser cannot decode it');
   const off = { ...L.placeClip(9 / 16, 'free'), x: -40 };
   eq(L.resizeLayer(off, 'se', -40, 0, false).layer, off, 'a resize never leaves the clip with less than a fifth on screen');
   ok(valid.validRunPatch({ hook: { mode: 'avatar', text: '', clip: null, place: L.fullPlace(12) } }), 'Crop on an extremely wide clip starts from a place that can be saved');
@@ -262,7 +262,7 @@ finish('clip-layers-checks', 174, () => checks, async () => {
   // Codex 2026-11-29, placement review round 4.
   const edgeBox = { ...L.placeClip(9 / 16, 'free'), x: -48 };
   eq(L.cropLayer(edgeBox, 'r', -30), edgeBox, 'a crop never hides a placed clip off screen');
-  ok(/const tone = pl && src\?\.hdr \? \[TONEMAP\] : \[\];/.test(fs.readFileSync('render/render.mjs', 'utf8')) && /hdr: isHdr\(out\)/.test(fs.readFileSync('src/lib/server/fast-export.ts', 'utf8')) && /soundOf\(segUrl\.get\(st\.si!\) \?\? seg\.url\)/.test(fs.readFileSync('src/lib/browser-export.ts', 'utf8')), 'the server export tone-maps a placed HDR clip; the browser export takes its sound from the file its picture came from');
+  ok(/const tone = \(pl \|\| seg0\.whole\) && src\?\.hdr \? \[TONEMAP\] : \[\];/.test(fs.readFileSync('render/render.mjs', 'utf8')) && /hdr: isHdr\(out\)/.test(fs.readFileSync('src/lib/server/fast-export.ts', 'utf8')) && /soundOf\(segUrl\.get\(st\.si!\) \?\? seg\.url\)/.test(fs.readFileSync('src/lib/browser-export.ts', 'utf8')), 'the server export tone-maps a placed HDR clip; the browser export takes its sound from the file its picture came from');
 
   ok(/if \(from === url && fallback && !signal\?\.aborted\) return null; throw error;/.test(fs.readFileSync('src/lib/browser-export.ts', 'utf8')) && /url = !mode && size > SERVER_ORIGINAL_MAX \? fallback : await mediaLink\(upload, LINK_SECONDS\);/.test(fs.readFileSync('src/app/api/runs/[id]/export/route.ts', 'utf8')), 'an original that will not download falls back to its light copy; a large one goes to the server export as its light copy');
 

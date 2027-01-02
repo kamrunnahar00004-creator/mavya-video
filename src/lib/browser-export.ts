@@ -560,19 +560,22 @@ async function render(spec: Spec, textsReady: BrowserText[] | Promise<BrowserTex
     }
     const seg = spec.segments[st.si!];
     const own = seg.pieces[st.pi ?? 0] as { look?: Look | null };
-    const look = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, zoom: 0, panX: 0, panY: 0, flip: false, keys: [] as NonNullable<Look["keys"]>, ...(own.look ?? seg.look ?? {}) };
+    const look = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, zoom: 0, panX: 0, panY: 0, flip: false, rotate: 0, keys: [] as NonNullable<Look["keys"]>, ...(own.look ?? seg.look ?? {}) };
     const keys = [...(look.keys ?? [])].sort((a, b) => a.t - b.t);
     const placed = keys.map((k) => ({ ...k, dx: (k.panX * k.zoom) / 1e4, dy: (k.panY * k.zoom) / 1e4 }));
     const { track, first, from: picked } = await trackOf(seg.url, (seg as { fallback?: string }).fallback);
     segUrl.set(st.si!, picked);
-    const dw = track.displayWidth, dh = track.displayHeight;
+    // Turned (phone Edit, batch B): the file's own turn plus the clip's, clockwise; its sides swap at 90 / 270
+    // (render.mjs turns first too, then crops).
+    const turned = (((Math.round((Number(look.rotate) || 0) / 90) * 90) % 360) + 360) % 360;
+    const dw = turned % 180 ? track.displayHeight : track.displayWidth, dh = turned % 180 ? track.displayWidth : track.displayHeight;
     const cw = Math.min(dw, (dh * W) / H), ch = Math.min(dh, (dw * H) / W);
     // Placed (src/lib/layers.ts placeClip): its kept part fills its box, black around it. Else it covers the frame.
     const boxed = (seg as { place?: { x: number; y: number; w: number; h: number; crop: [number, number, number, number] } }).place;
     const crop: [number, number, number, number] = boxed
       ? [boxed.crop[0], boxed.crop[1], 1 - boxed.crop[0] - boxed.crop[2], 1 - boxed.crop[1] - boxed.crop[3]]
       : [(dw - cw) / 2 / dw, (dh - ch) / 2 / dh, cw / dw, ch / dh];
-    const rot = ((track.rotation % 360) + 360) % 360;
+    const rot = (((track.rotation + turned) % 360) + 360) % 360;
     // Kept, so a photo or video drawn on top (finish) can put this clip's look back for its next frame.
     mainLook = () => setLook(look, crop, rot);
     mainLook();
@@ -651,7 +654,7 @@ async function preparePips(spec: Spec, where: ReturnType<typeof layout>, held: H
   for (const [k, pip] of (spec.pips ?? []).entries()) {
     const frames = pipFrames(spec, where, pip);
     if (frames.to <= frames.from) continue;
-    const look = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, zoom: 0, panX: 0, panY: 0, flip: false, ...(pip.look ?? {}) };
+    const look = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, zoom: 0, panX: 0, panY: 0, flip: false, rotate: 0, ...(pip.look ?? {}) };
     const [cl, ct, cr, cb] = pip.crop;
     const crop: [number, number, number, number] = [cl, ct, 1 - cl - cr, 1 - ct - cb];
     const tex = texture();

@@ -63,7 +63,7 @@ export function demoPartsOf(segments: SpecSegment[] | undefined): DemoPart[] | n
   if (!Array.isArray(segments) || segments.length < 2) return null;
   return segments.slice(1).map((s) => {
     const look = s.look ?? null;
-    const plain = !look || (["brightness", "contrast", "saturation", "warmth", "zoom", "panX", "panY"].every((k) => !look[k]) && !look.flip && !(Array.isArray(look.keys) && look.keys.length));
+    const plain = !look || (["brightness", "contrast", "saturation", "warmth", "zoom", "panX", "panY"].every((k) => !look[k]) && !look.flip && !look.rotate && !(Array.isArray(look.keys) && look.keys.length));
     const pieceLooks = (s.pieces ?? []).some((p) => p.look);
     return {
       m: mediaOf(s.url ?? "") ?? String(s.url ?? "").replace(/[?#].*$/, "").replace(/^https?:\/\/[^/]+\//, ""),

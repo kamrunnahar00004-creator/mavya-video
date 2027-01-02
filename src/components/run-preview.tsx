@@ -4,7 +4,7 @@ import { previewOf } from "@/lib/media-preview";
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { type Adjust, contrastId, contrastTable, exposureId, exposureTable, fullAdjust, speedOf, videoStyle, warmthId, warmthMatrix } from "@/lib/adjust";
+import { type Adjust, contrastId, contrastTable, exposureId, exposureTable, fullAdjust, rotOf, speedOf, turnBox, videoStyle, warmthId, warmthMatrix } from "@/lib/adjust";
 import { type Seg, fileAt, pieceAdjust, pieceSpans, segAt, showsAt, timeline, videoLength } from "@/lib/edit";
 import { pieceEnd, soundPieces } from "@/lib/sound";
 import { Pause, Play } from "lucide-react";
@@ -14,7 +14,7 @@ import { textLook } from "@/lib/text-styles";
 import { textLines } from "@/lib/text-lines";
 import type { Reference, Run, TextLayer } from "@/lib/types";
 import { ClipLayers, cropPlacement } from "@/components/clip-layers";
-import { boxOf } from "@/lib/layers";
+import { FRAME_RATIO, boxOf } from "@/lib/layers";
 
 /**
  * The finished video on a phone, to watch: the hook (if made), then the demo clips, with texts and sound, on one clock.
@@ -286,23 +286,32 @@ export function SegmentVideos({ segs, seg, at, piece, playing, masterRef }: { se
         const sAt = now ? at : s.parts[i].start;
         const own = pieceAdjust(s, i);
         const look = s.editable ? videoStyle(own, sAt) : undefined;
-        if (s.place) {
-          const b = boxOf(s.place);
+        // Turned (phone Edit, batch B): the video turns inside its box; the look (zoom, flip, colour) is on the box,
+        // so it works on the turned picture, like both exports.
+        const rot = s.editable ? rotOf(own) : 0;
+        if (s.place || rot) {
+          const b = s.place ? boxOf(s.place) : { x: 0, y: 0, w: 100, h: 100 };
+          const player = (style: React.CSSProperties | undefined) => (
+            <SyncedVideo
+              src={s.id === "hook" ? s.src! : previewOf(s.src!)}
+              at={sAt}
+              piece={i}
+              playing={now && playing}
+              masterRef={now ? masterRef : undefined}
+              masterTime={now ? time : undefined}
+              rate={rateOf(s)}
+              volume={now && s.editable ? fullAdjust(own).volume / 100 : 0}
+              style={style}
+            />
+          );
           // In its box: the look on the box's picture, the crop by where the whole picture sits.
           return (
             <div key={`${s.id}|${s.src}|${i}`} className="pointer-events-none absolute overflow-hidden" style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, opacity: now ? 1 : 0 }}>
               <div className="absolute inset-0" style={look}>
-                <SyncedVideo
-                  src={s.id === "hook" ? s.src! : previewOf(s.src!)}
-                  at={sAt}
-                  piece={i}
-                  playing={now && playing}
-                  masterRef={now ? masterRef : undefined}
-                  masterTime={now ? time : undefined}
-                  rate={rateOf(s)}
-                  volume={now && s.editable ? fullAdjust(own).volume / 100 : 0}
-                  style={cropPlacement(s.place)}
-                />
+                {!rot ? player(cropPlacement(s.place!))
+                  // Placed and turned: the whole turned picture sits where the crop puts it; the video turns in it.
+                  : s.place ? <div className="absolute" style={cropPlacement(s.place)}>{player(turnBox(rot, s.place.ratio))}</div>
+                  : player(turnBox(rot, FRAME_RATIO))}
               </div>
             </div>
           );

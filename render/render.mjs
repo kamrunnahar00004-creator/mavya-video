@@ -8,8 +8,8 @@
 // mixes the sound. Memory stays the same however many cuts a video has.
 
 /**
- * @typedef {{ brightness?: number, contrast?: number, saturation?: number, warmth?: number, zoom?: number, panX?: number, panY?: number, flip?: boolean, keys?: { t: number, zoom: number, panX: number, panY: number }[] }} Look
- * @typedef {{ url: string, gap: number, speed: number, volume: number, look: Look | null, pieces: { start: number, end: number }[], place?: { x: number, y: number, w: number, h: number, crop: [number, number, number, number] } }} SpecSegment
+ * @typedef {{ brightness?: number, contrast?: number, saturation?: number, warmth?: number, zoom?: number, panX?: number, panY?: number, flip?: boolean, rotate?: number, keys?: { t: number, zoom: number, panX: number, panY: number }[] }} Look
+ * @typedef {{ url: string, gap: number, speed: number, volume: number, look: Look | null, pieces: { start: number, end: number }[], place?: { x: number, y: number, w: number, h: number, crop: [number, number, number, number] }, whole?: boolean }} SpecSegment
  * @typedef {{ url: string, at: number, dur: number, start: number, volume: number }} SpecSound
  * @typedef {{ url: string, start: number, end: number, x: number, y: number }} SpecOverlay
  * @typedef {{ seg: number, kind: "video" | "image", url: string, fallback?: string, at: number, end: number, from: number, x: number, y: number, w: number, h: number, crop: [number, number, number, number], volume: number, speed?: number, look: Look | null }} SpecPip
@@ -57,6 +57,12 @@ function measured(points, v) {
 export const exposurePower = (v) => measured([[-50, 0.28], [-25, 0.44], [0, 1], [20, 1.57], [40, 2.33], [50, 2.95]], v);
 /** Curve strength for a positive contrast value (src/lib/adjust.ts contrastGamma). */
 export const contrastGamma = (c) => measured([[0, 1], [10, 1.22], [20, 1.46], [35, 1.94], [50, 3.1]], c);
+
+/** A clockwise turn of 0 / 90 / 180 / 270 degrees as ffmpeg filters (src/lib/adjust.ts turnFilters). */
+export function turn(rot) {
+  const r = (((Math.round((Number(rot) || 0) / 90) * 90) % 360) + 360) % 360;
+  return r === 90 ? ["transpose=1"] : r === 180 ? ["hflip", "vflip"] : r === 270 ? ["transpose=2"] : [];
+}
 
 /** Filters for one clip's look, on a W x H frame (file time of the piece's first frame = p0). `at`: the keyframe
  * time of each frame after p0, as an ffmpeg expression (default: one frame per slot at `fps`). */
@@ -355,7 +361,8 @@ export function stepArgs(spec, step, src, out, slots, sound) {
   const bw = pl ? pl.w : W, bh = pl ? pl.h : H;
   // A placed clip exports from its original (not the tone-mapped working copy): an HDR one is tone-mapped here, as its
   // preview shows it (Codex 2026-11-29).
-  const tone = pl && src?.hdr ? [TONEMAP] : [];
+  // A turned clip exports from its original too (batch B; the route sets `whole`).
+  const tone = (pl || seg0.whole) && src?.hdr ? [TONEMAP] : [];
   const fit = pl
     // At least 2 pixels kept, even (4:2:0 halves an odd width), inside the picture (a 95% crop of a tiny clip rounded
     // to nothing; Codex 2026-11-29).
@@ -370,6 +377,9 @@ export function stepArgs(spec, step, src, out, slots, sound) {
     held ? `trim=end=${r(step.end)}` : `trim=start=${r(step.start)}:end=${r(step.end)}`,
     "setpts=PTS-STARTPTS",
     ...(held ? [`select='eq(n,${-slots - 1})'`, "setpts=PTS-STARTPTS"] : []),
+    // Turned (phone Edit, batch B): first, so the cover crop, place, flip and zoom work on the turned picture, as the
+    // preview and the browser export draw it (src/lib/adjust.ts turnFilters).
+    ...turn(seg.look?.rotate),
     // Cover the frame from the centre: crop the source to the frame's shape first, then scale. The same picture as
     // scaling up and cropping, without scaling the parts that are thrown away (a 4K landscape clip was scaled to
     // 3413x1920 per frame before; 2026-11-03).

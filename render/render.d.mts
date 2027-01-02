@@ -22,7 +22,8 @@ export function previewArgs(input: string, out: string, master?: string, hdr?: b
 export const TONEMAP: string;
 export function previewRuns(input: string, out: string, master?: string, hdr?: boolean): string[][];
 export function isHdr(probeText: string): boolean;
-export type Look = { brightness?: number; contrast?: number; saturation?: number; warmth?: number; zoom?: number; panX?: number; panY?: number; flip?: boolean; keys?: { t: number; zoom: number; panX: number; panY: number }[] };
+export type Look = { brightness?: number; contrast?: number; saturation?: number; warmth?: number; zoom?: number; panX?: number; panY?: number; flip?: boolean; rotate?: number; keys?: { t: number; zoom: number; panX: number; panY: number }[] };
+export function turn(rot: unknown): string[];
 export function exposurePower(v: number): number;
 export function contrastGamma(c: number): number;
 export function demoAt(spec: Spec): number | null;

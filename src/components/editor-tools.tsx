@@ -14,7 +14,7 @@ import { waveform } from "@/lib/waveform";
 
 
 import { clipTexts } from "@/lib/clip-lane";
-import { ADJUST_ROWS, type Adjust, type AdjustRow, type Motion, NO_ADJUST, fullAdjust, isAdjusted, keyAt, motionAt, moveKey, panBy, setMotion, speedOf, toggleKey, videoStyle } from "@/lib/adjust";
+import { ADJUST_ROWS, type Adjust, type AdjustRow, type Motion, NO_ADJUST, fullAdjust, isAdjusted, keyAt, motionAt, moveKey, panBy, rotOf, setMotion, speedOf, toggleKey, turnBox, turnedRatio, videoStyle } from "@/lib/adjust";
 import { activeGroup, pasteGroupLayers, toggleInGroup } from "@/lib/selection";
 import { audioLength, pieceEnd, refSoundSrc, rowBounds, rowOf, soundName, soundPieces, soundRows } from "@/lib/sound";
 import type { Song } from "@/app/api/songs/route";
@@ -30,7 +30,7 @@ import { SegmentVideos, SyncedAudio, TextOverlay, WarmthFilter, claimPlayback, s
 import { AddLayerButton, BoxFrame, ClipLayers, LayerBox, LayerPlacement, SnapGuides, cropPlacement } from "@/components/clip-layers";
 import { claimPhone, onOtherPhone } from "@/lib/phone-owner";
 import { usePhoneWidth } from "@/lib/use-phone";
-import { type ClipLayer, type Place, MAX_LAYERS, MIN_LAYER, boxOf, cutLayer, layerLanes, fullPlace, placeClip, layerFileAt, layerSpeed, placeFree, placePreset, retimeLayer, speedLayer } from "@/lib/layers";
+import { type ClipLayer, type Place, FRAME_RATIO, MAX_LAYERS, MIN_LAYER, boxOf, cutLayer, layerLanes, fullPlace, placeClip, layerFileAt, layerSpeed, placeFree, placePreset, retimeLayer, speedLayer } from "@/lib/layers";
 
 
 
@@ -357,7 +357,8 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
   // null until its video has loaded: no place is chosen on a guessed shape (Codex 2026-11-29).
   const mainRatio = () => {
     const v = vref.current;
-    return v && v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : null;
+    // The picture as it shows: turned on the phone, its sides swap (batch B).
+    return v && v.videoWidth && v.videoHeight ? turnedRatio(v.videoWidth / v.videoHeight, rotOf(seg.adjust)) : null;
   };
   // The phone's QR code, open under the buttons after "Phone".
   const [phoneOpen, setPhoneOpen] = useState(false);
@@ -401,6 +402,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
     onPieceAdjust(seg.parts[i].id, own);
   };
   const look = videoStyle(shown, fileT);
+  const rot = seg.editable ? rotOf(shown) : 0;
   const motion = motionAt(shown, fileT);
   const zoomed = motion.zoom > 0;
   const allKeys = fullAdjust(adj).keys.slice().sort((x, y) => x.t - y.t);
@@ -486,8 +488,13 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
                     onGuides: setGuides,
                   } : undefined} pan={onPlace && seg.place && motion.zoom > 0 ? { zoom: motion.zoom, at: { panX: motion.panX, panY: motion.panY }, onPan: (p) => { setPlaying(false); adjustPieceAt(here.i, setMotion(pieceAdjust(seg, here.i), fileT, p)); } } : undefined}>
                     {(b) => (
-                      <div className="absolute inset-0" style={seg.place ? look : undefined}>
-                        <MediaVideo ref={vref} key={`${seg.src}|${version ?? ""}`} src={(seg.id === "hook" ? seg.src : previewOf(seg.src)) ?? undefined} muted={!playing} playsInline onLoadedMetadata={() => seek(0)} className={seg.place ? "pointer-events-none absolute" : "absolute inset-0 h-full w-full object-cover"} style={seg.place ? cropPlacement(b as Place) : look} />
+                      // Turned on the phone (batch B): the video turns inside its box, the look is on the box (run-preview).
+                      <div className="absolute inset-0" style={seg.place || rot ? look : undefined}>
+                        {(() => {
+                          const video = (className: string, style: React.CSSProperties | undefined) => <MediaVideo ref={vref} key={`${seg.src}|${version ?? ""}`} src={(seg.id === "hook" ? seg.src : previewOf(seg.src)) ?? undefined} muted={!playing} playsInline onLoadedMetadata={() => seek(0)} className={className} style={style} />;
+                          if (seg.place && rot) return <div className="pointer-events-none absolute" style={cropPlacement(b as Place)}>{video("absolute inset-0 h-full w-full object-cover", turnBox(rot, (b as Place).ratio))}</div>;
+                          return video(seg.place ? "pointer-events-none absolute" : "absolute inset-0 h-full w-full object-cover", seg.place ? cropPlacement(b as Place) : rot ? turnBox(rot, FRAME_RATIO) : look);
+                        })()}
                       </div>
                     )}
                   </BoxFrame>
@@ -741,7 +748,7 @@ export function ClipEditor({ seg, version, texts, cover, overlay, side, phone, n
             <WarmthFilter adjust={fullShown} />
             {seg.place ? (
               <div className="absolute overflow-hidden" style={{ left: `${boxOf(seg.place).x}%`, top: `${boxOf(seg.place).y}%`, width: `${boxOf(seg.place).w}%`, height: `${boxOf(seg.place).h}%` }}>
-                <TrimmedVideo src={seg.id === "hook" ? seg.src : previewOf(seg.src)} parts={seg.parts} rate={speed} adjust={fullShown} onTime={setFullT} box={cropPlacement(seg.place)} />
+                <TrimmedVideo src={seg.id === "hook" ? seg.src : previewOf(seg.src)} parts={seg.parts} rate={speed} adjust={fullShown} onTime={setFullT} box={cropPlacement(seg.place)} ratio={seg.place.ratio} />
               </div>
             ) : (
               <TrimmedVideo src={seg.id === "hook" ? seg.src : previewOf(seg.src)} parts={seg.parts} rate={speed} adjust={fullShown} onTime={setFullT} />
@@ -3632,7 +3639,7 @@ function ClockedMotionRow({ row, value, playback }: {
 
 
 /** A clip that plays only its pieces (file times), back to back, looping. onTime gets on-screen seconds from its start. */
-function TrimmedVideo({ src, parts, muted = false, adjust, rate = 1, onTime, box }: { src: string; parts: Part[]; muted?: boolean; adjust?: Partial<Adjust>; rate?: number; onTime?: (rel: number) => void; /** A placed clip: where the whole picture sits in its box (its crop). */ box?: React.CSSProperties }) {
+function TrimmedVideo({ src, parts, muted = false, adjust, rate = 1, onTime, box, ratio }: { src: string; parts: Part[]; muted?: boolean; adjust?: Partial<Adjust>; rate?: number; onTime?: (rel: number) => void; /** A placed clip: where the whole picture sits in its box (its crop). */ box?: React.CSSProperties; /** The placed picture's width / height. */ ratio?: number }) {
   const ref = useRef<HTMLVideoElement>(null);
   const who = useId();
   const [playing, setPlaying] = useState(true);
@@ -3642,6 +3649,8 @@ function TrimmedVideo({ src, parts, muted = false, adjust, rate = 1, onTime, box
   useEffect(() => { if (ref.current) ref.current.volume = fullAdjust(adjust).volume / 100; }, [adjust]);
   const style = videoStyle(adjust, parts[0]?.start ?? 0);
   const boxed = Boolean(box);
+  // Turned on the phone (batch B): the video turns inside, the look is on the wrapper (run-preview).
+  const rot = rotOf(adjust);
   const timeRef = useRef(onTime);
   useEffect(() => {
     timeRef.current = onTime;
@@ -3653,13 +3662,15 @@ function TrimmedVideo({ src, parts, muted = false, adjust, rate = 1, onTime, box
     const frame = () => {
       const v = ref.current;
       // Placed: zoom and flip act on its box's picture (the wrapper), as in the preview and both exports.
-      const target = boxed ? v?.parentElement : v;
+      const target = boxed || rot ? v?.parentElement?.parentElement : v;
       if (v && target) target.style.transform = videoStyle(adjust, v.currentTime)?.transform ?? "";
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
-    return () => cancelAnimationFrame(raf);
-  }, [adjust, playing, boxed]);
+    // The next piece may draw its look elsewhere (turned or not): never leave this one's zoom behind.
+    const v0 = ref.current, t0 = boxed || rot ? v0?.parentElement?.parentElement : v0;
+    return () => { cancelAnimationFrame(raf); if (t0) t0.style.transform = ""; };
+  }, [adjust, playing, boxed, rot]);
   const key = JSON.stringify(parts.map((p) => [p.start, p.end]));
   useEffect(() => {
     const v = ref.current;
@@ -3687,8 +3698,16 @@ function TrimmedVideo({ src, parts, muted = false, adjust, rate = 1, onTime, box
     raf = requestAnimationFrame(frame);
     return () => { cancelAnimationFrame(raf); v.pause(); };
   }, [key, rate, playing]);
-  if (box) return <div className="absolute inset-0" style={style}><MediaVideo ref={ref} src={src} autoPlay={playing} muted={muted} loop playsInline className="absolute" style={box} /></div>;
-  return <MediaVideo ref={ref} src={src} autoPlay={playing} muted={muted} loop playsInline className="absolute inset-0 h-full w-full object-cover" style={style} />;
+  // One tree whatever the piece (Codex: turned and unturned pieces swapped the video element mid-play): the look on
+  // the outer box when placed or turned, else on the video; the inner box is the whole picture (its crop) or the frame.
+  const wrapped = boxed || Boolean(rot);
+  return (
+    <div className="absolute inset-0" style={wrapped ? style : undefined}>
+      <div className="absolute" style={box ?? { left: 0, top: 0, width: "100%", height: "100%" }}>
+        <MediaVideo ref={ref} src={src} autoPlay={playing} muted={muted} loop playsInline className="absolute inset-0 h-full w-full object-cover" style={rot ? turnBox(rot, box ? ratio ?? FRAME_RATIO : FRAME_RATIO) : wrapped ? undefined : style} />
+      </div>
+    </div>
+  );
 }
 
 const clock = (sec: number) => `${Math.floor(sec / 60)}:${(sec % 60).toFixed(1).padStart(4, "0")}`;

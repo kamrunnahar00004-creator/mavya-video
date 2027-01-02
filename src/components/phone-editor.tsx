@@ -7,20 +7,25 @@
  * Loaded only when opened (its own chunk), so the wizard stays small.
  */
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AArrowDown, AArrowUp, Share2, ArrowLeft, Check, Download, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Images, Laptop, Lightbulb, Package, Smartphone, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
+import { AArrowDown, AArrowUp, Share2, ArrowLeft, Check, Download, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Images, Laptop, Lightbulb, Package, Smartphone, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SlidersHorizontal, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
 import { ClipLayers } from "@/components/clip-layers";
 import { SegmentVideos, SyncedAudio, TextOverlay, claimPlayback, soundAt, usePlaybackClaims, usePreviewClock } from "@/components/run-preview";
 import { Sheet, useSheetHistory } from "@/components/phone-hook-step";
 import { RedoSheet } from "@/components/phone-generate";
 import { ScreenshotsPage, type ShotPick } from "@/components/phone-screenshots";
+import dynamic from "next/dynamic";
+// Edit's panel loads the first time it opens (its own chunk; speed budget).
+const EditPanel = dynamic(() => import("@/components/phone-edit-panel").then((m) => m.EditPanel), { loading: () => <div aria-busy className="h-[156px]" /> });
 import { bakeScreenshot, canBake, shotLen } from "@/lib/screenshot-shot";
 import { useExport } from "@/components/export-button";
 import Link from "@/components/pending-link";
 import { canSaveToPhone, download, prepare, preparedBlob, saveToPhone } from "@/lib/save-to-phone";
 import { downloadHref } from "@/lib/export-name";
 import { ThumbImg } from "@/components/thumb-img";
-import { type Adjust, speedOf } from "@/lib/adjust";
-import { type Seg, clipSrc, demoClips, fileAt, segAt, showsAt, splitDemoClip, timeline } from "@/lib/edit";
+import { type Adjust, fullAdjust, isAdjusted, rotOf, speedOf, turnedRatio } from "@/lib/adjust";
+import { type Place, boxOf, placeFit } from "@/lib/layers";
+import { previewOf } from "@/lib/media-preview";
+import { type Seg, clipSrc, demoClips, fileAt, pieceAdjust, segAt, showsAt, splitDemoClip, timeline } from "@/lib/edit";
 import { PX, dragText, dragTrim, moveClipBefore, reorderDrop, reorderStep, type Pick, type Snap, SPEEDS, nextSize, textWindow, samePick, seekForPick, canSplitAt, clockTenths, emptyShots, hasDemo, pickAlive, pushSnap, shotNumber, shotsToCheck, swapShots, moveTexts, textRows, timeFor, toolsFor } from "@/lib/phone-editor";
 import { audioLength, pieceEnd, refSoundSrc, soundName, soundPieces } from "@/lib/sound";
 import { clipFromFile, uid, uploadFile } from "@/lib/client";
@@ -59,6 +64,10 @@ export type PhoneEditorProps = {
   /** Returns the shots the clips really went in (the rest went in at the end). */
   onPlaceMany: (clips: Clip[], slots: string[]) => string[];
   onDeleteClip: (clipId: string) => void;
+  /** Edit on a piece cut on the computer with its own look (live, saved shortly after). */
+  onPieceAdjust: (clipId: string, partId: string, adjust: Partial<Adjust>) => void;
+  /** Edit > Fit: the clip's place on the frame (undefined = Fill, it covers the frame). */
+  onFit: (clipId: string, place: Place | undefined) => void;
   /** Hold and drag: clip goes just before clip `before` (null = the end). Its texts go with it. */
   onMoveClip: (clipId: string, before: string | null) => void;
   /** No shots yet: put the script's shots in as empty slots (free; never writes a new script). */
@@ -96,7 +105,7 @@ export type PhoneEditorProps = {
   nav: { back: () => void; step: (n: 2 | 3) => void; redo?: (note?: string) => void; who: string; error?: string | null };
 };
 
-type SheetKind = { kind: "slot"; id: string } | { kind: "speed"; id: string } | { kind: "text"; id: string | null } | { kind: "sound" } | { kind: "hook" } | { kind: "redo" } | null;
+type SheetKind = { kind: "slot"; id: string } | { kind: "speed"; id: string } | { kind: "edit"; id: string } | { kind: "text"; id: string | null } | { kind: "sound" } | { kind: "hook" } | { kind: "redo" } | null;
 
 export function PhoneEditor(p: PhoneEditorProps) {
   const { run, segs, texts, videoLen: total } = p;
@@ -226,6 +235,12 @@ export function PhoneEditor(p: PhoneEditorProps) {
     setFuture([]);
     fn();
   };
+  // Edit (batch B) visit state: one undo step per visit, changes merged (see openEdit).
+  const editSnap = useRef(false);
+  const editLive = useRef<Record<string, Partial<Adjust>>>({});
+  // A new visit, Undo, Redo, Reset or Done: a Fit still reading its video's shape is dropped (Codex).
+  const editGen = useRef(0);
+  const freshEdit = () => { editSnap.current = false; editLive.current = {}; editGen.current++; };
   // Sounds removed since the last Undo or Redo: a late volume save never brings them back (Codex 2027-01-01). Undo and
   // Redo clear it, so a sound brought back by Undo can change volume again.
   const removedSounds = useRef(new Set<string>());
@@ -236,6 +251,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
     setFuture((f) => pushSnap(f, snap()));
     setPlaying(false);
     removedSounds.current.clear();
+    // An Edit still open starts again from what Undo brought back.
+    freshEdit();
     p.onRestore(prev);
   };
   const redo = () => {
@@ -245,6 +262,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
     setPast((s) => pushSnap(s, snap()));
     setPlaying(false);
     removedSounds.current.clear();
+    freshEdit();
     p.onRestore(next);
   };
 
@@ -356,11 +374,24 @@ export function PhoneEditor(p: PhoneEditorProps) {
   };
 
 
+  // Edit open and another clip tapped: Edit moves to it (a fresh undo step); a text or the same clip closes it (Codex).
+  const editPick = useRef<(x: Pick) => void>(() => {});
+  useEffect(() => {
+    editPick.current = (x) => {
+      if (sheet?.kind !== "edit") return;
+      const id = x?.kind === "hook" ? "hook" : x?.kind === "clip" ? x.id : null;
+      if (id === sheet.id) return;
+      if (id) { freshEdit(); setSheet({ kind: "edit", id }); return; }
+      editGen.current++;
+      window.history.back();
+    };
+  });
   // Stable, so the memoized timeline rows never redraw while playing.
   const scrub = useCallback((x: number) => { setPlaying(false); setT(x); }, [setT]);
   const pickOn = useCallback((x: Pick) => {
     const { segs: all, texts: words, time: now, pick: old } = here.current;
     setPick((cur) => (samePick(cur, x) ? null : x));
+    editPick.current(samePick(old, x) ? null : x);
     // Live test 2027-01-01: a tapped shot or text shows in the player (only when picking it, never when unpicking).
     const to = seekForPick(x, old, all, words, now);
     if (to !== null) { setPlaying(false); setT(to); }
@@ -400,6 +431,51 @@ export function PhoneEditor(p: PhoneEditorProps) {
   const pickOne = () => pickOneInput.current?.click();
   const slotClip = sheet?.kind === "slot" ? clips.find((x) => x.id === sheet.id) ?? null : null;
   const speedSeg = sheet?.kind === "speed" ? segs.find((x) => x.id === sheet.id) ?? null : null;
+
+  // Edit (batch B): light, colour, zoom, rotate, fit, flip. Live on the preview; one undo step per visit (taken at the
+  // first change). Changes merge into what was just set (a fast slider can run ahead of the next draw).
+  const editSeg = sheet?.kind === "edit" ? segs.find((x) => x.id === sheet.id) ?? null : null;
+  const openEdit = (id: string) => { freshEdit(); setPlaying(false); setSheet({ kind: "edit", id }); };
+  const once = (fn: () => void) => { if (editSnap.current) return fn(); editSnap.current = true; act(fn); };
+  const adjustOf = (s: Seg) => editLive.current[s.id] ?? s.adjust ?? {};
+  // A piece cut on the computer with its own look gets the same change, or it would hide it (Codex).
+  const piecesTo = (s: Seg, patch: Partial<Adjust>) => {
+    for (const part of s.parts) {
+      if (!part.adjust) continue;
+      const k = `${s.id}|${part.id}`;
+      const next = { ...(editLive.current[k] ?? part.adjust), ...patch };
+      editLive.current[k] = next;
+      p.onPieceAdjust(s.id, part.id, next);
+    }
+  };
+  const adjustNow = (s: Seg, patch: Partial<Adjust>, also?: () => void) => {
+    const next = { ...adjustOf(s), ...patch };
+    editLive.current[s.id] = next;
+    once(() => { p.onAdjust(s.id, next); piecesTo(s, patch); also?.(); });
+  };
+  const srcOf = (s: Seg) => (s.src ? (s.id === "hook" ? s.src : previewOf(s.src)) : null);
+  // Never waits (Codex: fast taps lost turns): a turn by 90 swaps the picture's sides, so a fitted box just takes the
+  // other shape. A place made on the computer (a crop, or moved) becomes the whole picture, fitted.
+  const rotateSeg = (s: Seg) => {
+    const rotate = (rotOf(adjustOf(s)) + 90) % 360;
+    const pl = s.place;
+    const custom = pl && (pl.crop || Math.abs(boxOf(pl).x - boxOf(placeFit(pl.ratio)).x) > 0.5 || Math.abs(boxOf(pl).y - boxOf(placeFit(pl.ratio)).y) > 0.5 || Math.abs(pl.w - placeFit(pl.ratio).w) > 0.5);
+    adjustNow(s, { rotate }, pl ? () => p.onFit(s.id, placeFit(1 / pl.ratio)) : undefined);
+    if (custom) setToast("Turned. The whole clip shows now.");
+  };
+  const fitSeg = async (s: Seg) => {
+    if (s.place) return once(() => p.onFit(s.id, undefined));
+    const src = srcOf(s), gen = editGen.current;
+    const r = src ? await videoRatio(src) : null;
+    if (gen !== editGen.current) return;
+    if (!r) return setToast("Could not read this video. Try again.");
+    once(() => p.onFit(s.id, placeFit(turnedRatio(r, rotOf(adjustOf(s))))));
+  };
+  const resetSeg = (s: Seg) => {
+    editGen.current++;
+    const patch = { brightness: 0, contrast: 0, saturation: 0, warmth: 0, zoom: 0, panX: 0, panY: 0, flip: false, rotate: 0 };
+    adjustNow(s, patch, s.place ? () => p.onFit(s.id, undefined) : undefined);
+  };
 
   // Texts: a drag on the player is one undo step (taken at its first move).
   const dragSnap = useRef(false);
@@ -584,7 +660,15 @@ export function PhoneEditor(p: PhoneEditorProps) {
         track={<Track run={run} segs={segs} texts={texts} total={total} pick={pick} busy={busy} hookThumb={p.hookThumb} onPick={pickOn} onSlot={openSlot} onAdd={addClip} onTrim={trimBy} onTextTime={timeText} onReorder={moveBy} />} />
 
       <div className="mt-auto shrink-0 border-t border-white/10 px-2 pb-[max(12px,env(safe-area-inset-bottom))] pt-1.5" style={{ background: BAR }}>
-        {tools === "main" && (
+        {editSeg && (
+          <EditPanel name={editSeg.id === "hook" ? "Hook" : `Shot ${shotNumber(clips, editSeg.id)}`} adjust={editSeg.adjust} fit={Boolean(editSeg.place)}
+            // A piece cut on the computer counts too (Codex): its moving zoom, its own look to reset.
+            moving={editSeg.parts.some((_, k) => fullAdjust(pieceAdjust(editSeg, k)).keys.length > 0)}
+            changed={Boolean(editSeg.place) || editSeg.parts.some((_, k) => looksChanged(pieceAdjust(editSeg, k)))}
+            onChange={(patch) => adjustNow(editSeg, patch)} onRotate={() => rotateSeg(editSeg)} onFit={() => void fitSeg(editSeg)}
+            onFlip={() => adjustNow(editSeg, { flip: !fullAdjust(adjustOf(editSeg)).flip })} onReset={() => resetSeg(editSeg)} onDone={() => { editGen.current++; setSheet(null); }} />
+        )}
+        {!editSeg && tools === "main" && (
           <Tools items={[
             { icon: Lightbulb, label: "What to film", lead: Boolean(firstEmpty), on: openPage },
             { icon: Type, label: "Text", on: () => (textWindow(segs, time) ? setSheet({ kind: "text", id: null }) : setToast("Add a clip first.")) },
@@ -592,9 +676,10 @@ export function PhoneEditor(p: PhoneEditorProps) {
             { icon: Plus, label: "Add clip", on: () => openFiles(null, "phone") },
           ]} />
         )}
-        {tools === "clip" && seg && (
+        {!editSeg && tools === "clip" && seg && (
           <Tools title={`Shot ${shotNumber(clips, seg.id)}${segs.filter((x) => x.id !== "hook").length > 1 ? " · Hold it to move it" : ""}`} items={[
             { icon: RotateCcw, label: "Replace", lead: true, on: () => openFiles(seg.id, "phone") },
+            { icon: SlidersHorizontal, label: "Edit", on: () => openEdit(seg.id) },
             { icon: SplitSquareHorizontal, label: "Split", on: split },
             { icon: Gauge, label: "Speed", on: () => setSheet({ kind: "speed", id: seg.id }) },
             { icon: Trash2, label: "Delete", on: remove },
@@ -602,15 +687,16 @@ export function PhoneEditor(p: PhoneEditorProps) {
             { icon: X, label: "Close", on: () => setPick(null) },
           ]} />
         )}
-        {tools === "hook" && (
+        {!editSeg && tools === "hook" && (
           <Tools title="Hook" items={[
+            // Redo lives in Replace now (batch B: one place to change the hook).
             { icon: RotateCcw, label: "Replace", lead: true, on: () => setSheet({ kind: "hook" }) },
-            ...(p.nav.redo && run.hook.generated ? [{ icon: Sparkles, label: "Redo", on: () => setSheet({ kind: "redo" }) }] : []),
+            { icon: SlidersHorizontal, label: "Edit", on: () => openEdit("hook") },
             { icon: Gauge, label: "Speed", on: () => setSheet({ kind: "speed", id: "hook" }) },
             { icon: X, label: "Close", on: () => setPick(null) },
           ]} />
         )}
-        {tools === "text" && pickedText && (
+        {!editSeg && tools === "text" && pickedText && (
           <Tools title="Text: drag it on the video to move it" items={[
             { icon: Pencil, label: "Edit", lead: true, on: () => setSheet({ kind: "text", id: pickedText.id }) },
             { icon: AArrowUp, label: "Bigger", on: () => sizeText(1) },
@@ -662,6 +748,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
             <HookRow icon={Upload} name="Upload your own" sub={busy.includes("hook") ? "Adding your video..." : "Free. A hook you filmed"} disabled={busy.includes("hook")} on={() => { target.current = { id: null, many: false, hook: true }; pickOne(); }} />
             <HookRow icon={Clapperboard} name="Pick another viral hook" sub="Makes a new hook. Your shots stay" on={() => closeThen(() => p.nav.step(2))} />
             <HookRow icon={UserRound} name="Change the face" sub="Makes a new hook. Same hook, someone else" on={() => closeThen(() => p.nav.step(3))} />
+            {p.nav.redo && run.hook.generated && <HookRow icon={Sparkles} name="Make it again" sub="Same hook and face, made again" on={() => setSheet({ kind: "redo" })} />}
           </div>
         </Sheet>
       )}
@@ -735,7 +822,8 @@ function Player({ segs, texts, time, playing, masterRef, moving, onMove }: { seg
   const seg = segAt(segs, time);
   const rel = seg ? time - seg.offset : 0;
   const { file: at, i: piece } = seg ? fileAt(seg, rel) : { file: 0, i: 0 };
-  const still = seg && seg.id !== "hook" && !seg.place && seg.src && thumbOf(seg.src) ? seg.src : null;
+  // Not under a turned clip (batch B): its picture is not turned.
+  const still = seg && seg.id !== "hook" && !seg.place && !rotOf(seg.adjust) && seg.src && thumbOf(seg.src) ? seg.src : null;
   return (
     <>
       {seg?.src ? (
@@ -1108,6 +1196,37 @@ function KindPage({ onBack, onPick }: { onBack: () => void; onPick: (k: ProductK
     </div>
   );
 }
+
+/** The clip's width / height, from its video's first bytes (cached; null if it cannot be read). */
+const ratios = new Map<string, Promise<number | null>>();
+function videoRatio(src: string): Promise<number | null> {
+  const had = ratios.get(src);
+  if (had) return had;
+  const got = new Promise<number | null>((resolve) => {
+    const v = document.createElement("video");
+    let over = false;
+    const done = (r: number | null) => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      v.removeAttribute("src");
+      v.load();
+      resolve(r);
+    };
+    const timer = setTimeout(() => done(null), 8000);
+    v.preload = "metadata";
+    v.muted = true;
+    v.onloadedmetadata = () => done(v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : null);
+    v.onerror = () => done(null);
+    v.src = src;
+  });
+  ratios.set(src, got);
+  void got.then((r) => { if (r === null) ratios.delete(src); });
+  return got;
+}
+
+/** Anything Edit's Reset puts back (light, colour, zoom, position, flip, turn). */
+const looksChanged = (a?: Partial<Adjust>) => isAdjusted({ ...fullAdjust(a), speed: 1, volume: 100, keys: [] });
 
 /** Bottom tools, always with words. */
 function Tools({ title, items }: { title?: string; items: { icon: React.ComponentType<{ className?: string }>; label: string; lead?: boolean; on: () => void }[] }) {

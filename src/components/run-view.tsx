@@ -1632,6 +1632,8 @@ export function RunView() {
                 const now = soundPieces(cur, len);
                 save({ sounds: [...now, { ...piece, at: 0, end: len, row: now.length ? Math.max(...now.map((x) => x.row ?? 0)) + 1 : 0 }], sound: null });
               }}
+              onFit={livePlace}
+              onPieceAdjust={livePieceAdjust}
               onMoveClip={(cid, before) => reorderClips(moveClipBefore(demoClips(run), cid, before))}
               onDeleteClip={deleteClip}
               needsKind={needsProductKind(run, source)}

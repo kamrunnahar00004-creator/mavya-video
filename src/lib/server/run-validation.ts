@@ -18,7 +18,7 @@ function adjust(v: unknown): boolean {
   if (!object(v)) return false;
   const ranges: Record<string, [number, number]> = { brightness: [-50, 50], contrast: [-50, 50], saturation: [-50, 50], warmth: [-50, 50], zoom: [0, 100], panX: [-100, 100], panY: [-100, 100], speed: [0.5, 2], volume: [0, 100] };
   for (const [key, [lo, hi]] of Object.entries(ranges)) if (!optional(v[key], (n) => number(n, lo, hi))) return false;
-  return optional(v.flip, (b) => typeof b === "boolean") && optional(v.keys, (ks) => Array.isArray(ks) && ks.length <= limits.keyframes && ks.every((k) => object(k) && number(k.t) && number(k.zoom, 0, 100) && number(k.panX, -100, 100) && number(k.panY, -100, 100)));
+  return optional(v.flip, (b) => typeof b === "boolean") && optional(v.rotate, (n) => [0, 90, 180, 270].includes(n as number)) && optional(v.keys, (ks) => Array.isArray(ks) && ks.length <= limits.keyframes && ks.every((k) => object(k) && number(k.t) && number(k.zoom, 0, 100) && number(k.panX, -100, 100) && number(k.panY, -100, 100)));
 }
 
 function clip(v: unknown): boolean {

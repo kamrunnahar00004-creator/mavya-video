@@ -77,6 +77,10 @@ src = next(r for r in d["runs"] if r["id"] == "aaaaaaaa-4444-4444-8444-444444444
 for n in range(1, 7):
   r = copy.deepcopy(src); r["id"] = f"aaaaaaaa-5555-4555-8555-55555555555{n}"; r["title"] = "Check shots reel"
   d["runs"].append(r)
+  # Edit pages that change the reel (batch B): their own copy per phone size, so a size never sees another's edit.
+  for fam in ("8888-4888-8888-88888888888", "9999-4999-8999-99999999999", "bbbb-4bbb-8bbb-bbbbbbbbbbb"):
+    r = copy.deepcopy(src); r["id"] = f"aaaaaaaa-{fam}{n}"; r["title"] = "Edit reel"
+    d["runs"].append(r)
 json.dump(d, open(p, "w"))
 PY
 # A done hook with no product (step 1 skipped) on a reel whose recipe names another product's steps: the editor asks

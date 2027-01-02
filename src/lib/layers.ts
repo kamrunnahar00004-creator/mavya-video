@@ -225,6 +225,16 @@ export function placeClip(ratio: number, p: "free" | Preset): Place | undefined 
   const base: Place = { x: 0, y: 0, w: 100, ratio: r6(clamp(ratio, 0.06, 16)) };
   return p === "free" ? placeFree(base) : placePreset(base, p);
 }
+/** Fit (phone Edit, batch B): the whole picture shows, as big as the frame allows, in the middle; black around it.
+ *  `ratio` is the picture's width / height as it shows (turned, if it is). */
+export function placeFit(ratio: number): Place {
+  const m = r6(clamp(ratio, 0.06, 16));
+  let w = 100;
+  if ((w * FRAME_RATIO) / m > 100) w = (100 * m) / FRAME_RATIO;
+  w = r2(clamp(w, MIN_BOX, 100));
+  const h = (w * FRAME_RATIO) / m;
+  return { x: r2((100 - w) / 2), y: r2((100 - h) / 2), w, ratio: m };
+}
 /** Full, as an explicit box (Crop starts from what shows: the clip covering the frame). */
 export const fullPlace = (ratio: number): Place => placePreset({ x: 0, y: 0, w: 100, ratio: r6(clamp(ratio, 0.06, 16)) }, "full");
 
