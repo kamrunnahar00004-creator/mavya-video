@@ -59,6 +59,33 @@ async function pageRun(base) {
   return { loadMs, jsKB, editorMs, longMs };
 }
 
+// The phone editor (desktop plan D0: the new editor both widths will share): a phone-size page, "Add your app demo",
+// until the editor shows its shots. The old "Edit video" full editor is measured above while it still exists.
+async function phoneRun(base) {
+  await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  try {
+    await send("Page.navigate", { url: "about:blank" });
+    await sleep(300);
+    await send("Page.navigate", { url: `${base}/studio/${RID}` });
+    const add = `[...document.querySelectorAll('button,a')].find(b=>/Add your app demo/.test(b.textContent))`;
+    // It must start on the Done screen (an editor already open would time nothing; Codex): else a failed run.
+    if ((await until(`!!${add}`, 60000)) === null || (await ev(`/Edit your reel/.test(document.body.innerText)`))) return { ms: null, kb: null };
+    await sleep(500);
+    const t = Date.now();
+    await ev(`(${add}).click(); true`);
+    const ok = await until(`/Edit your reel/.test(document.body.innerText) && document.querySelectorAll('button[aria-label^="Shot "]').length>=3`, 30000);
+    const ms = ok === null ? null : Date.now() - t;
+    await sleep(800);
+    // Every script the phone editor needed (the page and its lazy editor chunks).
+    const kb = await ev(`Math.round(performance.getEntriesByType('resource').filter(r=>r.initiatorType==='script'||/\\.js(\\?|$)/.test(r.name)).reduce((n,r)=>n+(r.transferSize||r.encodedBodySize||0),0)/1024)`);
+    return { ms, kb };
+  } finally {
+    await send("Emulation.clearDeviceMetricsOverride");
+    await send("Emulation.setTouchEmulationEnabled", { enabled: false });
+  }
+}
+
 async function exportRun(base, withLayers = false) {
   await send("Page.navigate", { url: `${base}/speed-lab` });
   await until("typeof window.__lab === 'function'", 60000);
@@ -74,14 +101,20 @@ try {
   for (let i = 0; i < RUNS; i++) {
     for (const side of i % 2 ? ["after", "before"] : ["before", "after"]) results[side].push(await pageRun(SIDES[side]));
   }
+  const phone = { before: [], after: [] };
+  for (let i = 0; i < 5; i++) for (const side of i % 2 ? ["after", "before"] : ["before", "after"]) phone[side].push(await phoneRun(SIDES[side]));
   const exportMs = { before: [], after: [], layers: [] };
   for (let i = 0; i < 3; i++) for (const side of i % 2 ? ["after", "before"] : ["before", "after"]) exportMs[side].push(await exportRun(SIDES[side]));
   for (let i = 0; i < 3; i++) exportMs.layers.push(await exportRun(SIDES.after, true));
   const pick = (side, k) => median(results[side].map((r) => r[k]));
   const table = ["loadMs", "jsKB", "editorMs", "longMs"].map((k) => ({ k, before: pick("before", k), after: pick("after", k) }));
   table.push({ k: "exportMs", before: median(exportMs.before), after: median(exportMs.after) });
+  table.push({ k: "phoneEdMs", before: median(phone.before.map((x) => x.ms)), after: median(phone.after.map((x) => x.ms)) });
+  table.push({ k: "phoneJsKB", before: median(phone.before.map((x) => x.kb)), after: median(phone.after.map((x) => x.kb)) });
   // Allowed: AFTER up to this much worse (ratio, plus a fixed allowance for timer noise).
-  const limit = { loadMs: [1.2, 200], jsKB: [1.15, 40], editorMs: [1.25, 200], longMs: [1.5, 150], exportMs: [1.15, 400] };
+  const limit = { loadMs: [1.2, 200], jsKB: [1.15, 40], editorMs: [1.25, 200], longMs: [1.5, 150], exportMs: [1.15, 400], phoneEdMs: [1.25, 200], phoneJsKB: [1.15, 40] };
+  // Hard ceilings, whatever BEFORE was (desktop plan D0: the relative rule alone allowed ~510 KB).
+  const CEIL = { jsKB: Number(process.env.JS_CEIL_KB ?? 411) };
   // The new path itself (AFTER only): a video on top of every clip costs at most 60% more than none.
   const lay = median(exportMs.layers), plain = median(exportMs.after);
   const layBad = lay === null || plain === null || lay > plain * 1.6 + 500;
@@ -89,11 +122,12 @@ try {
   let failed = layBad ? 1 : 0;
   for (const row of table) {
     const [ratio, extra] = limit[row.k];
-    const bad = row.before === null || row.after === null || row.after > row.before * ratio + extra;
+    const over = CEIL[row.k] !== undefined && row.after !== null && row.after > CEIL[row.k];
+    const bad = row.before === null || row.after === null || row.after > row.before * ratio + extra || over;
     if (bad) failed++;
-    console.log(`${bad ? "SLOWER" : "ok    "} ${row.k.padEnd(9)} before ${String(row.before).padStart(6)}  after ${String(row.after).padStart(6)}`);
+    console.log(`${bad ? "SLOWER" : "ok    "} ${row.k.padEnd(9)} before ${String(row.before).padStart(6)}  after ${String(row.after).padStart(6)}${over ? `  over the ${CEIL[row.k]} ceiling` : ""}`);
   }
-  fs.writeFileSync("speed-ab.json", JSON.stringify({ runs: results, exportMs, table }, null, 1));
+  fs.writeFileSync("speed-ab.json", JSON.stringify({ runs: results, exportMs, phone, table }, null, 1));
   console.log(failed ? `speed-ab: ${failed} measure(s) slower` : "speed-ab: no slowdown");
   process.exitCode = failed ? 1 : 0;
 } catch (error) {

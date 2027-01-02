@@ -315,5 +315,20 @@ check('phone Volume (founder 2027-01-02): a Volume row in Edit for a shot, 0 to 
     assert.equal((src.match(/<Sheet x /g) || []).length, 5, 'every editor sheet has the X');
     for (const f of ['src/components/phone-hook-step.tsx', 'src/components/phone-face-step.tsx', 'src/components/phone-generate.tsx']) assert.ok(!/<Sheet x /.test(fs.readFileSync(f, 'utf8')), f + ': /start sheets unchanged');
   });
+  // Desktop plan D0 safety net: the computer matrix (7 sizes, 767/768 and 1023/1024 edges, zoom 125%) checks the real
+  // page size; speed-ab has a hard 411 KB script ceiling and times the phone editor; a turn mid-edit keeps everything.
+  check('D0 harness: desktop matrix sizes, real viewport, speed ceiling, phone editor timing, turn mid-edit', () => {
+    const shots = fs.readFileSync('scripts/browser/phone-shots.mjs', 'utf8');
+    for (const d of ['"d1024", 1024, 768', '"d2560", 2560, 1440', '"e767", 767, 900', '"e768", 768, 900', '"e1023", 1023, 768', '"z125", 1152, 720, 1.25']) assert.ok(shots.includes(d), d);
+    assert.ok(shots.includes('if (iw !== W || ih !== H || pr !== DZ) say(`phone: ${name} page is ${iw} x ${ih} at ${pr}x, asked ${W} x ${H} at ${DZ}x`)'), 'the page is really the size and zoom asked');
+    assert.ok(shots.includes('if (DESKTOP) await send("Emulation.setDeviceMetricsOverride", { width: vw, height: vh, deviceScaleFactor: DZ, mobile: false });'), 'a computer resize stays a computer');
+    assert.ok(shots.includes('String((k % 6) + 1)') && fs.readFileSync('scripts/browser/phone.sh', 'utf8').includes('set DESK_STRICT=${DESK_STRICT:-}'));
+    assert.ok(!shots.includes('{ width: 1440, height: 900, deviceScaleFactor: 1, mobile: false }'), 'no forced 1440 x 900');
+    assert.ok(shots.includes('["desk-home"') && shots.includes('["desk-editor"') && shots.includes('["edit-turn-busy"'));
+    const ab = fs.readFileSync('scripts/browser/speed-ab.mjs', 'utf8');
+    assert.ok(ab.includes('const CEIL = { jsKB: Number(process.env.JS_CEIL_KB ?? 411) };') && ab.includes('async function phoneRun(base)') && ab.includes('phoneEdMs: [1.25, 200], phoneJsKB: [1.15, 40]'));
+    assert.ok(ab.includes("(await ev(`/Edit your reel/.test(document.body.innerText)`))) return { ms: null, kb: null };"), 'an editor already open fails the run');
+    assert.ok(fs.readFileSync('package.json', 'utf8').includes('node scripts/old-reel-roundtrip-checks.cjs'), 'old reel round trip runs in npm test');
+  });
   console.log(`phone-edit-checks: ${n} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });

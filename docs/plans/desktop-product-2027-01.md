@@ -163,6 +163,11 @@ for editor/export batches. Commit per batch, push when the batch passes.
     every separately styled piece (`phone-editor.tsx` 447-459); Rotate / Fit / Reset on a custom place or crop
     replace it: make that an explicit, tested rule with Undo and reload.
   - speed-ab: new editor readiness measure, 411 KB ceiling. Baseline numbers.
+  - **D0 DONE 2027-01-02** (c2af9a8 fixes, 5f4a5c7 live messy-test fixes, this harness commit). Baseline: computer
+    matrix 12 sizes x 7 pages = 0 problems (real size/zoom checked; 78 small-button and 22 cut-word notes, all in the
+    old computer screens D2/D4 replace); speed-ab jsKB 410 / ceiling 411, phone editor ready ~360 ms, phone JS 411 KB,
+    old full editor ~360 ms; old-reel round trip 8 checks (save check, reload, undo, unrelated phone edits, export
+    spec shared by both paths). Deferred on purpose: resize during upload and playback (D4, with desktop drop/upload).
 - D1 Home (wide phone home).
 - D2 Steps 1-4 wide (replaces the 6 tabs); "What are you showing?".
 - D3 Editor made responsive in one tree; step progression pulled out of width checks (no visible change on phone:

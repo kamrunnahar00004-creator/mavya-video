@@ -139,5 +139,5 @@ if [ "$ready" != 1 ]; then echo "phone: the local server never started (see $WOR
 # SERVE=1: no pictures; keep the seeded copy running to click through by hand (Ctrl+C stops it).
 if [ -n "${SERVE:-}" ]; then echo "phone: open http://localhost:$PORT/studio (phone size: browser dev tools)"; wait "$SERVER"; exit 0; fi
 rm -rf "$WIN_TMP" && mkdir -p "$WIN_TMP" && cp "$ROOT/scripts/browser/phone-shots.mjs" "$WIN_TMP/"
-(cd "$WIN_TMP" && cmd.exe /c "set MAVYA_URL=http://localhost:$PORT&& set PAGES=${PAGES:-}&& set SCREENS=${SCREENS:-}&& set DESKTOP=${DESKTOP:-}&& set WIDTH=${WIDTH:-}&& set HEIGHT=${HEIGHT:-}&& set MATRIX=${MATRIX:-}&& node phone-shots.mjs")
+(cd "$WIN_TMP" && cmd.exe /c "set MAVYA_URL=http://localhost:$PORT&& set PAGES=${PAGES:-}&& set SCREENS=${SCREENS:-}&& set DESKTOP=${DESKTOP:-}&& set WIDTH=${WIDTH:-}&& set HEIGHT=${HEIGHT:-}&& set MATRIX=${MATRIX:-}&& set DESK_STRICT=${DESK_STRICT:-}&& set WATCHDOG_MIN=${WATCHDOG_MIN:-}&& node phone-shots.mjs")
 echo "phone: pictures in $WIN_TMP"
