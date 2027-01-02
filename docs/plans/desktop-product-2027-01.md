@@ -110,6 +110,22 @@ Same flow, same words, same tools as the phone, laid out wide like CapCut's zone
   speed-ab gets an explicit 411 KB ceiling (today it allows before x 1.15 + 40, about 510 KB) and measures the new
   editor's ready time (it clicks "Edit video" today, which goes away).
 
+### Convergence rule (founder 2027-01-02)
+
+"At a later stage the mobile and desktop version should converge. Mostly they need to have the same logic ... the
+desktop editor might be more detailed and have much more options but fundamentally they remain same. Fixing one
+should fix all." So:
+
+- One logic layer for both: every rule (trim, move, split, speed, edit looks, rotate/fit, text, sound, undo, save,
+  export) lives once, in pure modules (`src/lib/edit.ts`, `src/lib/phone-editor.ts` renamed to a shared editor
+  module, `src/lib/adjust.ts`, `src/lib/layers.ts`) and one editor component tree. Layout is the only thing that
+  differs by width.
+- Desktop may add extra options (more detail, keyboard, bigger panels), but only as extra controls on top of the
+  same logic, never a second copy of a rule.
+- Every bug fix lands in the shared layer and gets one test that runs for both layouts (phone matrix + desktop
+  matrix).
+- A repo check fails if a rule is duplicated in a layout file (e.g. trim/move math outside the shared modules).
+
 ## 7. Batches (same process as phone A-F)
 
 Each batch: repo checks in `npm test`, desktop matrix screenshots, Codex review per commit, log.md entry, speed-ab
