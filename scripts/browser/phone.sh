@@ -20,7 +20,10 @@ mkdir -p "$M"
 H=22222222-bbbb-4bbb-8bbb-000000000001
 D=22222222-bbbb-4bbb-8bbb-000000000002
 # The generated hook: a still from the landing page as a 6 s vertical video; a demo clip.
+# HOOK_MP4=<file>: a real hook video instead (the screenshot reels, 2027-01-02).
+if [ -n "${HOOK_MP4:-}" ]; then cp "$HOOK_MP4" "$M/$H.mp4"; else
 "$FF" -v error -y -loop 1 -i "$ROOT/public/landing/lib-DWp_8nwCPSF.jpg" -f lavfi -i "anullsrc=r=48000:cl=stereo" -t 6 -vf "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,format=yuv420p" -r 30 -c:v libx264 -c:a aac -shortest "$M/$H.mp4"
+fi
 "$FF" -v error -y -f lavfi -i "color=0x1E3CDC:s=720x1280:r=30:d=4" -f lavfi -i "anullsrc=r=48000:cl=stereo" -t 4 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$M/$D.mp4"
 NOW="2026-12-01T10:00:00Z"
 BRIEF='{"name":"Budget Buddy","oneLiner":"Track every dollar in 10 seconds a day","audience":"Young adults","problem":"Money disappears","features":["Snap receipts"],"wowMoment":"Receipt to chart","demoFlow":["Home","Snap"]}'
@@ -90,6 +93,18 @@ d["references"].append(ref)
 src = next(r for r in d["runs"] if r["id"] == "aaaaaaaa-1111-4111-8111-111111111111")
 r = copy.deepcopy(src); r["id"] = "aaaaaaaa-6666-4666-8666-666666666666"; r["title"] = "No product reel"; r["product"] = None; r["sourceRefId"] = "ref-ig-kind"
 d["runs"].append(r)
+json.dump(d, open(p, "w"))
+PY
+# Reels for screenshots into shots (batch E): a done hook, no clips yet, so the editor puts in empty shots.
+python3 - "$WORK/.data/db.json" <<'PY'
+import json, sys, copy, os
+p = sys.argv[1]; d = json.load(open(p))
+src = next(r for r in d["runs"] if r["id"] == "aaaaaaaa-1111-4111-8111-111111111111")
+for n in range(1, 7):
+  r = copy.deepcopy(src); r["id"] = f"aaaaaaaa-7777-4777-8777-77777777777{n}"; r["title"] = "Screenshots reel"
+  if os.environ.get("HOOK_SECS"): r["hook"]["generated"]["seconds"] = float(os.environ["HOOK_SECS"])
+  if os.environ.get(f"HOOK_TEXT_{n}"): r["hook"]["text"] = os.environ[f"HOOK_TEXT_{n}"]
+  d["runs"].append(r)
 json.dump(d, open(p, "w"))
 PY
 NODE_DIR="$(dirname "$(command -v node)")"

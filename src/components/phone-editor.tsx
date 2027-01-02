@@ -7,11 +7,13 @@
  * Loaded only when opened (its own chunk), so the wizard stays small.
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { AArrowDown, AArrowUp, Share2, ArrowLeft, Check, Download, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Scissors, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Laptop, Lightbulb, Package, Smartphone, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
+import { AArrowDown, AArrowUp, Share2, ArrowLeft, Check, Download, Camera, ChevronRight, Clapperboard, FolderOpen, Gauge, Scissors, Sparkles, Upload, UserRound, Pencil, Volume2, VolumeX, Image as ImageIcon, Images, Laptop, Lightbulb, Package, Smartphone, Loader2, Music, Pause, Play, Plus, Redo2, RotateCcw, SplitSquareHorizontal, Trash2, Type, Undo2, X } from "lucide-react";
 import { ClipLayers } from "@/components/clip-layers";
 import { SegmentVideos, SyncedAudio, TextOverlay, claimPlayback, soundAt, usePlaybackClaims, usePreviewClock } from "@/components/run-preview";
 import { Sheet, useSheetHistory } from "@/components/phone-hook-step";
 import { RedoSheet } from "@/components/phone-generate";
+import { ScreenshotsPage, type ShotPick } from "@/components/phone-screenshots";
+import { bakeScreenshot, canBake, shotLen } from "@/lib/screenshot-shot";
 import { useExport } from "@/components/export-button";
 import Link from "@/components/pending-link";
 import { canSaveToPhone, download, prepare, preparedBlob, saveToPhone } from "@/lib/save-to-phone";
@@ -248,6 +250,47 @@ export function PhoneEditor(p: PhoneEditorProps) {
     target.current = { id, many };
     (how === "film" ? filmInput : pickInput).current?.click();
   };
+  // Screenshots into shots (batch E): pick pictures, tap a spot on each, the editor makes the clips. No AI.
+  const shotsInput = useRef<HTMLInputElement>(null);
+  const [shotPics, setShotPics] = useState<{ files: File[]; id: string | null } | null>(null);
+  const openShots = async (id: string | null) => {
+    if (!(await canBake())) { setToast("This phone can't make clips from pictures. Record your screen instead."); return; }
+    target.current = { id, many: true };
+    shotsInput.current?.click();
+  };
+  const onPickedShots = (list: FileList | null) => {
+    const files = Array.from(list ?? []).filter((f) => f.type.startsWith("image/") || /\.(png|jpe?g|webp|heic)$/i.test(f.name)).slice(0, 12);
+    if (!files.length) return;
+    // Alone on screen: open sheets share one Back step, so What to film / the shot sheet close first (Codex).
+    const id = target.current.id;
+    closeThen(() => setShotPics({ files, id }));
+  };
+  // The shots they go in, in order, from the one tapped (their lengths set the clip lengths).
+  // Same shots placeVideos fills (never one still uploading; Codex).
+  const shotSlots = (id: string | null) => [...(id ? [id] : []), ...empty.map((c) => c.id).filter((x) => x !== id && !busyRef.current.includes(x))];
+  // The last picture pushes in further (the payoff), unless it is one picture for an early shot.
+  const shotPlan = (id: string | null, count: number) => {
+    const slots = shotSlots(id);
+    return Array.from({ length: count }, (_, k) => {
+      const payoff = k === count - 1 && (count >= 2 || slots[k] === clips[clips.length - 1]?.id);
+      return { len: shotLen(clips.find((c) => c.id === slots[k])?.target, payoff), payoff };
+    });
+  };
+  const makeShots = (picks: ShotPick[]) => {
+    const id = shotPics?.id ?? null;
+    setShotPics(null);
+    const plan = shotPlan(id, picks.length);
+    const make = async (files: File[]) => {
+      const out: File[] = [];
+      for (let k = 0; k < files.length; k++) {
+        const pick = picks[k];
+        out.push(await bakeScreenshot(pick.file, { tap: pick.tap, look: pick.look, len: plan[k].len, payoff: plan[k].payoff, seed: k + 1, name: pick.file.name }));
+      }
+      return out;
+    };
+    // Like an upload, it keeps going if the editor is left (the shots fill from run-view's latest reel).
+    void placeVideos(picks.map((x) => x.file), id, true, make);
+  };
   const onFiles = async (list: FileList | null) => {
     const files = Array.from(list ?? []).filter((f) => f.type.startsWith("video/") || /\.(mp4|mov|webm|m4v)$/i.test(f.name));
     if (!files.length) return;
@@ -271,6 +314,11 @@ export function PhoneEditor(p: PhoneEditorProps) {
       }
       return;
     }
+    await placeVideos(files, id, many);
+  };
+  // Videos into shots. `make` turns picked files into videos first (screenshots), inside the same "uploading" mark,
+  // so Save waits for it and the shots show "Adding your clip" the whole time.
+  const placeVideos = async (files: File[], id: string | null, many: boolean, make?: (files: File[]) => Promise<File[]>) => {
     // A shot already uploading takes nothing more until it lands (two uploads could land out of order; Codex).
     if (id && busyRef.current.includes(id)) return;
     closeSheet();
@@ -281,7 +329,8 @@ export function PhoneEditor(p: PhoneEditorProps) {
     const mark = [...wait, `up:${uid()}`];
     setBusy(mark, true);
     try {
-      const ups = await uploadInOrder(one ? files.slice(0, 1) : files);
+      const picked = one ? files.slice(0, 1) : files;
+      const ups = await uploadInOrder(make ? await make(picked) : picked);
       // The undo step is taken when the videos land, so a failed upload leaves history alone.
       if (one && id) act(() => p.onPlace(id, ups[0]));
       else {
@@ -410,6 +459,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
       <input ref={filmInput} type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
       <input ref={pickOneInput} type="file" accept="video/*" className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
       <input ref={pickInput} type="file" accept="video/*" multiple className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
+      <input ref={shotsInput} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { onPickedShots(e.target.files); e.target.value = ""; }} />
 
       {/* Top: back to the hook, the title, (Save comes with the export step). */}
       <div className="flex shrink-0 items-center gap-2 px-2 pt-[max(4px,env(safe-area-inset-top))]" style={{ height: 52 }}>
@@ -511,7 +561,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
         )}
       </div>
 
-      {slotClip && <SlotSheet clip={slotClip} n={shotNumber(clips, slotClip.id)} onClose={() => setSheet(null)} onFilm={() => openFiles(slotClip.id, "film")} onPhone={() => openFiles(slotClip.id, "phone", true)} onFiles={() => { const id = slotClip.id; closeThen(() => p.onShotFiles(id)); }} />}
+      {slotClip && <SlotSheet clip={slotClip} n={shotNumber(clips, slotClip.id)} onClose={() => setSheet(null)} onFilm={() => openFiles(slotClip.id, "film")} onPhone={() => openFiles(slotClip.id, "phone", true)} onFiles={() => { const id = slotClip.id; closeThen(() => p.onShotFiles(id)); }} onShots={() => void openShots(slotClip.id)} />}
       {saveOpen && (
         <SaveScreen title={run.title} exp={exp} error={saveError} queued={queued} onClose={() => setSaveOpen(false)} onRetry={startSave} />
       )}
@@ -526,8 +576,9 @@ export function PhoneEditor(p: PhoneEditorProps) {
       )}
       {page && (
         <FilmPage clips={clips} views={p.views} busy={busy} onClose={() => setPage(false)}
-          onFilm={(id) => openFiles(id, "film")} onPhone={(id, many) => openFiles(id, "phone", many)} onFiles={(id) => closeThen(() => p.onShotFiles(id))} />
+          onFilm={(id) => openFiles(id, "film")} onPhone={(id, many) => openFiles(id, "phone", many)} onFiles={(id) => closeThen(() => p.onShotFiles(id))} onShots={(id) => void openShots(id)} />
       )}
+      {shotPics && <ScreenshotsPage files={shotPics.files} plan={shotPlan(shotPics.id, shotPics.files.length)} onClose={() => setShotPics(null)} onMake={makeShots} />}
       {speedSeg && (
         <Sheet title="Speed" onClose={() => setSheet(null)}>
           <div className="mt-3 grid grid-cols-4 gap-2 pb-2">
@@ -1159,7 +1210,7 @@ function LikeThis({ ex, play, className, small = false }: { ex: NonNullable<Demo
  * "What to film" (founder-approved editor mockup, screen 5): the viral reel's shots one by one, each with its moment,
  * how to film it and the ways to add a clip. The next shot to film is open; tap another to open it.
  */
-function FilmPage({ clips, views, busy, onClose, onFilm, onPhone, onFiles }: { clips: DemoClip[]; views: number | null; busy: readonly string[]; onClose: () => void; onFilm: (id: string) => void; onPhone: (id: string, many: boolean) => void; onFiles: (id: string) => void }) {
+function FilmPage({ clips, views, busy, onClose, onFilm, onPhone, onFiles, onShots }: { clips: DemoClip[]; views: number | null; busy: readonly string[]; onClose: () => void; onFilm: (id: string) => void; onPhone: (id: string, many: boolean) => void; onFiles: (id: string) => void; onShots: (id: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const close = useSheetHistory(onClose, box);
   // One card per shot (halves of a cut clip are one shot).
@@ -1211,7 +1262,8 @@ function FilmPage({ clips, views, busy, onClose, onFilm, onPhone, onFiles }: { c
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     <button type="button" onClick={() => onFilm(c.id)} className="btn-primary flex min-h-12 items-center justify-center gap-2 text-[15.5px] font-bold [border-color:#fff] [box-shadow:2px_2px_0_#fff]"><Camera className="h-5 w-5" />Film it</button>
                     <button type="button" onClick={() => onPhone(c.id, true)} className="flex min-h-12 items-center justify-center gap-2 bg-white/10 text-[15.5px] font-bold"><ImageIcon className="h-5 w-5" />From phone</button>
-                    <button type="button" onClick={() => onFiles(c.id)} className="col-span-2 flex min-h-11 items-center justify-center gap-2 text-[15px] font-bold" style={{ color: LINK }}><FolderOpen className="h-5 w-5" />From My files</button>
+                    <button type="button" onClick={() => onShots(c.id)} className="flex min-h-11 items-center justify-center gap-2 text-[15px] font-bold" style={{ color: LINK }}><Images className="h-5 w-5" />Screenshots</button>
+                    <button type="button" onClick={() => onFiles(c.id)} className="flex min-h-11 items-center justify-center gap-2 text-[15px] font-bold" style={{ color: LINK }}><FolderOpen className="h-5 w-5" />My files</button>
                   </div>
                 )
               )}
@@ -1224,7 +1276,7 @@ function FilmPage({ clips, views, busy, onClose, onFilm, onPhone, onFiles }: { c
 }
 
 /** An empty shot: the viral reel's moment ("Like this"), how to film it, and the ways to add a clip. */
-function SlotSheet({ clip, n, onClose, onFilm, onPhone, onFiles }: { clip: DemoClip; n: number; onClose: () => void; onFilm: () => void; onPhone: () => void; onFiles: () => void }) {
+function SlotSheet({ clip, n, onClose, onFilm, onPhone, onFiles, onShots }: { clip: DemoClip; n: number; onClose: () => void; onFilm: () => void; onPhone: () => void; onFiles: () => void; onShots: () => void }) {
   const how = clip.camera ?? clip.hint ?? "";
   const secs = clip.target ? Math.round(clip.target) : 2;
   const ex = clip.example;
@@ -1242,6 +1294,7 @@ function SlotSheet({ clip, n, onClose, onFilm, onPhone, onFiles }: { clip: DemoC
           {clip.steps?.length ? <ol className="mb-1 list-decimal pl-5 text-[14px] text-muted">{clip.steps.slice(0, 3).map((s) => <li key={s}>{s}</li>)}</ol> : null}
           <button type="button" onClick={onFilm} className="btn-primary flex min-h-12 items-center justify-center gap-2 text-[16px] font-bold"><Camera className="h-5 w-5" />Film it</button>
           <button type="button" onClick={onPhone} className="flex min-h-12 items-center justify-center gap-2 border-2 border-line-strong bg-panel text-[15px] font-bold"><ImageIcon className="h-5 w-5" />From your phone</button>
+          <button type="button" onClick={onShots} className="flex min-h-12 items-center justify-center gap-2 border-2 border-line-strong bg-panel text-[15px] font-bold"><Images className="h-5 w-5" />From screenshots</button>
           <button type="button" onClick={onFiles} className="flex min-h-12 items-center justify-center gap-2 border-2 border-line-strong bg-panel text-[15px] font-bold"><FolderOpen className="h-5 w-5" />From My files</button>
         </div>
       </div>

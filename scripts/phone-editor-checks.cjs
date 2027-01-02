@@ -130,7 +130,10 @@ check('text bars and tools are big enough to tap (32 px and up)', () => {
 });
 
 check('uploads: the undo step is taken when the videos land, never before; a failed upload leaves history alone (Codex)', () => {
-  const body = src.slice(src.indexOf('const onFiles = async'), src.indexOf('const onFiles = async') + 2600);
+  // The videos go in through placeVideos (uploads and screenshots made into clips, 2027-01-02).
+  const at = src.indexOf('const placeVideos = async');
+  assert.ok(at > 0 && /await placeVideos\(files, id, many\);/.test(src));
+  const body = src.slice(at, at + 2600);
   assert.ok(body.indexOf('await uploadInOrder') < body.indexOf('act(() => p.onPlace'), 'placed after the upload');
   assert.match(body, /catch \{\s*setToast\("Couldn't add your clip\. Try again\."\);/);
   assert.doesNotMatch(body.slice(0, body.indexOf('await uploadInOrder')), /act\(/, 'no undo step before the upload lands');
