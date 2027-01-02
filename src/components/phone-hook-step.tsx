@@ -348,7 +348,7 @@ export function useSheetHistory(onClose: () => void, box: React.RefObject<HTMLEl
 }
 
 /** A bottom sheet (useSheetHistory: Back, Escape, focus). */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ title, onClose, children, x = false }: { title: string; onClose: () => void; children: React.ReactNode; x?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const close = useSheetHistory(onClose, box);
   return (
@@ -356,7 +356,15 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       <button type="button" tabIndex={-1} aria-label="Close" onClick={close} className="absolute inset-0 bg-black/45" />
       <div ref={box} className="absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto overscroll-contain bg-panel px-5 text-text pb-[max(24px,env(safe-area-inset-bottom))] pt-3">
         <button type="button" autoFocus onClick={close} aria-label="Close" className="mx-auto -mt-2 mb-1 flex h-11 w-20 items-center justify-center"><span className="h-[5px] w-11 bg-line" /></button>
-        <p className="mb-2 text-[19px] font-bold">{title}</p>
+        {/* `x`: a plain close button by the title (editor sheets; live test 2027-01-02: a lost seller found no way out). */}
+        {x ? (
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <p className="text-[19px] font-bold">{title}</p>
+            <button type="button" onClick={close} aria-label={`Close ${title}`} className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center text-[26px] leading-none text-muted">×</button>
+          </div>
+        ) : (
+          <p className="mb-2 text-[19px] font-bold">{title}</p>
+        )}
         {children}
       </div>
     </div>

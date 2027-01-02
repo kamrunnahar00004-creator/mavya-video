@@ -53,7 +53,7 @@ import { PhoneHookReady, PhoneLaterSteps } from "@/components/phone-next";
 import { PhoneWizard } from "@/components/phone-wizard";
 import { WelcomeNote } from "@/components/welcome-note";
 import { hasWelcome, withoutWelcome } from "@/lib/welcome";
-import { usePhoneWidth } from "@/lib/use-phone";
+import { usePhoneDevice } from "@/lib/use-phone";
 
 const ClipEditor = dynamic(() => import("@/components/editor-tools").then(m => m.ClipEditor));
 const SoundStep = dynamic(() => import("@/components/editor-tools").then(m => m.SoundStep));
@@ -99,7 +99,8 @@ function passAppStep(id: string) {
 export function RunView() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const phoneWidth = usePhoneWidth();
+  // A phone stays a phone when turned sideways (usePhoneDevice), or it left the editor.
+  const phoneWidth = usePhoneDevice();
   /** A finished step: phones move on to the next screen; a computer stays on the step (founder 2026-12-07). */
   const stayOnComputer = (p: number[] | undefined) => (phoneWidth ? undefined : p);
   const [run, setRun] = useState<Run | null>(null);

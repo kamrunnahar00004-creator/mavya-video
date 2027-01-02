@@ -297,5 +297,23 @@ check('phone Volume (founder 2027-01-02): a Volume row in Edit for a shot, 0 to 
     assert.match(src, /return \{ hook: r\.hook, demo: r\.demo, texts: x,/, 'Undo snapshots hold the clips, so their place comes back');
     assert.ok(!/Math\.abs\(boxOf\(pl\)\.x/.test(src), 'no second copy of the rule in the phone editor');
   });
+  // Live messy test 2027-01-02: a phone turned sideways (844 px wide) left the editor for "Your hook is ready". The
+  // studio now asks "is this a phone, held either way"; /start keeps the width rule. Editor sheets get a plain X.
+  check('sideways phone stays in the editor; editor sheets have a close X, /start sheets unchanged', () => {
+    const use = fs.readFileSync('src/lib/use-phone.ts', 'utf8');
+    assert.ok(use.includes('export const PHONE_QUERY = "(max-width: 47.99rem)";'), 'the width rule is unchanged');
+    // The device screen decides, not the window: a tablet or touch laptop with a short window is not a phone (Codex).
+    assert.ok(use.includes('(window.matchMedia("(pointer: coarse)").matches && Math.min(window.screen.width, window.screen.height) < 768)'));
+    assert.ok(src.includes('[@media(orientation:landscape)_and_(pointer:coarse)_and_(max-height:500px)]:flex') && src.includes('Turn your phone upright'), 'sideways: asks to turn it back');
+    assert.ok(use.includes('window.addEventListener("resize", change);'), 'a foldable opening is read again');
+    const shots = fs.readFileSync('scripts/browser/phone-shots.mjs', 'utf8');
+    assert.ok(shots.includes('["edit-turn-phone"') && shots.includes('if (sel.startsWith("view:")) {'), 'a real browser turn');
+    assert.ok(view.includes('const phoneWidth = usePhoneDevice();') && !view.includes('usePhoneWidth'), 'the studio uses the device rule');
+    for (const f of ['src/components/phone-next.tsx', 'src/components/runs-list.tsx']) assert.ok(!fs.readFileSync(f, 'utf8').includes('usePhoneDevice'), f + ' keeps the width rule');
+    const hook = fs.readFileSync('src/components/phone-hook-step.tsx', 'utf8');
+    assert.ok(hook.includes('x = false }') && hook.includes('aria-label={`Close ${title}`}'));
+    assert.equal((src.match(/<Sheet x /g) || []).length, 5, 'every editor sheet has the X');
+    for (const f of ['src/components/phone-hook-step.tsx', 'src/components/phone-face-step.tsx', 'src/components/phone-generate.tsx']) assert.ok(!/<Sheet x /.test(fs.readFileSync(f, 'utf8')), f + ': /start sheets unchanged');
+  });
   console.log(`phone-edit-checks: ${n} checks pass`);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -619,7 +619,13 @@ export function PhoneEditor(p: PhoneEditorProps) {
   if (askKind) return <KindPage onBack={p.nav.back} onPick={answerKind} />;
 
   return (
-    <div className="flex h-full flex-col overflow-hidden text-white" style={{ background: INK }}>
+    <div className="relative flex h-full flex-col overflow-hidden text-white" style={{ background: INK }}>
+      {/* A phone turned sideways: too little room to edit, so ask to turn it back, like CapCut and Instagram (live test
+          2027-01-02). Nothing is lost underneath. */}
+      <div role="alert" className="absolute inset-0 z-[60] hidden flex-col items-center justify-center gap-3 px-8 text-center [@media(orientation:landscape)_and_(pointer:coarse)_and_(max-height:500px)]:flex" style={{ background: INK }}>
+        <p className="text-[20px] font-bold">Turn your phone upright</p>
+        <p className="text-[15px] text-white/70">Editing works best standing up. Your edits are safe.</p>
+      </div>
       <input ref={filmInput} type="file" accept="video/*" capture="environment" className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
       <input ref={pickOneInput} type="file" accept="video/*" className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
       <input ref={pickInput} type="file" accept="video/*" multiple className="hidden" onChange={(e) => { void onFiles(e.target.files); e.target.value = ""; }} />
@@ -757,7 +763,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
       )}
       {shotPics && <ScreenshotsPage files={shotPics.files} plan={shotPlan(shotPics.id, shotPics.files.length, busy)} onClose={() => setShotPics(null)} onMake={makeShots} />}
       {speedSeg && (
-        <Sheet title="Speed" onClose={() => setSheet(null)}>
+        <Sheet x title="Speed" onClose={() => setSheet(null)}>
           <div className="mt-3 grid grid-cols-4 gap-2 pb-2">
             {SPEEDS.map((v) => {
               const on = Math.abs(speedOf(speedSeg.adjust) - v) < 0.01;
@@ -771,7 +777,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
       )}
 
       {sheet?.kind === "hook" && (
-        <Sheet title="Change the hook" onClose={() => setSheet(null)}>
+        <Sheet x title="Change the hook" onClose={() => setSheet(null)}>
           <div className="mt-2 divide-y divide-line pb-2">
             <HookRow icon={FolderOpen} name="Use a hook you made before" sub="Free. From My files" on={() => closeThen(() => p.onHookFiles())} />
             <HookRow icon={Upload} name="Upload your own" sub={busy.includes("hook") ? "Adding your video..." : "Free. A hook you filmed"} disabled={busy.includes("hook")} on={() => { target.current = { id: null, many: false, hook: true }; pickOne(); }} />
@@ -788,7 +794,7 @@ export function PhoneEditor(p: PhoneEditorProps) {
           all={sheet.id ? [] : texts.filter((x) => x.text.trim())} onPickText={(x) => { closeSheet(); setPlaying(false); setT(Math.min(Math.max(0, total - 0.01), x.start)); setPick({ kind: "text", id: x.id }); }} />
       )}
       {sheet?.kind === "sound" && (
-        <Sheet title="Sound" onClose={() => setSheet(null)}>
+        <Sheet x title="Sound" onClose={() => setSheet(null)}>
           <div className="mt-2 divide-y divide-line pb-2">
             {pieces.map((s0) => (
               <div key={s0.id} className="py-3">
@@ -1375,7 +1381,7 @@ function TextSheet({ initial, isNew, onClose, onSave, all, onPickText, cur, base
   };
   const lookId = lookOf(now);
   return (
-    <Sheet title={isNew ? "Add text" : "Edit text"} onClose={onClose}>
+    <Sheet x title={isNew ? "Add text" : "Edit text"} onClose={onClose}>
       <form className="mt-3 pb-2" onSubmit={(e) => { e.preventDefault(); onSave(words, { style: now.style, color: now.color, second: now.second, font: now.font }, toAll); }}>
         <label className="sr-only" htmlFor="phone-text">The words</label>
         <textarea id="phone-text" value={words} onChange={(e) => setWords(e.target.value)} rows={2} maxLength={120} placeholder="e.g. how is this free"
@@ -1672,7 +1678,7 @@ function SlotSheet({ clip, n, onClose, onFilm, onPhone, onFiles, onShots }: { cl
   const secs = clip.target ? Math.round(clip.target) : 2;
   const ex = clip.example;
   return (
-    <Sheet title={`Shot ${n}: ${clip.label}`} onClose={onClose}>
+    <Sheet x title={`Shot ${n}: ${clip.label}`} onClose={onClose}>
       <p className="mt-1 text-[15px] text-muted">{how ? `${how.replace(/\.$/, "")}. ` : ""}About {secs} second{secs === 1 ? "" : "s"}.</p>
       <div className="mt-3 flex gap-3 pb-2">
         {ex && (
